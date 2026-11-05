@@ -1,0 +1,58 @@
+# Third-party notices
+
+## Meetily
+
+Minuet is a modified version of Meetily.
+
+```
+MIT License
+
+Copyright (c) 2024 Zackriya Solutions
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Meetily itself credits code from whisper.cpp, Screenpipe and transcribe-rs (see their repositories for license terms).
+
+## Handy (design reference for dictation)
+
+Minuet's dictation feature was written for Minuet, modeled on how Handy works. No Handy source code is included, but credit is given here:
+
+```
+MIT License
+
+Copyright (c) 2025 CJ Pais
+```
+
+Handy: https://github.com/cjpais/Handy
+
+## AI models downloaded at runtime
+
+Models are not bundled. Minuet downloads the one the user picks, and each keeps its own license:
+
+| Model | Source | License |
+| --- | --- | --- |
+| Whisper (ggml) | huggingface.co/ggerganov/whisper.cpp | MIT |
+| Parakeet TDT 0.6B v2/v3 (ONNX) | huggingface.co/istupakov, converted from NVIDIA | CC-BY-4.0 (attribute NVIDIA) |
+| Qwen 3.5 2B/4B (GGUF) | huggingface.co/unsloth | See the model card |
+| Gemma 3 1B/4B (GGUF) | huggingface.co/bartowski | Gemma Terms of Use |
+
+## Packages
+
+Rust crates and npm packages are listed in the Cargo.toml files and `frontend/package.json`, with exact versions in `Cargo.lock` and `frontend/pnpm-lock.yaml`. Their licenses ship with each package.

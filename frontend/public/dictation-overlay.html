@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Minuet dictation</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: default;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    }
+    .wrap {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 40px;
+      padding: 0 16px 0 12px;
+      border-radius: 999px;
+      background: #1E2A21;
+      color: #F6F1E7;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      box-shadow: 0 0 0 1px rgba(243, 201, 105, 0.18) inset;
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+      transition: opacity 140ms ease, transform 160ms ease;
+      white-space: nowrap;
+    }
+    .pill.on { opacity: 1; transform: none; }
+    .mark {
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      background: #3D5A3A;
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+    .mark svg { width: 14px; height: 14px; }
+    .bars { display: none; align-items: center; gap: 3px; height: 18px; }
+    .bars span {
+      width: 3px;
+      height: 6px;
+      border-radius: 2px;
+      background: #F3C969;
+      animation: bounce 900ms ease-in-out infinite;
+    }
+    .bars span:nth-child(2) { animation-delay: 120ms; }
+    .bars span:nth-child(3) { animation-delay: 240ms; }
+    .bars span:nth-child(4) { animation-delay: 360ms; }
+    .bars span:nth-child(5) { animation-delay: 480ms; }
+    @keyframes bounce {
+      0%, 100% { height: 5px; opacity: 0.7; }
+      50% { height: 17px; opacity: 1; }
+    }
+    .dots { display: none; gap: 4px; }
+    .dots span {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #F3C969;
+      animation: fade 1s ease-in-out infinite;
+    }
+    .dots span:nth-child(2) { animation-delay: 160ms; }
+    .dots span:nth-child(3) { animation-delay: 320ms; }
+    @keyframes fade {
+      0%, 100% { opacity: 0.25; }
+      50% { opacity: 1; }
+    }
+    .listening .bars { display: flex; }
+    .transcribing .dots { display: flex; }
+    .error .label { color: #F3C969; }
+    @media (prefers-reduced-motion: reduce) {
+      .bars span, .dots span { animation: none; }
+      .bars span { height: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="pill" class="pill" role="status" aria-live="polite">
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 64 64" fill="none">
+          <path d="M17 45V29a7.5 7.5 0 0 1 15 0v16M32 29a7.5 7.5 0 0 1 15 0v7" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="47" cy="45" r="4.5" fill="#F3C969" />
+        </svg>
+      </div>
+      <div class="bars" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
+      <span id="label" class="label">Listening</span>
+    </div>
+  </div>
+  <script src="dictation-overlay.js"></script>
+</body>
+</html>

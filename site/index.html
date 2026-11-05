@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Minuet: meeting notes, in step with you</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Minuet is an AI notepad for meetings. Jot a few words; Minuet listens to your laptop's audio and finishes your notes. No bot joins your call. Private beta on Windows.">
+<meta property="og:title" content="Minuet: meeting notes, in step with you">
+<meta property="og:description" content="An AI notepad for meetings. No bot joins your call. Private beta on Windows.">
+<meta name="theme-color" content="#1E2A21">
+<link rel="canonical" href="https://minuet.studiko.app/">
+<meta property="og:url" content="https://minuet.studiko.app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Minuet, a Studiko lab project">
+<link rel="icon" type="image/svg+xml" href="/minuet-mark.svg">
+<style>[data-if]{display:contents}[data-if][hidden]{display:none}html{scroll-behavior:smooth}</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#F6F3EC}
+a{color:#1E2A21}a:hover{color:#3D5A3A}
+@keyframes mn-sweep{from{background-size:0% 40%}to{background-size:100% 40%}}
+@keyframes mn-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes mn-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+@keyframes mn-eq{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
+@keyframes mn-blink{50%{opacity:0}}
+@keyframes mn-marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes mn-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes mn-pulse{0%{box-shadow:0 0 0 0 rgba(243,201,105,.7)}70%{box-shadow:0 0 0 10px rgba(243,201,105,0)}100%{box-shadow:0 0 0 0 rgba(243,201,105,0)}}
+.mn-lift{transition:transform .25s ease,box-shadow .25s ease}
+.mn-lift:hover{transform:translateY(-4px);box-shadow:0 18px 36px rgba(30,42,33,.10)}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div style="width: 100%; min-height: 100vh; background: #F6F3EC; color: #1E2A21; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 17px; line-height: 1.55;">
+
+<header style="position: relative; z-index: 3;">
+<nav aria-label="Main" style="max-width: 1200px; margin: 0 auto; padding: 14px 24px; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;">
+<a href="#top" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #1E2A21;">
+<svg width="34" height="34" viewBox="0 0 64 64" role="img" aria-label="Minuet logo"><rect width="64" height="64" rx="16" fill="#3D5A3A"></rect><path d="M17 45V29a7.5 7.5 0 0 1 15 0v16M32 29a7.5 7.5 0 0 1 15 0v7" fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="47" cy="45" r="4.5" fill="#F3C969"></circle></svg>
+<span style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 24px; letter-spacing: -0.03em;">minuet</span>
+</a>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 28px; font-size: 15px;">
+<a href="#how" style="text-decoration: none;">How it works</a>
+<a href="#privacy" style="text-decoration: none;">Privacy</a>
+<a href="#faq" style="text-decoration: none;">FAQ</a>
+<a href="#beta" style="text-decoration: none; background: #1E2A21; color: #FFFFFF; padding: 11px 18px; border-radius: 999px; font-weight: 600; min-height: 44px; box-sizing: border-box; display: inline-flex; align-items: center;">Request an invite</a>
+</div>
+</nav>
+</header>
+
+<section id="top" style="position: relative; overflow: hidden;">
+<div style="max-width: 940px; margin: 0 auto; padding: 44px 24px 36px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 20px;">
+<p style="margin: 0; display: inline-flex; align-items: center; gap: 10px; font-size: 14px; color: #4E5448; background: #FFFFFF; border: 1px solid #E4DFD3; padding: 7px 14px 7px 8px; border-radius: 999px; animation: mn-rise .6s ease both;"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; background: #F3C969; color: #1E2A21; padding: 3px 9px; border-radius: 999px; font-weight: 500;">Private beta</span>Windows now, Mac next</p>
+<h1 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(44px, 6.4vw, 86px); line-height: 0.95; letter-spacing: -0.045em; animation: mn-rise .7s .08s ease both;">Meeting notes, <span style="background-image: linear-gradient(#F3C969, #F3C969); background-repeat: no-repeat; background-position: 0 86%; background-size: 100% 40%; animation: mn-sweep .9s .7s cubic-bezier(.2,.7,.2,1) both; padding: 0 4px; white-space: nowrap;">in step</span> with you.</h1>
+<p style="margin: 0; font-size: 20px; line-height: 1.5; color: #4E5448; max-width: 36em; animation: mn-rise .7s .16s ease both;">Jot a few words while you talk. Minuet listens to your laptop's audio and turns your shorthand into complete notes the moment the call ends. No bot joins your call.</p>
+<div style="width: 100%; display: flex; justify-content: center; animation: mn-rise .7s .24s ease both;">
+<div data-if="notSubmitted">
+<form aria-label="Request an invite" data-submit="submit" style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; width: 100%; max-width: 520px; background: #FFFFFF; border: 1px solid #D9D3C6; border-radius: 999px; padding: 6px; box-sizing: border-box; box-shadow: 0 10px 30px rgba(30,42,33,0.08);">
+<label for="email-hero" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">Work email</label>
+<input id="email-hero" name="email" type="email" required placeholder="you@company.com" style="flex: 1 1 220px; min-width: 0; height: 46px; box-sizing: border-box; padding: 0 16px; border: none; border-radius: 999px; background: transparent; font: inherit; font-size: 16px; color: #1E2A21;">
+<button type="submit" style="height: 46px; padding: 0 22px; border: none; border-radius: 999px; background: #3D5A3A; color: #FFFFFF; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer;">Request an invite</button>
+</form>
+</div>
+<div data-if="submitted">
+<p role="status" style="margin: 0; display: inline-flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #D9D3C6; border-radius: 999px; padding: 14px 22px; font-weight: 500; animation: mn-rise .4s ease both;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3D5A3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg>You're on the list. We'll email you when your invite is ready.</p>
+</div>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5A6054; animation: mn-rise .7s .32s ease both;">Invites go out in small batches. Works with Zoom, Google Meet, Teams and any call your computer plays.</p>
+</div>
+
+<div style="position: relative; max-width: 1140px; margin: 0 auto; padding: 0 24px 64px; box-sizing: border-box;">
+<svg aria-hidden="true" width="100%" height="220" viewBox="0 0 1000 220" preserveAspectRatio="none" style="position: absolute; left: 0; right: 0; top: 40px; width: 100%; height: 220px; z-index: 0;"><g stroke="#D3CDBF" stroke-width="1" vector-effect="non-scaling-stroke"><line x1="0" y1="10" x2="1000" y2="10"></line><line x1="0" y1="60" x2="1000" y2="60"></line><line x1="0" y1="110" x2="1000" y2="110"></line><line x1="0" y1="160" x2="1000" y2="160"></line><line x1="0" y1="210" x2="1000" y2="210"></line></g></svg>
+<div aria-hidden="true" style="position: absolute; left: 2.5%; top: 88px; width: 22px; height: 22px; border-radius: 50%; background: #1E2A21; z-index: 0; animation: mn-bob 3.2s ease-in-out infinite;"></div>
+<div aria-hidden="true" style="position: absolute; left: 6%; top: 138px; width: 22px; height: 22px; border-radius: 50%; background: #3D5A3A; z-index: 0; animation: mn-bob 3.2s .5s ease-in-out infinite;"></div>
+<div aria-hidden="true" style="position: absolute; right: 3%; top: 63px; width: 22px; height: 22px; border-radius: 50%; background: #F3C969; border: 1.5px solid #1E2A21; box-sizing: border-box; z-index: 0; animation: mn-bob 3.2s 1s ease-in-out infinite;"></div>
+<div aria-hidden="true" style="position: absolute; right: 6.5%; top: 138px; width: 22px; height: 22px; border-radius: 50%; background: #1E2A21; z-index: 0; animation: mn-bob 3.2s 1.5s ease-in-out infinite;"></div>
+
+<div style="position: relative; z-index: 1; background: #FFFFFF; border: 1px solid #E0DACE; border-radius: 18px; box-shadow: 0 1px 2px rgba(30,42,33,0.05), 0 40px 80px rgba(30,42,33,0.14); overflow: hidden; display: flex; flex-wrap: wrap; animation: mn-rise .9s .4s ease both;">
+<aside aria-label="Meetings" style="flex: 1 1 220px; max-width: 100%; background: #FAF8F3; border-right: 1px solid #EFEBE2; padding: 18px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; font-size: 14px;">
+<span style="display: flex; align-items: center; gap: 8px; padding: 4px 10px 12px;"><svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#3D5A3A"></rect><path d="M17 45V29a7.5 7.5 0 0 1 15 0v16M32 29a7.5 7.5 0 0 1 15 0v7" fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="47" cy="45" r="4.5" fill="#F3C969"></circle></svg><span style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 16px;">minuet</span></span>
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #666B5E; padding: 6px 10px;">Today</span>
+<span style="display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; background: #FFFFFF; border: 1px solid #E4DFD3; font-weight: 500;">Investor call<span style="color: #666B5E; font-weight: 400;">10:00</span></span>
+<span style="display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; color: #4E5448;">Product sync<span style="color: #666B5E;">1:30</span></span>
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #666B5E; padding: 14px 10px 6px;">Yesterday</span>
+<span style="display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; color: #4E5448;">Advising session<span style="color: #666B5E;">4:00</span></span>
+<span style="display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; color: #4E5448;">Hiring screen<span style="color: #666B5E;">2:15</span></span>
+<span style="display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; color: #4E5448;">Customer pilot<span style="color: #666B5E;">11:00</span></span>
+</aside>
+<div style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column;">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 20px 28px 16px; border-bottom: 1px solid #EFEBE2;">
+<div style="display: flex; flex-direction: column; gap: 2px; text-align: left;">
+<span style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 24px; letter-spacing: -0.02em;">Investor call</span>
+<span style="font-size: 13px; color: #666B5E;">Tue 10:00 · 34 min · 3 people · Investor template</span>
+</div>
+<div role="group" aria-label="Note view" style="display: flex; gap: 4px; background: #F0ECE3; padding: 4px; border-radius: 10px;">
+<button type="button" data-pressed="mineOn" data-click="showMine" data-style="mineBtnStyle">My notes</button>
+<button type="button" data-pressed="enhancedOn" data-click="showEnhanced" data-style="enhancedBtnStyle">Minuet notes</button>
+</div>
+</div>
+
+<div style="padding: 24px 28px 28px; min-height: 270px; box-sizing: border-box; text-align: left;">
+<div data-if="mineOn">
+<ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; font-size: 17px;">
+<li style="animation: mn-rise .35s ease both;">raise timing?</li>
+<li style="animation: mn-rise .35s .15s ease both;">wants Q1 pipeline</li>
+<li style="animation: mn-rise .35s .3s ease both;">f/u w/ deck</li>
+<li style="animation: mn-rise .35s .45s ease both;">intro to their health co??<span aria-hidden="true" style="display: inline-block; width: 2px; height: 1.1em; background: #3D5A3A; margin-left: 3px; vertical-align: -3px; animation: mn-blink 1s steps(1) infinite;"></span></li>
+</ul>
+<p style="margin: 22px 0 0; font-size: 14px; color: #666B5E;">Four lines typed during the call. Minuet finishes them when the call ends.</p>
+</div>
+<div data-if="enhancedOn">
+<div style="display: flex; flex-direction: column; gap: 18px; font-size: 16px; line-height: 1.5;">
+<div style="display: flex; flex-direction: column; gap: 6px; animation: mn-rise .45s ease both;">
+<h3 style="margin: 0; font-size: 17px; font-weight: 600;">Raise timing</h3>
+<ul style="margin: 0; padding-left: 20px; color: #666B5E; display: flex; flex-direction: column; gap: 4px;">
+<li>They make new commitments after their January partner meeting.</li>
+<li>Want two more months of revenue data before that meeting.</li>
+</ul>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; animation: mn-rise .45s .15s ease both;">
+<h3 style="margin: 0; font-size: 17px; font-weight: 600;">Wants Q1 pipeline</h3>
+<ul style="margin: 0; padding-left: 20px; color: #666B5E; display: flex; flex-direction: column; gap: 4px;">
+<li>Pipeline broken out by customer stage.</li>
+<li>Updated deck with the new pricing slide.</li>
+</ul>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; animation: mn-rise .45s .3s ease both;">
+<h3 style="margin: 0; font-size: 17px; font-weight: 600;">Next steps</h3>
+<div style="display: flex; flex-direction: column; gap: 6px;">
+<span style="display: flex; align-items: center; gap: 10px;"><span aria-hidden="true" style="width: 16px; height: 16px; border: 1.5px solid #9A9C8E; border-radius: 4px; box-sizing: border-box;"></span>Follow up with deck and pipeline by Friday <span style="font-size: 13px; color: #666B5E;">· You</span></span>
+<span style="display: flex; align-items: center; gap: 10px;"><span aria-hidden="true" style="width: 16px; height: 16px; border: 1.5px solid #9A9C8E; border-radius: 4px; box-sizing: border-box;"></span><span style="color: #666B5E;">Intro to their healthcare portfolio company</span> <span style="font-size: 13px; color: #666B5E;">· Them</span></span>
+</div>
+</div>
+<p style="margin: 4px 0 0; font-size: 13px; color: #666B5E; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; animation: mn-rise .45s .45s ease both;"><span style="display: inline-flex; align-items: center; gap: 6px;"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 2px; background: #1E2A21;"></span>What you typed</span><span style="display: inline-flex; align-items: center; gap: 6px;"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 2px; background: #A8AA9C;"></span>What Minuet added</span></p>
+</div>
+</div>
+</div>
+
+<div style="margin-top: auto; border-top: 1px solid #EFEBE2; background: #1E2A21; color: #EEECE4; padding: 14px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px; text-align: left;">
+<span style="display: inline-flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 500;">
+<span aria-hidden="true" style="display: inline-flex; align-items: flex-end; gap: 3px; height: 16px;">
+<span style="width: 3px; height: 16px; border-radius: 2px; background: #F3C969; transform-origin: bottom; animation: mn-eq .9s ease-in-out infinite;"></span>
+<span style="width: 3px; height: 16px; border-radius: 2px; background: #F3C969; transform-origin: bottom; animation: mn-eq .9s .2s ease-in-out infinite;"></span>
+<span style="width: 3px; height: 16px; border-radius: 2px; background: #F3C969; transform-origin: bottom; animation: mn-eq .9s .4s ease-in-out infinite;"></span>
+<span style="width: 3px; height: 16px; border-radius: 2px; background: #F3C969; transform-origin: bottom; animation: mn-eq .9s .1s ease-in-out infinite;"></span>
+</span>Listening</span>
+<span style="flex: 1 1 300px; min-width: 0; font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #C7CCBF;"><span style="font-weight: 500; color: #F3C969;">Them</span>  Two more months of data would make January a much easier conversation.</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section aria-label="Meetings Minuet is built for" style="background: #F3C969; color: #1E2A21; overflow: hidden;">
+<div style="display: flex; width: max-content; animation: mn-marquee 36s linear infinite;">
+<div style="display: flex; align-items: center; gap: 40px; padding: 14px 20px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 21px; letter-spacing: -0.02em; white-space: nowrap;">
+<span>Investor calls</span><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: #3D5A3A;"></span><span>Sales calls</span><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: #3D5A3A;"></span><span>1:1s</span><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: #3D5A3A;"></span><span>Advising sessions</span><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: #3D5A3A;"></span><span>Customer pilots</span><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: #3D5A3A;"></span><span>Hiring screens</span><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: #3D5A3A;"></span><span>Board prep</span><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: #3D5A3A;"></span>
+</div>
+<div aria-hidden="true" style="display: flex; align-items: center; gap: 40px; padding: 14px 20px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 21px; letter-spacing: -0.02em; white-space: nowrap;">
+<span>Investor calls</span><span style="width: 10px; height: 10px; border-radius: 50%; background: #3D5A3A;"></span><span>Sales calls</span><span style="width: 10px; height: 10px; border-radius: 50%; background: #3D5A3A;"></span><span>1:1s</span><span style="width: 10px; height: 10px; border-radius: 50%; background: #3D5A3A;"></span><span>Advising sessions</span><span style="width: 10px; height: 10px; border-radius: 50%; background: #3D5A3A;"></span><span>Customer pilots</span><span style="width: 10px; height: 10px; border-radius: 50%; background: #3D5A3A;"></span><span>Hiring screens</span><span style="width: 10px; height: 10px; border-radius: 50%; background: #3D5A3A;"></span><span>Board prep</span><span style="width: 10px; height: 10px; border-radius: 50%; background: #3D5A3A;"></span>
+</div>
+</div>
+</section>
+
+<section style="background: #E8EEDD;">
+<div style="max-width: 1200px; margin: 0 auto; padding: 26px 24px; box-sizing: border-box; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 28px;">
+<div style="display: flex; gap: 14px; align-items: flex-start;">
+<span aria-hidden="true" style="flex: 0 0 auto; width: 44px; height: 44px; border-radius: 12px; background: #FFFFFF; display: inline-flex; align-items: center; justify-content: center;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3D5A3A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M5.6 5.6l12.8 12.8"></path></svg></span>
+<div><h2 style="margin: 0; font-size: 17px; font-weight: 600;">No bot joins your call</h2><p style="margin: 2px 0 0; font-size: 15px; color: #5A6054;">It hears what your laptop hears. Nothing shows up in the participant list.</p></div>
+</div>
+<div style="display: flex; gap: 14px; align-items: flex-start;">
+<span aria-hidden="true" style="flex: 0 0 auto; width: 44px; height: 44px; border-radius: 12px; background: #FFFFFF; display: inline-flex; align-items: center; justify-content: center;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3D5A3A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z"></path><path d="M9 12l2 2 4-4"></path></svg></span>
+<div><h2 style="margin: 0; font-size: 17px; font-weight: 600;">Never used for training</h2><p style="margin: 2px 0 0; font-size: 15px; color: #5A6054;">Your meetings never train AI models, ours or anyone else&#39;s.</p></div>
+</div>
+<div style="display: flex; gap: 14px; align-items: flex-start;">
+<span aria-hidden="true" style="flex: 0 0 auto; width: 44px; height: 44px; border-radius: 12px; background: #FFFFFF; display: inline-flex; align-items: center; justify-content: center;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3D5A3A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path></svg></span>
+<div><h2 style="margin: 0; font-size: 17px; font-weight: 600;">Stays on your laptop</h2><p style="margin: 2px 0 0; font-size: 15px; color: #5A6054;">Transcription runs on your machine and audio is gone once it's transcribed.</p></div>
+</div>
+</div>
+</section>
+
+<section id="how">
+<div style="max-width: 1200px; margin: 0 auto; padding: 72px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px;">
+<div style="display: flex; flex-direction: column; gap: 14px; max-width: 700px;">
+<p style="margin: 0; font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #3D5A3A;">How it works</p>
+<h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(32px, 4vw, 50px); line-height: 0.98; letter-spacing: -0.035em;">Before, during and after every call.</h2>
+</div>
+<div role="group" aria-label="Meeting stage" style="display: flex; flex-wrap: wrap; gap: 12px;">
+<button type="button" data-pressed="beforeOn" data-click="pickBefore" data-style="beforeTabStyle"><span style="display: block; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #666B5E;">01 · Before</span><span style="display: block; font-size: 18px; font-weight: 600; margin-top: 4px;">Walk in prepared</span><div data-if="beforeOn"><span aria-hidden="true" data-style="barStyle"></span></div></button>
+<button type="button" data-pressed="duringOn" data-click="pickDuring" data-style="duringTabStyle"><span style="display: block; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #666B5E;">02 · During</span><span style="display: block; font-size: 18px; font-weight: 600; margin-top: 4px;">Stay in the conversation</span><div data-if="duringOn"><span aria-hidden="true" data-style="barStyle"></span></div></button>
+<button type="button" data-pressed="afterOn" data-click="pickAfter" data-style="afterTabStyle"><span style="display: block; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #666B5E;">03 · After</span><span style="display: block; font-size: 18px; font-weight: 600; margin-top: 4px;">Leave with it done</span><div data-if="afterOn"><span aria-hidden="true" data-style="barStyle"></span></div></button>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #E4DFD3; border-radius: 20px; padding: 32px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 32px; align-items: center; min-height: 300px;">
+<div data-if="beforeOn">
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 12px; animation: mn-rise .45s ease both;">
+<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 32px; letter-spacing: -0.025em;">Know where you left off.</h3>
+<p style="margin: 0; color: #4E5448;">Open the meeting and Minuet pulls up what you talked about last time with these people, what you promised, and what's still open.</p>
+<span style="align-self: flex-start; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #4E5448; border: 1px solid #D3CDBF; border-radius: 999px; padding: 3px 10px;">Arriving during the beta</span>
+</div>
+<div style="flex: 1 1 380px; min-width: 0; background: #FAF8F3; border: 1px solid #E4DFD3; border-radius: 14px; padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; font-size: 15px; animation: mn-rise .45s .12s ease both;">
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: #666B5E;">Brief · Customer pilot</span>
+<div><strong>Last time.</strong> <span style="color: #4E5448;">Agreed on a 6-week pilot with the ops team.</span></div>
+<div><strong>You promised.</strong> <span style="color: #4E5448;">Security overview and a sample export.</span></div>
+<div><strong>Still open.</strong> <span style="color: #4E5448;">Who signs off on the rollout after the pilot.</span></div>
+</div>
+</div>
+<div data-if="duringOn">
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 12px; animation: mn-rise .45s ease both;">
+<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 32px; letter-spacing: -0.025em;">Type less. Listen more.</h3>
+<p style="margin: 0; color: #4E5448;">Write only what matters to you. The transcript runs quietly in the side panel, split into Me and Them, so you never lose a number or a name.</p>
+</div>
+<div style="flex: 1 1 380px; min-width: 0; display: flex; flex-wrap: wrap; gap: 12px; animation: mn-rise .45s .12s ease both;">
+<div style="flex: 1 1 160px; background: #FAF8F3; border: 1px solid #E4DFD3; border-radius: 14px; padding: 18px 20px; font-size: 15px;">
+<span style="display: block; font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: #666B5E; margin-bottom: 8px;">Your notes</span>
+<span style="display: block;">pilot = 6 wks</span><span style="display: block;">needs SOC2 doc</span><span style="display: block;">who signs?<span aria-hidden="true" style="display: inline-block; width: 2px; height: 1.1em; background: #3D5A3A; margin-left: 3px; vertical-align: -3px; animation: mn-blink 1s steps(1) infinite;"></span></span>
+</div>
+<div style="flex: 1.4 1 200px; background: #1E2A21; color: #EEECE4; border-radius: 14px; padding: 18px 20px; font-family: 'IBM Plex Mono', monospace; font-size: 13px; display: flex; flex-direction: column; gap: 8px;">
+<span style="animation: mn-rise .4s .3s ease both;"><span style="color: #F3C969;">Me</span>   How long should the pilot run?</span>
+<span style="animation: mn-rise .4s .9s ease both;"><span style="color: #FFFFFF;">Them</span> Six weeks gives the ops team a full cycle.</span>
+<span style="animation: mn-rise .4s 1.5s ease both;"><span style="color: #FFFFFF;">Them</span> We'll also need your security overview.</span>
+</div>
+</div>
+</div>
+<div data-if="afterOn">
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 12px; animation: mn-rise .45s ease both;">
+<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 32px; letter-spacing: -0.025em;">Done before you close the tab.</h3>
+<p style="margin: 0; color: #4E5448;">Notes land in your template the moment the call ends. One click drafts the follow-up, pulls out every action item, or copies the whole thing as Markdown.</p>
+</div>
+<div style="flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 14px; animation: mn-rise .45s .12s ease both;">
+<div style="display: flex; flex-wrap: wrap; gap: 8px;">
+<span style="font-size: 14px; border: 1px solid #1E2A21; border-radius: 999px; padding: 6px 12px; background: #F3C969;">Draft follow-up</span>
+<span style="font-size: 14px; border: 1px solid #D3CDBF; border-radius: 999px; padding: 6px 12px; background: #FFFFFF;">List action items</span>
+<span style="font-size: 14px; border: 1px solid #D3CDBF; border-radius: 999px; padding: 6px 12px; background: #FFFFFF;">Copy as Markdown</span>
+</div>
+<div style="background: #FAF8F3; border: 1px solid #E4DFD3; border-radius: 14px; padding: 20px 22px; font-size: 15px; display: flex; flex-direction: column; gap: 8px;">
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: #666B5E;">Draft follow-up</span>
+<span>Thanks for the time today. As promised, I've attached our security overview and a sample export.</span>
+<span style="color: #4E5448;">For the 6-week pilot, could you confirm who signs off on the rollout afterward?</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section style="background: #3D5A3A; color: #F6F3EC;">
+<div style="max-width: 1200px; margin: 0 auto; padding: 72px 24px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 40px; align-items: center;">
+<div style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 14px;">
+<p style="margin: 0; font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #F3C969;">Meeting memory</p>
+<h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(32px, 4vw, 48px); line-height: 0.98; letter-spacing: -0.035em;">Ask anything you've heard in a meeting.</h2>
+<p style="margin: 0; color: #DCE3D3;">Every call becomes searchable. Ask in plain words and get an answer with links back to the meetings it came from.</p>
+<span style="align-self: flex-start; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #DCE3D3; border: 1px solid #6F8C6A; border-radius: 999px; padding: 3px 10px;">Arriving during the beta</span>
+</div>
+<div class="mn-lift" style="flex: 1 1 480px; min-width: 0; background: #F6F3EC; color: #1E2A21; border: 1px solid #F6F3EC; border-radius: 20px; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px;">
+<div style="align-self: flex-end; max-width: 85%; background: #1E2A21; color: #FFFFFF; border-radius: 16px 16px 4px 16px; padding: 12px 16px; font-size: 15px;">What did we promise the pilot customers in October?</div>
+<div style="max-width: 92%; background: #FFFFFF; border: 1px solid #E4DFD3; border-radius: 16px 16px 16px 4px; padding: 16px 18px; font-size: 15px; display: flex; flex-direction: column; gap: 10px;">
+<ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px;">
+<li>A security overview before the pilot starts.</li>
+<li>A weekly check-in with the ops lead for six weeks.</li>
+</ul>
+<div style="display: flex; flex-wrap: wrap; gap: 6px;">
+<span style="font-size: 12px; color: #4E5448; background: #E8EEDD; border-radius: 6px; padding: 3px 8px;">Customer pilot · Oct 8</span>
+<span style="font-size: 12px; color: #4E5448; background: #E8EEDD; border-radius: 6px; padding: 3px 8px;">Pilot kickoff · Oct 22</span>
+</div>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #D9D3C6; border-radius: 12px; padding: 12px 14px; font-size: 15px; color: #666B5E;"><span style="flex: 1;">Ask about any meeting</span><span aria-hidden="true" style="width: 30px; height: 30px; border-radius: 8px; background: #3D5A3A; display: inline-flex; align-items: center; justify-content: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></span></div>
+</div>
+</div>
+</section>
+
+<section>
+<div style="max-width: 1200px; margin: 0 auto; padding: 72px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px;">
+<h2 style="margin: 0; max-width: 700px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(32px, 4vw, 48px); line-height: 0.98; letter-spacing: -0.035em;">Fits the way you already work.</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;">
+<div class="mn-lift" style="background: #FFFFFF; border: 1px solid #E4DFD3; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 8px;"><span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 10px; background: #E8EEDD; display: inline-flex; align-items: center; justify-content: center;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3D5A3A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"></rect><path d="M16 10l5-3v10l-5-3"></path></svg></span><h3 style="margin: 0; font-size: 19px; font-weight: 600;">Any call app</h3><p style="margin: 0; color: #5A6054; font-size: 16px;">Zoom, Google Meet, Teams, Slack huddles, or a phone call through your laptop.</p></div>
+<div class="mn-lift" style="background: #FFFFFF; border: 1px solid #E4DFD3; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 8px;"><span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 10px; background: #FBEFCB; display: inline-flex; align-items: center; justify-content: center;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3D5A3A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"></rect><path d="M8 8h8M8 12h8M8 16h5"></path></svg></span><h3 style="margin: 0; font-size: 19px; font-weight: 600;">Templates for your meetings</h3><p style="margin: 0; color: #5A6054; font-size: 16px;">Investor calls, sales, 1:1s, advising, interviews. Or describe your own in plain words.</p></div>
+<div class="mn-lift" style="background: #FFFFFF; border: 1px solid #E4DFD3; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 8px;"><span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 10px; background: #E8EEDD; display: inline-flex; align-items: center; justify-content: center;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3D5A3A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></span><h3 style="margin: 0; font-size: 19px; font-weight: 600;">Dictate into any app</h3><p style="margin: 0; color: #5A6054; font-size: 16px;">Hold Ctrl+Space, speak, let go. Your words land in Slack, email or your notes, transcribed on your laptop.</p></div>
+<div class="mn-lift" style="background: #FFFFFF; border: 1px solid #E4DFD3; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 8px;"><span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 10px; background: #FBEFCB; display: inline-flex; align-items: center; justify-content: center;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3D5A3A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg></span><h3 style="margin: 0; font-size: 19px; font-weight: 600;">No history wall</h3><p style="margin: 0; color: #5A6054; font-size: 16px;">Every meeting you've ever had stays searchable, not just the last month.</p></div>
+<div class="mn-lift" style="background: #FFFFFF; border: 1px solid #E4DFD3; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 8px;"><span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 10px; background: #E8EEDD; display: inline-flex; align-items: center; justify-content: center;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3D5A3A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><path d="M14 3v6h6M12 18v-6M9 15l3 3 3-3"></path></svg></span><h3 style="margin: 0; font-size: 19px; font-weight: 600;">Markdown, always</h3><p style="margin: 0; color: #5A6054; font-size: 16px;">Export any note as plain Markdown and take it into the tools you already use.</p></div>
+<div class="mn-lift" style="background: #FFFFFF; border: 1px solid #E4DFD3; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 8px;"><span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 10px; background: #FBEFCB; display: inline-flex; align-items: center; justify-content: center;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3D5A3A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4z"></path></svg></span><h3 style="margin: 0; font-size: 19px; font-weight: 600;">Bring your own AI</h3><p style="margin: 0; color: #5A6054; font-size: 16px;">Use the built-in model or plug in your own key and pick the provider.</p></div>
+</div>
+</div>
+</section>
+
+<section id="privacy" style="background: #1E2A21; color: #F6F3EC;">
+<div style="max-width: 1200px; margin: 0 auto; padding: 72px 24px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 40px;">
+<div style="flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 16px;">
+<p style="margin: 0; font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #F3C969;">Privacy</p>
+<h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(32px, 4vw, 48px); line-height: 0.98; letter-spacing: -0.035em;">No bot in the room. Your notes stay yours.</h2>
+<p style="margin: 0; color: #C7CCBF; font-size: 18px;">Minuet keeps your meetings on your machine and never learns from them.</p>
+</div>
+<div style="flex: 1 1 480px; min-width: 0; display: flex; flex-direction: column;">
+<div style="border-top: 1px solid #34423A; padding: 16px 0; display: flex; gap: 18px;"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #F3C969; padding-top: 3px;">01</span><div><h3 style="margin: 0; font-size: 19px; font-weight: 600;">Local by default</h3><p style="margin: 4px 0 0; color: #C7CCBF; font-size: 16px;">Transcription runs on your laptop. Audio is discarded after transcription, and notes live on your computer.</p></div></div>
+<div style="border-top: 1px solid #34423A; padding: 16px 0; display: flex; gap: 18px;"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #F3C969; padding-top: 3px;">02</span><div><h3 style="margin: 0; font-size: 19px; font-weight: 600;">Never used for training</h3><p style="margin: 4px 0 0; color: #C7CCBF; font-size: 16px;">Your meetings are never used to train any model, ours or anyone else's.</p></div></div>
+<div style="border-top: 1px solid #34423A; border-bottom: 1px solid #34423A; padding: 16px 0; display: flex; gap: 18px;"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #F3C969; padding-top: 3px;">03</span><div><h3 style="margin: 0; font-size: 19px; font-weight: 600;">Only the text you choose leaves</h3><p style="margin: 4px 0 0; color: #C7CCBF; font-size: 16px;">When you enhance a note, only its text goes to the AI provider you picked.</p></div></div>
+</div>
+</div>
+</section>
+
+<section id="beta" style="background: #E8EEDD;">
+<div style="max-width: 1200px; margin: 0 auto; padding: 72px 24px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start;">
+<div style="flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 18px;">
+<p style="margin: 0; font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #3D5A3A;">Private beta</p>
+<h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(38px, 5vw, 62px); line-height: 0.95; letter-spacing: -0.04em;">Get in early.</h2>
+<p style="margin: 0; color: #4E5448; font-size: 18px;">Minuet is opening to a small group first. Beta members get:</p>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px;">
+<li style="display: flex; gap: 12px; align-items: center;"><span aria-hidden="true" style="flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; background: #F3C969; display: inline-flex; align-items: center; justify-content: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1E2A21" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg></span>The Windows app before anyone else</li>
+<li style="display: flex; gap: 12px; align-items: center;"><span aria-hidden="true" style="flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; background: #F3C969; display: inline-flex; align-items: center; justify-content: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1E2A21" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg></span>A direct line to the person building it</li>
+<li style="display: flex; gap: 12px; align-items: center;"><span aria-hidden="true" style="flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; background: #F3C969; display: inline-flex; align-items: center; justify-content: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1E2A21" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg></span>A real say in what gets built next</li>
+</ul>
+</div>
+<div style="flex: 1 1 440px; min-width: 0; background: #FFFFFF; border: 1px solid #E4DFD3; border-radius: 20px; padding: 32px; box-sizing: border-box; box-shadow: 0 24px 50px rgba(30,42,33,0.08);">
+<div data-if="notSubmitted">
+<form aria-label="Join the private beta" data-submit="submit" style="display: flex; flex-direction: column; gap: 14px;">
+<div style="display: flex; flex-direction: column; gap: 6px;">
+<label for="beta-name" style="font-size: 14px; font-weight: 500; color: #4E5448;">Name</label>
+<input id="beta-name" name="name" type="text" autocomplete="name" style="height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D3CDBF; border-radius: 10px; background: #FFFFFF; font: inherit; font-size: 16px; color: #1E2A21;">
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px;">
+<label for="beta-email" style="font-size: 14px; font-weight: 500; color: #4E5448;">Work email</label>
+<input id="beta-email" name="email" type="email" required autocomplete="email" placeholder="you@company.com" style="height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D3CDBF; border-radius: 10px; background: #FFFFFF; font: inherit; font-size: 16px; color: #1E2A21;">
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px;">
+<label for="beta-meetings" style="font-size: 14px; font-weight: 500; color: #4E5448;">Which meetings fill your week?</label>
+<select id="beta-meetings" name="meetings" style="height: 48px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D3CDBF; border-radius: 10px; background: #FFFFFF; font: inherit; font-size: 16px; color: #1E2A21;">
+<option>Investor and fundraising</option>
+<option>Sales and customer calls</option>
+<option>Team meetings and 1:1s</option>
+<option>Advising and mentoring</option>
+<option>Hiring interviews</option>
+<option>Something else</option>
+</select>
+</div>
+<fieldset style="border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px;">
+<legend style="font-size: 14px; font-weight: 500; color: #4E5448; margin-bottom: 6px;">Your computer</legend>
+<div style="display: flex; gap: 20px; flex-wrap: wrap;">
+<label style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px;"><input type="radio" name="os" value="windows" checked style="width: 18px; height: 18px; accent-color: #3D5A3A;">Windows</label>
+<label style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px;"><input type="radio" name="os" value="mac" style="width: 18px; height: 18px; accent-color: #3D5A3A;">Mac (waitlist)</label>
+</div>
+</fieldset>
+<button type="submit" style="height: 52px; border: none; border-radius: 12px; background: #3D5A3A; color: #FFFFFF; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer;">Request an invite</button>
+<p style="margin: 0; font-size: 13px; color: #666B5E;">We'll only use your email to send your invite and beta updates.</p>
+</form>
+</div>
+<div data-if="submitted">
+<div role="status" style="display: flex; flex-direction: column; gap: 12px; padding: 24px 0; animation: mn-rise .45s ease both;">
+<span aria-hidden="true" style="width: 52px; height: 52px; border-radius: 50%; background: #F3C969; display: inline-flex; align-items: center; justify-content: center; animation: mn-pulse 1.6s ease-out 2;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1E2A21" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg></span>
+<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 30px; letter-spacing: -0.025em;">You're on the list.</h3>
+<p style="margin: 0; color: #4E5448;">Invites go out in small batches. We'll email you when yours is ready.</p>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section id="faq" style="background: #F6F3EC;">
+<div style="max-width: 1200px; margin: 0 auto; padding: 72px 24px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 40px;">
+<div style="flex: 1 1 300px; min-width: 0;">
+<h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(32px, 4vw, 48px); line-height: 0.98; letter-spacing: -0.035em;">Questions</h2>
+</div>
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column;">
+<div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Does a bot join my calls?</h3><p style="margin: 0; color: #4E5448;">No. Minuet runs on your laptop and hears what your computer hears, so nothing extra shows up in the call.</p></div>
+<div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Who's in the private beta?</h3><p style="margin: 0; color: #4E5448;">People with a calendar full of calls: founders, investors, sales, advisors and recruiters. Invites go out in small batches.</p></div>
+<div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Which meeting apps does it work with?</h3><p style="margin: 0; color: #4E5448;">Any app that plays audio on your computer, including Zoom, Google Meet, Microsoft Teams and Slack huddles.</p></div>
+<div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Where is my data stored?</h3><p style="margin: 0; color: #4E5448;">On your computer. Audio is discarded after transcription. Only the text you choose to enhance is sent to the AI provider you pick.</p></div>
+<div style="border-top: 1px solid #E4DFD3; border-bottom: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Is there a Mac version?</h3><p style="margin: 0; color: #4E5448;">Windows comes first and Mac follows. Pick Mac on the invite form to join that waitlist.</p></div>
+</div>
+</div>
+</section>
+
+<section style="background: #3D5A3A; color: #F6F3EC; position: relative; overflow: hidden;">
+<svg aria-hidden="true" width="100%" height="200" viewBox="0 0 1000 200" preserveAspectRatio="none" style="position: absolute; left: 0; top: 50%; margin-top: -100px; width: 100%; height: 200px;"><g stroke="#F6F3EC" stroke-opacity="0.22" stroke-width="1" vector-effect="non-scaling-stroke"><line x1="0" y1="10" x2="1000" y2="10"></line><line x1="0" y1="55" x2="1000" y2="55"></line><line x1="0" y1="100" x2="1000" y2="100"></line><line x1="0" y1="145" x2="1000" y2="145"></line><line x1="0" y1="190" x2="1000" y2="190"></line></g></svg>
+<div aria-hidden="true" style="position: absolute; left: 8%; top: 50%; margin-top: -56px; width: 24px; height: 24px; border-radius: 50%; background: #F3C969; animation: mn-bob 3s ease-in-out infinite;"></div>
+<div aria-hidden="true" style="position: absolute; right: 9%; top: 50%; margin-top: 22px; width: 24px; height: 24px; border-radius: 50%; background: #F6F3EC; animation: mn-bob 3s .8s ease-in-out infinite;"></div>
+<div style="position: relative; max-width: 900px; margin: 0 auto; padding: 72px 24px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 28px;">
+<h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(36px, 5.2vw, 70px); line-height: 0.95; letter-spacing: -0.045em;">Be in the meeting. Leave with the notes.</h2>
+<a href="#beta" style="text-decoration: none; background: #F3C969; color: #1E2A21; padding: 14px 28px; border-radius: 999px; font-weight: 600; font-size: 17px; min-height: 50px; box-sizing: border-box; display: inline-flex; align-items: center;">Request an invite</a>
+</div>
+</section>
+
+<footer style="background: #1E2A21; color: #B5BAAC;">
+<div style="max-width: 1200px; margin: 0 auto; padding: 40px 24px 28px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 40px; justify-content: space-between; font-size: 14px;">
+<div style="display: flex; flex-direction: column; gap: 12px; flex: 1 1 260px;">
+<span style="display: flex; align-items: center; gap: 10px; color: #F6F3EC;"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#3D5A3A"></rect><path d="M17 45V29a7.5 7.5 0 0 1 15 0v16M32 29a7.5 7.5 0 0 1 15 0v7" fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="47" cy="45" r="4.5" fill="#F3C969"></circle></svg><span style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 22px; letter-spacing: -0.03em;">minuet</span></span>
+<span>Meeting notes, in step with you.</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 40px;">
+<div style="display: flex; flex-direction: column; gap: 8px;"><span style="color: #F6F3EC; font-weight: 600;">Product</span><a href="#how" style="color: #B5BAAC;">How it works</a><a href="#privacy" style="color: #B5BAAC;">Privacy</a><a href="#faq" style="color: #B5BAAC;">FAQ</a></div>
+<div style="display: flex; flex-direction: column; gap: 8px;"><span style="color: #F6F3EC; font-weight: 600;">Company</span><a href="https://studiko.app" style="color: #B5BAAC;">A Studiko lab project</a><a href="mailto:yash@studiko.app" style="color: #B5BAAC;">yash@studiko.app</a></div>
+<div style="display: flex; flex-direction: column; gap: 8px;"><span style="color: #F6F3EC; font-weight: 600;">Legal</span><a href="#privacy" style="color: #B5BAAC;">Privacy policy</a><a href="#top" style="color: #B5BAAC;">Terms</a></div>
+</div>
+</div>
+<div style="max-width: 1200px; margin: 0 auto; padding: 0 24px 36px; box-sizing: border-box; font-size: 13px; color: #9A9C8E;">© 2026 Minuet</div>
+</footer>
+
+</div>
+
+<script>
+(function () {
+  // Where invite requests go. See SETUP.md: set this to a Formspree (or similar)
+  // form endpoint before launch. While it is empty, a submit opens the visitor's
+  // email app with the request addressed to CONTACT_EMAIL, so nothing is lost.
+  var FORM_ENDPOINT = '';
+  var CONTACT_EMAIL = 'yash@studiko.app';
+
+  var state = { view: 'mine', viewTouched: false, stage: 'before', stageTouched: false, submitted: false };
+  var toggleBase = 'height: 36px; padding: 0 14px; border: none; border-radius: 7px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: background .2s ease, color .2s ease;';
+  var toggleOn = toggleBase + ' background: #FFFFFF; color: #1E2A21; box-shadow: 0 1px 3px rgba(30,42,33,0.16);';
+  var toggleOff = toggleBase + ' background: transparent; color: #4E5448;';
+  var tabBase = 'position: relative; overflow: hidden; flex: 1 1 220px; min-height: 68px; text-align: left; padding: 12px 18px 14px; border-radius: 14px; font: inherit; color: #1E2A21; cursor: pointer; box-sizing: border-box; transition: background .2s ease, border-color .2s ease;';
+  var tabOn = tabBase + ' background: #FFFFFF; border: 1.5px solid #1E2A21;';
+  var tabOff = tabBase + ' background: transparent; border: 1.5px solid #D9D3C6;';
+  var barBase = 'position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #3D5A3A; transform-origin: left;';
+
+  function vals() {
+    var v = state.view, s = state.stage;
+    return {
+      mineOn: v === 'mine', enhancedOn: v === 'enhanced',
+      mineBtnStyle: v === 'mine' ? toggleOn : toggleOff,
+      enhancedBtnStyle: v === 'enhanced' ? toggleOn : toggleOff,
+      beforeOn: s === 'before', duringOn: s === 'during', afterOn: s === 'after',
+      beforeTabStyle: s === 'before' ? tabOn : tabOff,
+      duringTabStyle: s === 'during' ? tabOn : tabOff,
+      afterTabStyle: s === 'after' ? tabOn : tabOff,
+      barStyle: state.stageTouched ? barBase : barBase + ' animation: mn-fill 6s linear both;',
+      submitted: state.submitted, notSubmitted: !state.submitted
+    };
+  }
+  function render() {
+    var v = vals();
+    document.querySelectorAll('[data-if]').forEach(function (el) { el.hidden = !v[el.getAttribute('data-if')]; });
+    document.querySelectorAll('[data-style]').forEach(function (el) { el.style.cssText = v[el.getAttribute('data-style')]; });
+    document.querySelectorAll('[data-pressed]').forEach(function (el) { el.setAttribute('aria-pressed', String(!!v[el.getAttribute('data-pressed')])); });
+  }
+  function set(patch) { for (var k in patch) state[k] = patch[k]; render(); }
+
+  var actions = {
+    showMine: function () { set({ view: 'mine', viewTouched: true }); },
+    showEnhanced: function () { set({ view: 'enhanced', viewTouched: true }); },
+    pickBefore: function () { set({ stage: 'before', stageTouched: true }); },
+    pickDuring: function () { set({ stage: 'during', stageTouched: true }); },
+    pickAfter: function () { set({ stage: 'after', stageTouched: true }); }
+  };
+  document.querySelectorAll('[data-click]').forEach(function (el) {
+    el.addEventListener('click', function () { actions[el.getAttribute('data-click')](); });
+  });
+  document.querySelectorAll('[data-submit]').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var data = {};
+      new FormData(form).forEach(function (value, key) { data[key] = value; });
+      if (FORM_ENDPOINT) {
+        fetch(FORM_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(data) })
+          .catch(function (err) { console.error('Invite request failed', err); });
+      } else {
+        var lines = Object.keys(data).map(function (k) { return k + ': ' + data[k]; });
+        window.location.href = 'mailto:' + CONTACT_EMAIL +
+          '?subject=' + encodeURIComponent('Minuet private beta request') +
+          '&body=' + encodeURIComponent('Please add me to the Minuet private beta.\n\n' + lines.join('\n'));
+      }
+      set({ submitted: true });
+    });
+  });
+
+  setTimeout(function () { if (!state.viewTouched) set({ view: 'enhanced' }); }, 2600);
+  setInterval(function () {
+    if (state.stageTouched) return;
+    var order = ['before', 'during', 'after'];
+    set({ stage: order[(order.indexOf(state.stage) + 1) % 3] });
+  }, 6000);
+  render();
+})();
+</script>
+
+</body>
+</html>
