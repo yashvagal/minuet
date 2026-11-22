@@ -51,6 +51,7 @@ pub mod openrouter;
 pub mod parakeet_engine;
 pub mod state;
 pub mod dictation;
+pub mod integrations;
 pub mod summary;
 pub mod tray;
 pub mod utils;
@@ -615,6 +616,15 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            integrations::integrations_get_settings,
+            integrations::integrations_save_cairn,
+            integrations::integrations_test_cairn,
+            integrations::integrations_enable_sync,
+            integrations::integrations_set_sync_options,
+            integrations::integrations_reveal_sync_key,
+            integrations::integrations_delete_sync,
+            integrations::integrations_send_meeting,
+            integrations::integrations_send_all,
             dictation::dictation_get_settings,
             dictation::dictation_set_settings,
             dictation::dictation_get_status,

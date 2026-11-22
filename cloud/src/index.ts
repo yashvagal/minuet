@@ -1,0 +1,435 @@
+// Minuet Sync: stores meeting notes that a user chooses to sync from the Minuet desktop app, and serves them to
+// Claude (or any MCP client) over MCP. No audio is ever sent here. The key is the account: no email, no password.
+//
+// Routes
+//   GET  /                      what this is
+//   POST /v1/accounts           make an account; returns { key: "mk_..." } (shown once)
+//   DELETE /v1/accounts         delete the account and every meeting in it
+//   PUT  /v1/meetings/:id       add or replace one meeting
+//   DELETE /v1/meetings/:id     remove one meeting
+//   GET  /v1/meetings           list recent meetings (id, title, date)
+//   POST /mcp                   MCP over Streamable HTTP (stateless, JSON responses), Authorization: Bearer mk_...
+
+export interface Env {
+  DB: D1Database;
+}
+
+const KEY_RE = /^mk_[0-9a-f]{48}$/;
+const MAX_BODY_BYTES = 3_000_000;
+const MAX_TRANSCRIPT_BYTES = 1_000_000;
+const MAX_TEXT_BYTES = 200_000;
+const MAX_MEETINGS = 5_000;
+const SIGNUPS_PER_IP_PER_HOUR = 5;
+const SIGNUPS_PER_DAY = 500;
+const enc = new TextEncoder();
+
+export class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+// ---------- helpers ----------
+
+const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", ...extra },
+  });
+
+export async function sha256Hex(s: string): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", enc.encode(s));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function newKey(): string {
+  const b = new Uint8Array(24);
+  crypto.getRandomValues(b);
+  return "mk_" + [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+/** Cuts a string to at most `max` UTF-8 bytes without splitting a character. */
+export function cutBytes(s: string, max: number): string {
+  if (enc.encode(s).length <= max) return s;
+  let lo = 0;
+  let hi = s.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (enc.encode(s.slice(0, mid)).length <= max) lo = mid;
+    else hi = mid - 1;
+  }
+  let out = s.slice(0, lo);
+  if (/[\uD800-\uDBFF]$/.test(out)) out = out.slice(0, -1);
+  return out;
+}
+
+/** Turns free text into a safe FTS5 query: every word must appear, as a prefix. */
+export function ftsQuery(q: string): string | null {
+  const terms = (q.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 12);
+  return terms.length ? terms.map((t) => `"${t}"*`).join(" ") : null;
+}
+
+const str = (v: unknown, max: number): string | null => (typeof v === "string" && v.trim() ? cutBytes(v, max) : null);
+
+let schemaReady: Promise<void> | null = null;
+export function ensureSchema(db: D1Database): Promise<void> {
+  if (!schemaReady) {
+    schemaReady = db
+      .batch([
+        db.prepare("CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, key_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, last_used_at INTEGER)"),
+        db.prepare(
+          "CREATE TABLE IF NOT EXISTS meetings (account_id TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, started_at TEXT, date TEXT, duration_minutes REAL, summary TEXT, notes TEXT, action_items TEXT NOT NULL DEFAULT '[]', transcript TEXT, updated_at INTEGER NOT NULL, PRIMARY KEY (account_id, id))",
+        ),
+        db.prepare("CREATE INDEX IF NOT EXISTS meetings_by_start ON meetings (account_id, started_at DESC)"),
+        db.prepare("CREATE VIRTUAL TABLE IF NOT EXISTS meetings_fts USING fts5 (account_id UNINDEXED, meeting_id UNINDEXED, title, summary, notes, transcript, tokenize = 'unicode61')"),
+        db.prepare("CREATE TABLE IF NOT EXISTS signups (ip_hash TEXT NOT NULL, at INTEGER NOT NULL)"),
+        db.prepare("CREATE INDEX IF NOT EXISTS signups_by_ip ON signups (ip_hash, at)"),
+      ])
+      .then(() => undefined)
+      .catch((e) => {
+        schemaReady = null;
+        throw e;
+      });
+  }
+  return schemaReady;
+}
+
+async function auth(db: D1Database, req: Request): Promise<string> {
+  const m = /^Bearer\s+(\S+)$/.exec(req.headers.get("authorization") || "");
+  if (!m || !KEY_RE.test(m[1])) throw new HttpError(401, "Send your Minuet Sync key as: Authorization: Bearer mk_...");
+  const row = await db.prepare("SELECT id, last_used_at FROM accounts WHERE key_hash = ?").bind(await sha256Hex(m[1])).first<{ id: string; last_used_at: number | null }>();
+  if (!row) throw new HttpError(401, "This Minuet Sync key is not valid or was deleted.");
+  const now = Date.now();
+  if (!row.last_used_at || now - row.last_used_at > 3_600_000) await db.prepare("UPDATE accounts SET last_used_at = ? WHERE id = ?").bind(now, row.id).run();
+  return row.id;
+}
+
+async function readBody(req: Request): Promise<Record<string, unknown>> {
+  const len = Number(req.headers.get("content-length") || 0);
+  if (len > MAX_BODY_BYTES) throw new HttpError(413, "That meeting is too large to sync.");
+  const text = await req.text();
+  if (enc.encode(text).length > MAX_BODY_BYTES) throw new HttpError(413, "That meeting is too large to sync.");
+  try {
+    const b = JSON.parse(text);
+    if (b && typeof b === "object" && !Array.isArray(b)) return b as Record<string, unknown>;
+  } catch {
+    /* fall through */
+  }
+  throw new HttpError(400, "Send a JSON object.");
+}
+
+// ---------- accounts ----------
+
+async function createAccount(db: D1Database, req: Request): Promise<Response> {
+  const now = Date.now();
+  const ipHash = await sha256Hex("minuet-sync:" + (req.headers.get("cf-connecting-ip") || "unknown"));
+  const recent = await db.prepare("SELECT COUNT(*) AS n FROM signups WHERE ip_hash = ? AND at > ?").bind(ipHash, now - 3_600_000).first<{ n: number }>();
+  if ((recent?.n ?? 0) >= SIGNUPS_PER_IP_PER_HOUR) throw new HttpError(429, "Too many new accounts from this network. Try again in an hour.");
+  const today = await db.prepare("SELECT COUNT(*) AS n FROM signups WHERE at > ?").bind(now - 86_400_000).first<{ n: number }>();
+  if ((today?.n ?? 0) >= SIGNUPS_PER_DAY) throw new HttpError(429, "Minuet Sync is busy. Try again tomorrow.");
+  const key = newKey();
+  await db.batch([
+    db.prepare("INSERT INTO accounts (id, key_hash, created_at) VALUES (?, ?, ?)").bind(crypto.randomUUID(), await sha256Hex(key), now),
+    db.prepare("INSERT INTO signups (ip_hash, at) VALUES (?, ?)").bind(ipHash, now),
+    db.prepare("DELETE FROM signups WHERE at < ?").bind(now - 2 * 86_400_000),
+  ]);
+  return json({ key }, 201);
+}
+
+async function deleteAccount(db: D1Database, account: string): Promise<Response> {
+  await db.batch([
+    db.prepare("DELETE FROM meetings_fts WHERE account_id = ?").bind(account),
+    db.prepare("DELETE FROM meetings WHERE account_id = ?").bind(account),
+    db.prepare("DELETE FROM accounts WHERE id = ?").bind(account),
+  ]);
+  return json({ deleted: true });
+}
+
+// ---------- meetings ----------
+
+export interface MeetingIn {
+  title: string;
+  started_at: string | null;
+  date: string | null;
+  duration_minutes: number | null;
+  summary: string | null;
+  notes: string | null;
+  action_items: string[];
+  transcript: string | null;
+}
+
+export function parseMeeting(b: Record<string, unknown>): MeetingIn {
+  const title = str(b.title, 1_000) ?? "Untitled meeting";
+  const started = typeof b.started_at === "string" && !Number.isNaN(Date.parse(b.started_at)) ? new Date(b.started_at).toISOString() : null;
+  const date = typeof b.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : started ? started.slice(0, 10) : null;
+  const dur = typeof b.duration_minutes === "number" && Number.isFinite(b.duration_minutes) && b.duration_minutes >= 0 ? Math.min(b.duration_minutes, 100_000) : null;
+  const items = Array.isArray(b.action_items) ? b.action_items.filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, 200).map((x) => cutBytes(x.trim(), 2_000)) : [];
+  return {
+    title,
+    started_at: started,
+    date,
+    duration_minutes: dur,
+    summary: str(b.summary, MAX_TEXT_BYTES),
+    notes: str(b.notes, MAX_TEXT_BYTES),
+    action_items: items,
+    transcript: str(b.transcript, MAX_TRANSCRIPT_BYTES),
+  };
+}
+
+function checkId(id: string): string {
+  let d: string;
+  try {
+    d = decodeURIComponent(id);
+  } catch {
+    throw new HttpError(400, "Bad meeting id.");
+  }
+  if (!d || d.length > 200 || /[\u0000-\u001f]/.test(d)) throw new HttpError(400, "Bad meeting id.");
+  return d;
+}
+
+async function putMeeting(db: D1Database, account: string, id: string, b: Record<string, unknown>): Promise<Response> {
+  const m = parseMeeting(b);
+  const exists = await db.prepare("SELECT 1 AS x FROM meetings WHERE account_id = ? AND id = ?").bind(account, id).first();
+  if (!exists) {
+    const n = await db.prepare("SELECT COUNT(*) AS n FROM meetings WHERE account_id = ?").bind(account).first<{ n: number }>();
+    if ((n?.n ?? 0) >= MAX_MEETINGS) throw new HttpError(409, `Minuet Sync holds up to ${MAX_MEETINGS} meetings. Delete old ones to sync more.`);
+  }
+  await db.batch([
+    db
+      .prepare(
+        "INSERT INTO meetings (account_id, id, title, started_at, date, duration_minutes, summary, notes, action_items, transcript, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (account_id, id) DO UPDATE SET title = excluded.title, started_at = excluded.started_at, date = excluded.date, duration_minutes = excluded.duration_minutes, summary = excluded.summary, notes = excluded.notes, action_items = excluded.action_items, transcript = excluded.transcript, updated_at = excluded.updated_at",
+      )
+      .bind(account, id, m.title, m.started_at, m.date, m.duration_minutes, m.summary, m.notes, JSON.stringify(m.action_items), m.transcript, Date.now()),
+    db.prepare("DELETE FROM meetings_fts WHERE account_id = ? AND meeting_id = ?").bind(account, id),
+    db
+      .prepare("INSERT INTO meetings_fts (account_id, meeting_id, title, summary, notes, transcript) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(account, id, m.title, [m.summary, m.action_items.join("\n")].filter(Boolean).join("\n"), m.notes ?? "", m.transcript ?? ""),
+  ]);
+  return json({ id, saved: true });
+}
+
+async function deleteMeeting(db: D1Database, account: string, id: string): Promise<Response> {
+  await db.batch([
+    db.prepare("DELETE FROM meetings_fts WHERE account_id = ? AND meeting_id = ?").bind(account, id),
+    db.prepare("DELETE FROM meetings WHERE account_id = ? AND id = ?").bind(account, id),
+  ]);
+  return json({ id, deleted: true });
+}
+
+// ---------- the tools Claude uses ----------
+
+interface Row {
+  id: string;
+  title: string;
+  started_at: string | null;
+  date: string | null;
+  duration_minutes: number | null;
+  summary: string | null;
+  notes: string | null;
+  action_items: string;
+  transcript: string | null;
+}
+
+const items = (r: { action_items: string }): string[] => {
+  try {
+    const v = JSON.parse(r.action_items);
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+};
+const clampInt = (v: unknown, def: number, min: number, max: number) => {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
+};
+const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+export const TOOLS = [
+  {
+    name: "search_meetings",
+    title: "Search meetings",
+    description: "Full-text search across the user's synced Minuet meetings (titles, summaries, notes, action items, transcripts). Returns matching meetings with a snippet. Use get_meeting for the full notes.",
+    inputSchema: { type: "object", properties: { query: { type: "string" }, limit: { type: "number", description: "1-25, default 10" } }, required: ["query"] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "list_meetings",
+    title: "List meetings",
+    description: "Most recent synced meetings first. Optional after/before dates (YYYY-MM-DD) narrow the range.",
+    inputSchema: { type: "object", properties: { limit: { type: "number", description: "1-50, default 20" }, after: { type: "string" }, before: { type: "string" } } },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "get_meeting",
+    title: "Get a meeting",
+    description: "One meeting's summary, the user's own notes and its action items. Use get_transcript for what was said word for word.",
+    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "get_transcript",
+    title: "Get a transcript",
+    description: "A meeting's transcript in pages. 'Me' is the user's microphone, 'Them' is everyone else. Pass next_offset from the last call to read on.",
+    inputSchema: { type: "object", properties: { id: { type: "string" }, offset: { type: "number" }, max_chars: { type: "number", description: "1,000-50,000, default 20,000" } }, required: ["id"] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "list_action_items",
+    title: "List action items",
+    description: "Action items from meetings in the last N days, grouped by meeting, newest first.",
+    inputSchema: { type: "object", properties: { days: { type: "number", description: "1-365, default 14" } } },
+    annotations: { readOnlyHint: true },
+  },
+] as const;
+
+export async function callTool(db: D1Database, account: string, name: string, a: Record<string, unknown>): Promise<unknown> {
+  const brief = (r: Pick<Row, "id" | "title" | "date" | "duration_minutes">) => ({ id: r.id, title: r.title, date: r.date, duration_minutes: r.duration_minutes });
+  switch (name) {
+    case "search_meetings": {
+      const q = ftsQuery(String(a.query ?? ""));
+      const limit = clampInt(a.limit, 10, 1, 25);
+      if (!q) return callTool(db, account, "list_meetings", { limit });
+      const r = await db
+        .prepare(
+          "SELECT m.id, m.title, m.date, m.duration_minutes, snippet(meetings_fts, -1, '[', ']', ' … ', 16) AS snippet FROM meetings_fts f JOIN meetings m ON m.account_id = f.account_id AND m.id = f.meeting_id WHERE meetings_fts MATCH ? AND f.account_id = ? ORDER BY rank LIMIT ?",
+        )
+        .bind(q, account, limit)
+        .all<Row & { snippet: string }>();
+      return { results: r.results.map((x) => ({ ...brief(x), snippet: x.snippet })) };
+    }
+    case "list_meetings": {
+      const limit = clampInt(a.limit, 20, 1, 50);
+      const where = ["account_id = ?"];
+      const binds: unknown[] = [account];
+      if (isDate(a.after)) {
+        where.push("date >= ?");
+        binds.push(a.after);
+      }
+      if (isDate(a.before)) {
+        where.push("date <= ?");
+        binds.push(a.before);
+      }
+      const r = await db
+        .prepare(`SELECT id, title, date, duration_minutes, action_items FROM meetings WHERE ${where.join(" AND ")} ORDER BY COALESCE(started_at, '') DESC, updated_at DESC LIMIT ?`)
+        .bind(...binds, limit)
+        .all<Row>();
+      return { meetings: r.results.map((x) => ({ ...brief(x), action_item_count: items(x).length })) };
+    }
+    case "get_meeting": {
+      const r = await db.prepare("SELECT * FROM meetings WHERE account_id = ? AND id = ?").bind(account, String(a.id ?? "")).first<Row>();
+      if (!r) throw new HttpError(404, "No synced meeting with that id. Use search_meetings or list_meetings to find one.");
+      return { ...brief(r), started_at: r.started_at, summary: r.summary, notes: r.notes, action_items: items(r), transcript_chars: r.transcript?.length ?? 0 };
+    }
+    case "get_transcript": {
+      const r = await db.prepare("SELECT id, title, transcript FROM meetings WHERE account_id = ? AND id = ?").bind(account, String(a.id ?? "")).first<Row>();
+      if (!r) throw new HttpError(404, "No synced meeting with that id.");
+      const t = r.transcript ?? "";
+      if (!t) return { id: r.id, title: r.title, text: "", note: "This meeting was synced without its transcript." };
+      const offset = clampInt(a.offset, 0, 0, t.length);
+      const max = clampInt(a.max_chars, 20_000, 1_000, 50_000);
+      const text = t.slice(offset, offset + max);
+      const next = offset + text.length;
+      return { id: r.id, title: r.title, total_chars: t.length, offset, text, next_offset: next < t.length ? next : null };
+    }
+    case "list_action_items": {
+      const days = clampInt(a.days, 14, 1, 365);
+      const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+      const r = await db
+        .prepare("SELECT id, title, date, duration_minutes, action_items FROM meetings WHERE account_id = ? AND date >= ? AND action_items != '[]' ORDER BY date DESC LIMIT 200")
+        .bind(account, since)
+        .all<Row>();
+      return { since, meetings: r.results.map((x) => ({ ...brief(x), action_items: items(x) })) };
+    }
+  }
+  throw new HttpError(400, `Unknown tool ${name}`);
+}
+
+async function mcp(db: D1Database, req: Request): Promise<Response> {
+  let msg: { id?: string | number | null; method?: string; params?: Record<string, unknown> };
+  try {
+    msg = await req.json();
+  } catch {
+    return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
+  }
+  let account: string;
+  try {
+    account = await auth(db, req);
+  } catch (e) {
+    return json({ jsonrpc: "2.0", id: msg?.id ?? null, error: { code: -32001, message: e instanceof HttpError ? e.message : "Unauthorized" } }, 401);
+  }
+  if (msg.id === undefined || msg.id === null) return new Response(null, { status: 202 });
+  const reply = (result: unknown) => json({ jsonrpc: "2.0", id: msg.id, result });
+  switch (msg.method) {
+    case "initialize": {
+      const asked = String(msg.params?.protocolVersion || "");
+      const supported = ["2025-11-25", "2025-06-18", "2025-03-26"];
+      return reply({
+        protocolVersion: supported.includes(asked) ? asked : "2025-06-18",
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: "minuet", title: "Minuet", version: "0.1.0", websiteUrl: "https://minuet.studiko.app" },
+        instructions:
+          "Minuet holds the user's meeting notes synced from the Minuet desktop app: title, date, an AI summary, the user's own notes, action items and usually the transcript. Search or list to find a meeting, then get_meeting for its notes and get_transcript for exact wording. In transcripts 'Me' is the user and 'Them' is everyone else on the call.",
+      });
+    }
+    case "ping":
+      return reply({});
+    case "tools/list":
+      return reply({ tools: TOOLS });
+    case "tools/call": {
+      const name = String(msg.params?.name || "");
+      try {
+        const result = await callTool(db, account, name, (msg.params?.arguments ?? {}) as Record<string, unknown>);
+        return reply({ content: [{ type: "text", text: JSON.stringify(result, null, 2) }], structuredContent: result });
+      } catch (e) {
+        if (!(e instanceof HttpError)) console.error("tool error", name, e instanceof Error ? e.message : String(e));
+        return reply({ content: [{ type: "text", text: e instanceof HttpError ? e.message : "Something went wrong." }], isError: true });
+      }
+    }
+    default:
+      return json({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: `Method not found: ${msg.method}` } });
+  }
+}
+
+// ---------- router ----------
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    const path = url.pathname.replace(/\/+$/, "") || "/";
+    try {
+      if (path === "/" && req.method === "GET") {
+        return json({ name: "Minuet Sync", what: "Meeting notes synced from the Minuet app, for Claude.", mcp: `${url.origin}/mcp`, site: "https://minuet.studiko.app" });
+      }
+      await ensureSchema(env.DB);
+      if (path === "/mcp") {
+        if (req.method === "POST") return await mcp(env.DB, req);
+        return json({ error: "Use POST for MCP requests." }, 405, { allow: "POST" });
+      }
+      if (path === "/v1/accounts") {
+        if (req.method === "POST") return await createAccount(env.DB, req);
+        if (req.method === "DELETE") return await deleteAccount(env.DB, await auth(env.DB, req));
+      }
+      if (path === "/v1/meetings" && req.method === "GET") {
+        const account = await auth(env.DB, req);
+        return json(await callTool(env.DB, account, "list_meetings", { limit: url.searchParams.get("limit") ?? 20 }));
+      }
+      const m = /^\/v1\/meetings\/([^/]+)$/.exec(path);
+      if (m) {
+        const id = checkId(m[1]);
+        if (req.method === "PUT") {
+          const account = await auth(env.DB, req);
+          return await putMeeting(env.DB, account, id, await readBody(req));
+        }
+        if (req.method === "DELETE") return await deleteMeeting(env.DB, await auth(env.DB, req), id);
+      }
+      return json({ error: "Not found" }, 404);
+    } catch (e) {
+      if (e instanceof HttpError) return json({ error: e.message }, e.status);
+      console.error("minuet-sync error", e instanceof Error ? e.message : String(e));
+      return json({ error: "Something went wrong." }, 500);
+    }
+  },
+};

@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "minuet-sync",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "minuet-sync.studiko.app", "custom_domain": true }],
+  "observability": { "enabled": true },
+  "d1_databases": [{ "binding": "DB", "database_name": "minuet-sync", "database_id": "02c2f26b-7750-466f-8c9a-28e29ba2a716" }]
+}

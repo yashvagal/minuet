@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { ArrowLeft, Settings2, Mic, Database as DatabaseIcon, SparkleIcon, FlaskConical, Keyboard } from 'lucide-react';
+import { ArrowLeft, Settings2, Mic, Database as DatabaseIcon, SparkleIcon, FlaskConical, Keyboard, Plug } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { invoke } from '@tauri-apps/api/core';
 import { motion } from 'framer-motion';
@@ -11,6 +11,7 @@ import { PreferenceSettings } from '@/components/PreferenceSettings';
 import { SummaryModelSettings } from '@/components/SummaryModelSettings';
 import { BetaSettings } from '@/components/BetaSettings';
 import { DictationSettings } from '@/components/DictationSettings';
+import { ConnectionsSettings } from '@/components/ConnectionsSettings';
 import { useConfig } from '@/contexts/ConfigContext';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 
@@ -21,6 +22,7 @@ const TABS = [
   { value: 'Transcriptionmodels', label: 'Transcription', icon: DatabaseIcon },
   { value: 'summaryModels', label: 'Summary', icon: SparkleIcon },
   { value: 'dictation', label: 'Dictation', icon: Keyboard },
+  { value: 'connections', label: 'Connections', icon: Plug },
   { value: 'beta', label: 'Beta', icon: FlaskConical }
 ] as const;
 
@@ -128,6 +130,9 @@ export default function SettingsPage() {
             </TabsContent>
             <TabsContent value="dictation">
               <DictationSettings />
+            </TabsContent>
+            <TabsContent value="connections">
+              <ConnectionsSettings />
             </TabsContent>
             <TabsContent value="beta" className="mt-6">
               <BetaSettings />
