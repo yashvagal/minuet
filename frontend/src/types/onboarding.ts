@@ -9,6 +9,8 @@ export interface OnboardingPermissions {
 }
 
 export interface OnboardingContainerProps {
+  /** Shows the Minuet mark above the title (welcome screen). */
+  mark?: boolean;
   title: string;
   description?: React.ReactNode;
   children: React.ReactNode;

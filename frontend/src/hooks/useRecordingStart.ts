@@ -201,7 +201,7 @@ export function useRecordingStart(
 
       const isRuntimeError = isTranscriptionRuntimeStartError(error);
       if (errorMsg.includes('Recording start timed out')) {
-        toast.error('Recording start timed out — please try again');
+        toast.error('Recording took too long to start. Please try again.');
       }
 
       setStatus(RecordingStatus.ERROR, isRuntimeError

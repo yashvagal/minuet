@@ -1,5 +1,4 @@
 import React from 'react';
-import Image from 'next/image';
 import { Lock, Sparkles, Cpu } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { OnboardingContainer } from '../OnboardingContainer';
@@ -29,9 +28,9 @@ export function WelcomeStep() {
       description="Record. Transcribe. Summarize. All on your device."
       step={1}
       hideProgress={true}
+      mark
     >
       <div className="flex flex-col items-center space-y-8">
-        <Image src="/minuet-mark.svg" alt="" width={56} height={56} className="order-first -mt-2" priority />
 
         {/* Features Card */}
         <div className="w-full max-w-md bg-white rounded-2xl border border-gray-200 shadow-[0_1px_2px_rgba(30,42,33,0.05),0_18px_40px_rgba(30,42,33,0.08)] p-6 space-y-4">

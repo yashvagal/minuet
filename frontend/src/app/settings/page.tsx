@@ -110,7 +110,7 @@ export default function SettingsPage() {
                     key={tab.value}
                     value={tab.value}
                     ref={el => { tabRefs.current[index] = el }}
-                    className="flex shrink-0 items-center gap-2 px-4 py-3.5 text-sm bg-transparent rounded-none border-0 data-[state=active]:bg-transparent data-[state=active]:text-ink data-[state=active]:font-semibold data-[state=active]:shadow-none text-gray-600 hover:text-ink relative z-10"
+                    className="flex shrink-0 items-center gap-1.5 px-3 py-3.5 text-sm bg-transparent rounded-none border-0 data-[state=active]:bg-transparent data-[state=active]:text-ink data-[state=active]:font-semibold data-[state=active]:shadow-none text-gray-600 hover:text-ink relative z-10"
                   >
                     <Icon className="w-4 h-4" />
                     {tab.label}

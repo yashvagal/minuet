@@ -280,3 +280,22 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Summary editor in the brand type: Plex body, Bricolage headings at calmer sizes */
+.bn-container {
+  --bn-font-family: var(--font-plex-sans), system-ui, sans-serif;
+}
+.bn-container [data-content-type="heading"] {
+  font-family: var(--font-bricolage), var(--font-plex-sans), sans-serif;
+  letter-spacing: -0.02em;
+  color: #1E2A21;
+}
+.bn-container [data-content-type="heading"][data-level="1"] {
+  --level: 1.6em;
+}
+.bn-container [data-content-type="heading"][data-level="2"] {
+  --level: 1.3em;
+}
+.bn-container [data-content-type="heading"][data-level="3"] {
+  --level: 1.1em;
+}

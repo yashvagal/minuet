@@ -1,4 +1,5 @@
 import React from 'react';
+import Image from 'next/image';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ProgressIndicator } from './shared/ProgressIndicator';
@@ -13,6 +14,7 @@ export function OnboardingContainer({
   totalSteps = 5,
   stepOffset = 0,
   hideProgress = false,
+  mark = false,
   className,
   showNavigation = false,
   onNext,
@@ -88,6 +90,7 @@ export function OnboardingContainer({
 
           {/* Header - Fixed */}
           <div className="mb-4 text-center space-y-3 flex-shrink-0">
+            {mark && <Image src="/minuet-mark.svg" alt="" width={56} height={56} className="mx-auto mb-5" priority />}
             <h1 className="font-display text-[44px] font-extrabold leading-[1] tracking-[-0.04em] text-ink animate-fade-in-up">{title}</h1>
             {description && (
               <p className="text-[17px] text-gray-600 max-w-md mx-auto animate-fade-in-up delay-75">
