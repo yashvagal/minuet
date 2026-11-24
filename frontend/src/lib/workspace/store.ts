@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { Store } from '@tauri-apps/plugin-store';
+import { invoke } from '@tauri-apps/api/core';
 
 /**
- * Everything the Granola-style features keep (calendar links, folders, chats, agent results, action items)
- * lives in one JSON file in the app data folder, on this computer only.
+ * Everything the notes features keep (calendar links, folders, chats, agent results, action items, your notes)
+ * lives in one encrypted file in the app data folder, on this computer only (see assistant/workspace_store.rs).
  */
 const FILE = 'workspace.json';
 
@@ -57,36 +57,74 @@ export const DEFAULTS: WorkspaceData = {
 type Key = keyof WorkspaceData;
 type Listener = () => void;
 
-let storePromise: Promise<Store | null> | null = null;
 const cache: Partial<WorkspaceData> = {};
 const listeners = new Map<Key, Set<Listener>>();
 let loaded = false;
+let loading: Promise<void> | null = null;
+const pending = new Map<Key, unknown>();
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
-async function getStore(): Promise<Store | null> {
-  if (!storePromise) {
-    storePromise = import('@tauri-apps/plugin-store')
-      .then(({ load }) => load(FILE, { autoSave: 200, defaults: {} }))
-      .catch((error) => {
-        console.error('Workspace store unavailable, keeping data in memory only', error);
-        return null;
-      });
+/** The old plain workspace.json from before encryption: moved over once, then emptied. */
+async function migratePlainStore(): Promise<Partial<WorkspaceData>> {
+  try {
+    const { load } = await import('@tauri-apps/plugin-store');
+    const store = await load(FILE, { autoSave: false, defaults: {} });
+    const found: Partial<WorkspaceData> = {};
+    for (const key of Object.keys(DEFAULTS) as Key[]) {
+      const value = await store.get(key);
+      if (value !== undefined && value !== null) (found as Record<Key, unknown>)[key] = value;
+    }
+    if (Object.keys(found).length) {
+      await invoke('workspace_save', { changes: found });
+      await store.clear();
+      await store.save();
+    }
+    return found;
+  } catch (error) {
+    console.warn('No earlier workspace data to move', error);
+    return {};
   }
-  return storePromise;
 }
 
 export async function loadWorkspace(): Promise<void> {
   if (loaded) return;
-  const store = await getStore();
-  if (store) {
-    for (const key of Object.keys(DEFAULTS) as Key[]) {
-      const value = await store.get(key);
-      if (value !== undefined && value !== null) {
-        (cache as Record<Key, unknown>)[key] = value;
+  if (!loading) {
+    loading = (async () => {
+      let data: Partial<WorkspaceData> = {};
+      try {
+        data = (await invoke<Partial<WorkspaceData>>('workspace_load')) ?? {};
+        if (!Object.keys(data).length) data = await migratePlainStore();
+      } catch (error) {
+        console.error('Workspace unavailable, keeping data in memory only', error);
       }
-    }
+      for (const key of Object.keys(DEFAULTS) as Key[]) {
+        const value = (data as Record<Key, unknown>)[key];
+        if (value !== undefined && value !== null && cache[key] === undefined) (cache as Record<Key, unknown>)[key] = value;
+      }
+      loaded = true;
+      for (const set of Array.from(listeners.values())) set.forEach((listener) => listener());
+    })();
   }
-  loaded = true;
-  for (const set of Array.from(listeners.values())) set.forEach((listener) => listener());
+  return loading;
+}
+
+async function flush(): Promise<void> {
+  flushTimer = null;
+  if (!pending.size) return;
+  const changes = Object.fromEntries(pending);
+  pending.clear();
+  try {
+    await invoke('workspace_save', { changes });
+  } catch (error) {
+    console.error('Workspace save failed', error);
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', () => void flush());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') void flush();
+  });
 }
 
 export function readWorkspace<K extends Key>(key: K): WorkspaceData[K] {
@@ -97,8 +135,10 @@ export function readWorkspace<K extends Key>(key: K): WorkspaceData[K] {
 export async function writeWorkspace<K extends Key>(key: K, value: WorkspaceData[K]): Promise<void> {
   cache[key] = value;
   listeners.get(key)?.forEach((listener) => listener());
-  const store = await getStore();
-  if (store) await store.set(key, value);
+  pending.set(key, value);
+  // Quick edits (typing in the notepad) are batched into one encrypted write.
+  if (flushTimer) clearTimeout(flushTimer);
+  flushTimer = setTimeout(() => void flush(), 400);
 }
 
 export async function updateWorkspace<K extends Key>(

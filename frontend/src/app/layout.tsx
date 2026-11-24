@@ -27,6 +27,7 @@ import { ImportDialogProvider } from '@/contexts/ImportDialogContext'
 import { isAudioExtension, getAudioFormatsDisplayList } from '@/constants/audioFormats'
 import { WorkspaceRunner } from '@/components/workspace/WorkspaceRunner'
 import { CalendarWelcome } from '@/components/workspace/CalendarWelcome'
+import { AppLock } from '@/components/workspace/AppLock'
 
 
 // Same faces as minuet.studiko.app; next/font bundles them, so the app never fetches fonts at runtime.
@@ -293,6 +294,7 @@ export default function RootLayout({
           </RecordingStateProvider>
         </AnalyticsProvider>
 
+        <AppLock />
         <Toaster position="bottom-center" richColors closeButton />
       </body>
     </html>

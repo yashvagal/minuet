@@ -67,10 +67,16 @@ jobs:
       # build-dir layout no longer creates; without them its build script panics ("cannot find the path").
       - name: Make the folders ort-sys copies into
         run: New-Item -ItemType Directory -Force target/release/build/examples, target/release/build/deps | Out-Null
+      # SQLCipher bundles OpenSSL, which builds with Strawberry Perl (Git's Perl lacks modules it needs) and NASM.
+      - name: Install NASM for the bundled OpenSSL
+        run: |
+          choco install nasm -y --no-progress
+          "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Build the app (CPU, unsigned)
         working-directory: frontend
         env:
           LIBCLANG_PATH: C:\Program Files\LLVM\bin
+          OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
         run: pnpm tauri build --bundles msi,nsis
       - uses: actions/upload-artifact@v4
         with:

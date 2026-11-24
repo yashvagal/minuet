@@ -102,6 +102,10 @@ export type PrivacySettings = {
   /** Delete transcripts (not notes) after this many days. 0 keeps them. */
   transcriptRetentionDays: number;
   lastPurgeAt: string | null;
+  /** Ask for Windows Hello when Minuet opens and after it sits idle. */
+  appLock?: boolean;
+  /** Minutes of no use before the lock comes back. */
+  lockAfterMinutes?: number;
 };
 
 export type Profile = {

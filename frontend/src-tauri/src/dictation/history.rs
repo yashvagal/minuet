@@ -60,19 +60,15 @@ fn path<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
 
 fn read<R: Runtime>(app: &AppHandle<R>) -> HistoryFile {
     let Some(path) = path(app) else { return HistoryFile::default() };
-    std::fs::read_to_string(path)
-        .ok()
+    crate::security::read_secure(&path)
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default()
 }
 
 fn write<R: Runtime>(app: &AppHandle<R>, file: &HistoryFile) {
     let Some(path) = path(app) else { return };
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
     if let Ok(text) = serde_json::to_string(file) {
-        if let Err(e) = std::fs::write(&path, text) {
+        if let Err(e) = crate::security::write_secure(&path, &text) {
             log::warn!("Dictation history not saved: {e}");
         }
     }

@@ -49,7 +49,8 @@ fn read_all(path: &PathBuf) -> Vec<AuditEntry> {
     std::fs::read_to_string(path)
         .unwrap_or_default()
         .lines()
-        .filter_map(|line| serde_json::from_str::<AuditEntry>(line).ok())
+        .filter_map(crate::security::open_line)
+        .filter_map(|line| serde_json::from_str::<AuditEntry>(&line).ok())
         .collect()
 }
 
@@ -82,7 +83,7 @@ pub fn record<R: Runtime>(app: &AppHandle<R>, event: &str, detail: &str) {
     let event = event.chars().take(80).collect::<String>();
     let detail = detail.chars().take(500).collect::<String>();
     let entry = AuditEntry { hash: hash_of(&prev, &at, &event, &detail), at, event, detail, prev };
-    let line = match serde_json::to_string(&entry) {
+    let line = match serde_json::to_string(&entry).map_err(|e| e.to_string()).and_then(|l| crate::security::seal_line(&l)) {
         Ok(l) => l,
         Err(e) => {
             log::warn!("Activity log: {e}");

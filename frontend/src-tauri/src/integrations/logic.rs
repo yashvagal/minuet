@@ -68,7 +68,7 @@ pub fn settings_path(dir: &Path) -> PathBuf {
 }
 
 pub fn load_settings(dir: &Path) -> IntegrationSettings {
-    match std::fs::read_to_string(settings_path(dir)) {
+    match crate::security::read_secure(&settings_path(dir)).ok_or(()) {
         Ok(s) => serde_json::from_str(&s).unwrap_or_else(|e| {
             log::warn!("integrations: settings file unreadable ({}), using defaults", e);
             IntegrationSettings::default()
@@ -80,14 +80,13 @@ pub fn load_settings(dir: &Path) -> IntegrationSettings {
 pub fn save_settings(dir: &Path, s: &IntegrationSettings) -> Result<()> {
     std::fs::create_dir_all(dir).context("creating app data folder")?;
     let path = settings_path(dir);
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(s)?).context("writing connection settings")?;
+    let text = serde_json::to_string_pretty(s)?;
+    crate::security::write_secure(&path, &text).map_err(|e| anyhow::anyhow!("saving connection settings: {e}"))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
     }
-    std::fs::rename(&tmp, &path).context("saving connection settings")?;
     Ok(())
 }
 

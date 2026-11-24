@@ -29,6 +29,45 @@ export interface StoredTranscript {
   [key: string]: any;         // Allow additional fields from TranscriptUpdate
 }
 
+/** AES-GCM key for the recovery copy, derived in Rust from the data key. Null when unavailable. */
+let recoveryKeyPromise: Promise<CryptoKey | null> | null = null;
+function recoveryKey(): Promise<CryptoKey | null> {
+  if (!recoveryKeyPromise) {
+    recoveryKeyPromise = (async () => {
+      try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        const b64 = await invoke<string>('security_recovery_key');
+        const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        return await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+      } catch {
+        return null;
+      }
+    })();
+  }
+  return recoveryKeyPromise;
+}
+
+async function sealText(text: string): Promise<string | null> {
+  const key = await recoveryKey();
+  if (!key) return null;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(text)));
+  const joined = new Uint8Array(iv.length + sealed.length);
+  joined.set(iv);
+  joined.set(sealed, iv.length);
+  let binary = '';
+  joined.forEach((b) => (binary += String.fromCharCode(b)));
+  return btoa(binary);
+}
+
+async function openText(sealed: string): Promise<string> {
+  const key = await recoveryKey();
+  if (!key) return '';
+  const bytes = Uint8Array.from(atob(sealed), (c) => c.charCodeAt(0));
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, key, bytes.slice(12));
+  return new TextDecoder().decode(plain);
+}
+
 class IndexedDBService {
   private db: IDBDatabase | null = null;
   private readonly DB_NAME = 'MinuetRecoveryDB';
@@ -236,6 +275,12 @@ class IndexedDBService {
         meetingId,
         storedAt: Date.now()
       };
+      // Encrypt before the transaction opens; an IndexedDB transaction closes if it waits on other work.
+      const sealed = await sealText(String(transcript?.text ?? ''));
+      if (sealed) {
+        storedTranscript.text = '';
+        storedTranscript.sealedText = sealed;
+      }
 
       const transaction = this.db!.transaction(['transcripts', 'meetings'], 'readwrite');
       const transcriptsStore = transaction.objectStore('transcripts');
@@ -281,16 +326,23 @@ class IndexedDBService {
       const store = transaction.objectStore('transcripts');
       const index = store.index('meetingId');
 
-      return new Promise((resolve, reject) => {
+      const transcripts = await new Promise<StoredTranscript[]>((resolve, reject) => {
         const request = index.getAll(meetingId);
-        request.onsuccess = () => {
-          const transcripts = request.result as StoredTranscript[];
-          // Sort by sequence ID
-          transcripts.sort((a, b) => a.sequenceId - b.sequenceId);
-          resolve(transcripts);
-        };
+        request.onsuccess = () => resolve(request.result as StoredTranscript[]);
         request.onerror = () => reject(request.error);
       });
+      for (const t of transcripts) {
+        if (typeof t.sealedText === 'string') {
+          try {
+            t.text = await openText(t.sealedText);
+          } catch {
+            t.text = '';
+          }
+          delete t.sealedText;
+        }
+      }
+      transcripts.sort((a, b) => a.sequenceId - b.sequenceId);
+      return transcripts;
     } catch (error) {
       console.error('Failed to get transcripts from IndexedDB:', error);
       return [];

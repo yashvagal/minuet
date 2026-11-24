@@ -47,6 +47,7 @@ pub mod onboarding;
 pub mod openai;
 pub mod anthropic;
 pub mod assistant;
+pub mod security;
 pub mod groq;
 pub mod openrouter;
 pub mod parakeet_engine;
@@ -583,6 +584,14 @@ pub fn run() {
             //     });
             // }
 
+            // Data key first: the database and app files are encrypted with it.
+            if let Err(e) = security::init(_app.handle()) {
+                log::error!("Encryption key: {e}");
+                security::fatal_message("Minuet can't open your data", &format!("{e}\n\nMinuet will close so nothing is overwritten."));
+                std::process::exit(1);
+            }
+            security::migrate_plain_files(_app.handle());
+
             // Initialize database (handles first launch detection and conditional setup)
             tauri::async_runtime::block_on(async {
                 database::setup::initialize_database_on_startup(&_app.handle()).await
@@ -641,6 +650,11 @@ pub fn run() {
             assistant::assistant_model_location,
             assistant::assistant_purge_transcripts,
             assistant::app_licenses,
+            assistant::workspace_store::workspace_load,
+            assistant::workspace_store::workspace_save,
+            security::security_recovery_key,
+            security::security_status,
+            security::security_unlock,
             assistant::audit::audit_record,
             assistant::audit::audit_list,
             assistant::audit::audit_export_csv,

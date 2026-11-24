@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { BaseDirectory, writeTextFile } from '@tauri-apps/plugin-fs';
-import { AlertTriangle, Download, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Download, Lock, ShieldCheck } from 'lucide-react';
+import { verifyUser } from '@/components/workspace/AppLock';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
 import { audit, getModelLocation, type ModelLocation } from '@/lib/workspace/privacy';
@@ -12,6 +13,7 @@ import { exportAllMeetings } from '@/lib/workspace/sharing';
 
 type AuditEntry = { at: string; event: string; detail: string; hash: string };
 type AuditView = { entries: AuditEntry[]; total: number; intact: boolean };
+type SecurityStatus = { database_encrypted: boolean; files_encrypted: boolean; key_store: string };
 
 const EVENT_LABELS: Record<string, string> = {
   notes_sent_to_cloud: 'Notes sent to a cloud model',
@@ -41,6 +43,7 @@ export function PrivacySettings() {
   const [privacy, setPrivacy] = useWorkspace('privacy');
   const [location, setLocation] = useState<ModelLocation | null>(null);
   const [log, setLog] = useState<AuditView | null>(null);
+  const [security, setSecurity] = useState<SecurityStatus | null>(null);
 
   const loadLog = useCallback(async () => {
     try {
@@ -53,6 +56,7 @@ export function PrivacySettings() {
   useEffect(() => {
     getModelLocation(true).then(setLocation).catch(() => setLocation(null));
     loadLog();
+    invoke<SecurityStatus>('security_status').then(setSecurity).catch(() => setSecurity(null));
   }, [loadLog]);
 
   const change = async (next: typeof privacy, what: string) => {
@@ -70,6 +74,60 @@ export function PrivacySettings() {
           when you turn on a cloud model, Sync, Slack or a webhook, and each send is written to the activity log below.
         </p>
       </div>
+
+      <Card title="On this computer">
+        <ul className="space-y-2 text-sm">
+          {[
+            { ok: security?.database_encrypted, yes: 'Meetings, transcripts and summaries are encrypted (AES-256).', no: 'The meeting database is not encrypted yet.' },
+            { ok: security?.files_encrypted, yes: 'Notes, chats, dictation history, settings and the activity log are encrypted.', no: 'Some app files are not encrypted yet.' },
+          ].map((row) => (
+            <li key={row.yes} className="flex items-start gap-2">
+              {row.ok ? <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-moss" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B7791F]" />}
+              <span className="text-gray-700">{security ? (row.ok ? row.yes : row.no) : 'Checking...'}</span>
+            </li>
+          ))}
+        </ul>
+        {security && (
+          <p className="text-xs text-gray-500">
+            The key is kept in {security.key_store}, tied to your sign-in on this computer. Saved audio files you choose to keep are not encrypted.
+          </p>
+        )}
+        <div className="flex items-start justify-between gap-4 border-t border-gray-100 pt-4">
+          <div>
+            <p className="flex items-center gap-2 text-sm font-medium text-ink"><Lock className="h-4 w-4 text-moss" /> Lock Minuet with Windows Hello</p>
+            <p className="text-sm text-gray-600">Asks for your PIN, face or fingerprint when Minuet opens and after it sits unused.</p>
+          </div>
+          <Switch
+            checked={Boolean(privacy.appLock)}
+            onCheckedChange={async (v) => {
+              if (v) {
+                const result = await verifyUser();
+                if (!result.unlocked) {
+                  toast.error(result.message ?? 'Windows Hello did not confirm it was you.');
+                  return;
+                }
+              }
+              await change({ ...privacy, appLock: v }, `app lock ${v ? 'on' : 'off'}`);
+            }}
+          />
+        </div>
+        {privacy.appLock && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-gray-600">Lock again after</p>
+            <select
+              value={privacy.lockAfterMinutes ?? 15}
+              onChange={(e) => {
+                const minutes = Number(e.target.value);
+                change({ ...privacy, lockAfterMinutes: minutes }, minutes ? `app locks after ${minutes} idle minutes` : 'app locks only at launch');
+              }}
+              className="h-9 rounded-lg border border-gray-200 bg-white px-2 text-sm"
+            >
+              {[5, 15, 30, 60].map((m) => <option key={m} value={m}>{m} minutes idle</option>)}
+              <option value={0}>Only when Minuet opens</option>
+            </select>
+          </div>
+        )}
+      </Card>
 
       <Card title="AI models">
         <div className="flex items-start gap-3 rounded-lg bg-paper p-3 text-sm">

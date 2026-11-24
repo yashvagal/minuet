@@ -131,7 +131,7 @@ pub fn load<R: Runtime>(app: &AppHandle<R>) -> DictationSettings {
             return DictationSettings::default();
         }
     };
-    match std::fs::read_to_string(&path) {
+    match crate::security::read_secure(&path).ok_or(()) {
         Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| {
             log::warn!("Dictation settings at {path:?} are invalid ({e}); using defaults");
             DictationSettings::default()
@@ -146,5 +146,5 @@ pub fn save<R: Runtime>(app: &AppHandle<R>, settings: &DictationSettings) -> Res
         std::fs::create_dir_all(parent).map_err(|e| format!("Could not create {parent:?}: {e}"))?;
     }
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    std::fs::write(&path, text).map_err(|e| format!("Could not save dictation settings: {e}"))
+    crate::security::write_secure(&path, &text).map_err(|e| format!("Could not save dictation settings: {e}"))
 }

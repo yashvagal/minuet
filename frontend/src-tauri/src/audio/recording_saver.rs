@@ -54,6 +54,8 @@ pub struct RecordingSaver {
     metadata: Option<MeetingMetadata>,
     transcript_segments: Arc<Mutex<Vec<TranscriptSegment>>>,
     is_saving: Arc<Mutex<bool>>,
+    /// Write transcripts.json beside the audio (only when recordings are saved).
+    keep_transcript_copy: bool,
 }
 
 impl RecordingSaver {
@@ -65,6 +67,7 @@ impl RecordingSaver {
             metadata: None,
             transcript_segments: Arc::new(Mutex::new(Vec::new())),
             is_saving: Arc::new(Mutex::new(false)),
+            keep_transcript_copy: false,
         }
     }
 
@@ -108,7 +111,11 @@ impl RecordingSaver {
             error!("Failed to lock transcript segments for adding segment {}", segment.id);
         }
 
-        // NEW: Save incrementally to disk
+        // A transcript copy beside the audio only when the user chose to save recordings; otherwise
+        // the encrypted database is the one place transcripts live.
+        if !self.keep_transcript_copy {
+            return;
+        }
         if let Some(folder) = &self.meeting_folder {
             if let Err(e) = self.write_transcripts_json(folder) {
                 warn!("Failed to write incremental transcript update: {}", e);
@@ -140,6 +147,7 @@ impl RecordingSaver {
         auto_save: bool,
         mut receiver: mpsc::UnboundedReceiver<AudioChunk>,
     ) {
+        self.keep_transcript_copy = auto_save;
         if auto_save {
             info!("Initializing incremental audio saver for recording (auto-save ENABLED)");
         } else {
