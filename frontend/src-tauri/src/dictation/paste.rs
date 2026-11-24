@@ -9,13 +9,28 @@ use std::time::Duration;
 const BEFORE_PASTE: Duration = Duration::from_millis(60);
 const BEFORE_RESTORE: Duration = Duration::from_millis(450);
 
+/// Puts dictated text on the clipboard without it landing in Windows clipboard history or cloud
+/// clipboard sync, since it only sits there long enough to paste.
+fn set_private(clipboard: &mut arboard::Clipboard, text: &str) -> Result<(), arboard::Error> {
+    #[cfg(target_os = "windows")]
+    {
+        use arboard::SetExtWindows;
+        return clipboard
+            .set()
+            .exclude_from_history()
+            .exclude_from_cloud()
+            .exclude_from_monitoring()
+            .text(text.to_string());
+    }
+    #[allow(unreachable_code)]
+    clipboard.set_text(text.to_string())
+}
+
 /// Blocking. Run it off the main thread.
 pub fn deliver(text: &str, auto_paste: bool) -> Result<(), String> {
     let mut clipboard = arboard::Clipboard::new().map_err(|e| format!("Clipboard unavailable: {e}"))?;
     let previous = clipboard.get_text().ok();
-    clipboard
-        .set_text(text.to_string())
-        .map_err(|e| format!("Could not copy the text: {e}"))?;
+    set_private(&mut clipboard, text).map_err(|e| format!("Could not copy the text: {e}"))?;
 
     if !auto_paste {
         return Ok(());
@@ -42,7 +57,7 @@ pub fn copy_selection() -> Result<Option<String>, String> {
     let previous = clipboard.get_text().ok();
     // A marker shows whether the copy chord changed anything, since an empty selection leaves the clipboard alone.
     let marker = format!("minuet-selection-probe-{}", std::process::id());
-    let _ = clipboard.set_text(marker.clone());
+    let _ = set_private(&mut clipboard, &marker);
     std::thread::sleep(Duration::from_millis(40));
     send_chord(ChordKey::C)?;
     std::thread::sleep(Duration::from_millis(220));
