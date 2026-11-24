@@ -1,0 +1,31 @@
+{
+  "name": "User Interview",
+  "description": "Product research sessions: goals, tasks, friction and ideas.",
+  "sections": [
+    {
+      "title": "Participant",
+      "instruction": "Who they are and how they use the product, as stated.",
+      "format": "paragraph"
+    },
+    {
+      "title": "Goals",
+      "instruction": "What they are trying to get done.",
+      "format": "list"
+    },
+    {
+      "title": "Friction Points",
+      "instruction": "Where they got stuck, confused or annoyed, with the moment it happened.",
+      "format": "list"
+    },
+    {
+      "title": "Feature Requests and Ideas",
+      "instruction": "Things they asked for or suggested, in their words where possible.",
+      "format": "list"
+    },
+    {
+      "title": "Insights",
+      "instruction": "The three most important takeaways for the product team.",
+      "format": "list"
+    }
+  ]
+}

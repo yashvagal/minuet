@@ -1,0 +1,36 @@
+{
+  "name": "Customer Discovery",
+  "description": "Problem interviews: pains, current workarounds, buying signals and quotes.",
+  "sections": [
+    {
+      "title": "Who They Are",
+      "instruction": "Role, company, team size and context, only as stated.",
+      "format": "paragraph"
+    },
+    {
+      "title": "Problems and Pains",
+      "instruction": "The problems they described, ranked by how strongly they felt about them. Include how often it happens and what it costs them.",
+      "format": "list"
+    },
+    {
+      "title": "Current Workarounds",
+      "instruction": "Tools and processes they use today and what they dislike about them.",
+      "format": "list"
+    },
+    {
+      "title": "Buying Signals",
+      "instruction": "Budget, urgency, decision makers, timing, and willingness to try or pay. Say 'none mentioned' if absent.",
+      "format": "list"
+    },
+    {
+      "title": "Memorable Quotes",
+      "instruction": "Up to five short verbatim quotes that capture their view.",
+      "format": "list"
+    },
+    {
+      "title": "Next Steps",
+      "instruction": "Agreed follow-ups with owners and dates.",
+      "format": "list"
+    }
+  ]
+}

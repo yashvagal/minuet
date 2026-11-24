@@ -1,0 +1,36 @@
+{
+  "name": "Hiring Interview",
+  "description": "Candidate interviews: experience, evidence for each skill, concerns and recommendation.",
+  "sections": [
+    {
+      "title": "Candidate Summary",
+      "instruction": "Background and current role as stated.",
+      "format": "paragraph"
+    },
+    {
+      "title": "Evidence by Skill",
+      "instruction": "For each skill discussed, the concrete examples the candidate gave.",
+      "format": "list"
+    },
+    {
+      "title": "Strengths",
+      "instruction": "Clear strengths supported by what they said.",
+      "format": "list"
+    },
+    {
+      "title": "Concerns",
+      "instruction": "Gaps or concerns, with the moment that raised them.",
+      "format": "list"
+    },
+    {
+      "title": "Candidate Questions",
+      "instruction": "What the candidate asked about the role or company.",
+      "format": "list"
+    },
+    {
+      "title": "Next Steps",
+      "instruction": "Agreed next steps in the process.",
+      "format": "list"
+    }
+  ]
+}

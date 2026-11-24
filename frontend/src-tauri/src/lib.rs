@@ -46,6 +46,7 @@ pub mod ollama;
 pub mod onboarding;
 pub mod openai;
 pub mod anthropic;
+pub mod assistant;
 pub mod groq;
 pub mod openrouter;
 pub mod parakeet_engine;
@@ -616,6 +617,10 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            assistant::assistant_complete,
+            assistant::assistant_fetch,
+            assistant::assistant_list_meetings,
+            assistant::assistant_load_meeting,
             integrations::integrations_get_settings,
             integrations::integrations_save_cairn,
             integrations::integrations_test_cairn,

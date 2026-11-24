@@ -111,17 +111,17 @@ export function About() {
                     </div>
                     <div className="bg-gray-50 rounded p-3 hover:bg-gray-100 transition-colors">
                         <h3 className="font-bold text-sm text-gray-900 mb-1">Works everywhere</h3>
-                        <p className="text-xs text-gray-600 leading-relaxed">Google Meet, Zoom, Teams-online or offline.</p>
+                        <p className="text-xs text-gray-600 leading-relaxed">Google Meet, Zoom, Teams, online or offline.</p>
                     </div>
                 </div>
             </div>
 
-            {/* Coming Soon - Compact */}
-            <div className="bg-indigo-50 rounded p-3">
-                <p className="text-s text-indigo-800">
-                    <span className="font-bold">Coming soon:</span> A library of on-device AI agents-automating follow-ups, action tracking, and more.
+            {/* Agents */}
+            <a href="/agents" className="block rounded bg-gray-50 p-3 hover:bg-gray-100 transition-colors">
+                <p className="text-sm text-gray-800">
+                    <span className="font-bold">New: Agents.</span> On-device agents write your follow-ups, track action items, keep a decision log and brief you before meetings.
                 </p>
-            </div>
+            </a>
 
             {/* CTA Section - Compact */}
             <div className="text-center space-y-2">

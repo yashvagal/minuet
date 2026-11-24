@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { ChevronDown, ChevronRight, File, Settings, ChevronLeftCircle, ChevronRightCircle, Calendar, StickyNote, Home, Trash2, Mic, Square, Plus, Search, Pencil, NotebookPen, SearchIcon, X, Upload } from 'lucide-react';
+import { ChevronDown, ChevronRight, File, Settings, ChevronLeftCircle, ChevronRightCircle, Calendar, StickyNote, Home, Trash2, Mic, Square, Plus, Search, Pencil, NotebookPen, SearchIcon, X, Upload, CalendarDays, MessageSquare, Bot, Users, FolderClosed } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useSidebar } from './SidebarProvider';
 import type { CurrentMeeting } from '@/components/Sidebar/SidebarProvider';
@@ -38,6 +38,15 @@ interface SidebarItem {
   type: 'folder' | 'file';
   children?: SidebarItem[];
 }
+
+// Granola-style views added in Nov 2026; each is its own page.
+const WORKSPACE_NAV = [
+  { href: '/calendar', label: 'Coming up', icon: CalendarDays },
+  { href: '/ask', label: 'Ask Minuet', icon: MessageSquare },
+  { href: '/agents', label: 'Agents', icon: Bot },
+  { href: '/people', label: 'People', icon: Users },
+  { href: '/folders', label: 'Folders', icon: FolderClosed },
+] as const;
 
 const Sidebar: React.FC = () => {
   const router = useRouter();
@@ -471,6 +480,26 @@ const Sidebar: React.FC = () => {
             </TooltipContent>
           </Tooltip>
 
+          {WORKSPACE_NAV.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Tooltip key={item.href}>
+                <TooltipTrigger asChild>
+                  <button
+                    onClick={() => router.push(item.href)}
+                    className={`p-2 rounded-lg transition-colors duration-150 ${pathname === item.href ? 'bg-gray-100' : 'hover:bg-gray-100'}`}
+                    aria-label={item.label}
+                  >
+                    <Icon className="w-5 h-5 text-gray-600" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="right">
+                  <p>{item.label}</p>
+                </TooltipContent>
+              </Tooltip>
+            );
+          })}
+
           <Tooltip>
             <TooltipTrigger asChild>
               <button
@@ -730,6 +759,24 @@ const Sidebar: React.FC = () => {
                 <Home className="w-4 h-4 mr-2" />
                 <span>Home</span>
               </div>
+            )}
+            {!isCollapsed && (
+              <nav className="mx-3 mt-1 space-y-0.5" aria-label="Workspace">
+                {WORKSPACE_NAV.map((item) => {
+                  const Icon = item.icon;
+                  const active = pathname === item.href;
+                  return (
+                    <button
+                      key={item.href}
+                      onClick={() => router.push(item.href)}
+                      className={`flex w-full items-center rounded-lg px-3 py-1.5 text-sm ${active ? 'bg-gray-100 font-medium text-gray-900' : 'text-gray-700 hover:bg-gray-50'}`}
+                    >
+                      <Icon className="w-4 h-4 mr-2 text-gray-500" />
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </nav>
             )}
           </div>
 

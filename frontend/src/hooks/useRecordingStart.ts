@@ -58,6 +58,16 @@ export function useRecordingStart(
 
   // Generate meeting title with timestamp
   const generateMeetingTitle = useCallback(() => {
+    // Notes started from a calendar event take the event's title (set by prepareRecordingFor).
+    try {
+      const fromCalendar = sessionStorage.getItem('minuetNextMeetingTitle');
+      if (fromCalendar) {
+        sessionStorage.removeItem('minuetNextMeetingTitle');
+        return fromCalendar;
+      }
+    } catch {
+      // sessionStorage unavailable: fall back to the dated title
+    }
     const now = new Date();
     const day = String(now.getDate()).padStart(2, '0');
     const month = String(now.getMonth() + 1).padStart(2, '0');

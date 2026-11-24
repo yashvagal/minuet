@@ -1,0 +1,31 @@
+{
+  "name": "Investor Meeting",
+  "description": "Fundraising conversations: their thesis, questions, concerns and next steps.",
+  "sections": [
+    {
+      "title": "Fund and Partner",
+      "instruction": "Who they are, fund focus, check size and stage, only as stated.",
+      "format": "paragraph"
+    },
+    {
+      "title": "Their Questions",
+      "instruction": "Questions the investor asked, grouped by topic (market, team, traction, product, terms).",
+      "format": "list"
+    },
+    {
+      "title": "Concerns and Pushback",
+      "instruction": "Objections or worries they raised and how they were answered.",
+      "format": "list"
+    },
+    {
+      "title": "Signals",
+      "instruction": "Interest level, timing, process and any terms mentioned.",
+      "format": "list"
+    },
+    {
+      "title": "Follow-ups",
+      "instruction": "Materials promised, intros offered and next meeting, with owners and dates.",
+      "format": "list"
+    }
+  ]
+}

@@ -1,0 +1,102 @@
+import { invoke } from '@tauri-apps/api/core';
+import type { MeetingBundle, MeetingLink, MeetingListItem } from './types';
+import { readWorkspace } from './store';
+
+export type AssistantReply = { text: string; provider: string; model: string };
+
+/** One completion with the summary model chosen in Settings (local or a cloud key the user added). */
+export async function complete(system: string, prompt: string): Promise<AssistantReply> {
+  return invoke<AssistantReply>('assistant_complete', { system, prompt });
+}
+
+export async function listMeetings(): Promise<MeetingListItem[]> {
+  return invoke<MeetingListItem[]>('assistant_list_meetings');
+}
+
+export async function loadMeeting(meetingId: string): Promise<MeetingBundle | null> {
+  return invoke<MeetingBundle | null>('assistant_load_meeting', { meetingId });
+}
+
+const TRANSCRIPT_LIMIT = 60_000;
+
+export function meetingAsText(meeting: MeetingBundle, link?: MeetingLink, options: { transcript?: boolean } = {}): string {
+  const parts: string[] = [`# ${meeting.title}`, `Date: ${new Date(meeting.started_at).toLocaleString()}`];
+  if (meeting.duration_minutes) parts.push(`Length: ${Math.round(meeting.duration_minutes)} minutes`);
+  if (link?.attendees.length) {
+    parts.push(`Attendees: ${link.attendees.map((a) => (a.name ? `${a.name} <${a.email}>` : a.email)).join(', ')}`);
+  }
+  const myNotes = readWorkspace('myNotes')[meeting.id] || meeting.notes_markdown;
+  if (myNotes) parts.push(`## My notes (written by me during the meeting)\n${myNotes}`);
+  if (meeting.summary_markdown) parts.push(`## Summary\n${meeting.summary_markdown}`);
+  if (options.transcript !== false && meeting.transcript.length) {
+    let text = meeting.transcript.map((line) => `${line.speaker ? `${line.speaker}: ` : ''}${line.text}`).join('\n');
+    if (text.length > TRANSCRIPT_LIMIT) text = `${text.slice(0, TRANSCRIPT_LIMIT)}\n[transcript cut for length]`;
+    parts.push(`## Transcript\n${text}`);
+  }
+  return parts.join('\n\n');
+}
+
+export const BASE_SYSTEM = [
+  'You are Minuet, a meeting notes assistant that runs for one person on their own computer.',
+  'Answer only from the meeting material you are given. If it is not there, say so plainly.',
+  'Write in plain, direct English. Use short Markdown: headings only when they help, bullets for lists.',
+  'Never invent names, numbers, dates or commitments. Keep quotes short.',
+].join(' ');
+
+/** Words that carry meaning for matching a question to meetings. */
+function terms(text: string): string[] {
+  const stop = new Set(
+    'the a an and or of to in on for with what who when where how did do does is are was were we i my me our you about from at by this that it last week month meeting meetings'.split(' ')
+  );
+  return Array.from(new Set(text.toLowerCase().match(/[a-z0-9@.'-]{3,}/g) ?? [])).filter((w) => !stop.has(w));
+}
+
+/**
+ * Picks the meetings most relevant to a question for Ask Minuet across all notes: recent ones count more,
+ * and title, attendee and summary matches count more than transcript matches.
+ */
+export async function gatherContext(
+  question: string,
+  options: { meetingIds?: string[]; maxMeetings?: number; maxChars?: number; sinceDays?: number } = {}
+): Promise<{ text: string; used: MeetingListItem[] }> {
+  const maxMeetings = options.maxMeetings ?? 8;
+  const maxChars = options.maxChars ?? 120_000;
+  const links = readWorkspace('meetingLinks');
+  let candidates = await listMeetings();
+  if (options.meetingIds) {
+    const wanted = new Set(options.meetingIds);
+    candidates = candidates.filter((m) => wanted.has(m.id));
+  }
+  if (options.sinceDays !== undefined) {
+    const since = Date.now() - options.sinceDays * 86_400_000;
+    candidates = candidates.filter((m) => new Date(m.started_at).getTime() >= since);
+  }
+  const wanted = terms(question);
+  const scored: { meeting: MeetingBundle; item: MeetingListItem; score: number }[] = [];
+  for (const item of candidates.slice(0, 60)) {
+    const meeting = await loadMeeting(item.id);
+    if (!meeting) continue;
+    const link = links[item.id];
+    const head = `${meeting.title} ${link?.attendees.map((a) => `${a.name ?? ''} ${a.email}`).join(' ') ?? ''} ${meeting.summary_markdown ?? ''} ${meeting.notes_markdown ?? ''} ${readWorkspace('myNotes')[item.id] ?? ''}`.toLowerCase();
+    const body = meeting.transcript.map((l) => l.text).join(' ').toLowerCase();
+    let score = 0;
+    for (const word of wanted) {
+      if (head.includes(word)) score += 3;
+      if (body.includes(word)) score += 1;
+    }
+    const ageDays = (Date.now() - new Date(item.started_at).getTime()) / 86_400_000;
+    score += Math.max(0, 2 - ageDays / 15);
+    scored.push({ meeting, item, score });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const chosen = (wanted.length ? scored.filter((s) => s.score > 0.5) : scored).slice(0, maxMeetings);
+  const used: MeetingListItem[] = [];
+  let text = '';
+  for (const { meeting, item } of chosen) {
+    const block = meetingAsText(meeting, links[item.id], { transcript: chosen.length <= 3 });
+    if (text.length + block.length > maxChars) break;
+    text += `${block}\n\n---\n\n`;
+    used.push(item);
+  }
+  return { text, used };
+}

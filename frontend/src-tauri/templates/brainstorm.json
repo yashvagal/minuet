@@ -1,0 +1,31 @@
+{
+  "name": "Brainstorm",
+  "description": "Idea sessions: every idea captured, grouped, with the ones the group liked most.",
+  "sections": [
+    {
+      "title": "Goal",
+      "instruction": "What the session was trying to solve.",
+      "format": "paragraph"
+    },
+    {
+      "title": "Ideas",
+      "instruction": "Every distinct idea raised, grouped by theme, each in one line.",
+      "format": "list"
+    },
+    {
+      "title": "Favorites",
+      "instruction": "Ideas the group was most excited about and why.",
+      "format": "list"
+    },
+    {
+      "title": "Open Questions",
+      "instruction": "Questions to answer before deciding.",
+      "format": "list"
+    },
+    {
+      "title": "Next Steps",
+      "instruction": "Who will explore what, by when.",
+      "format": "list"
+    }
+  ]
+}

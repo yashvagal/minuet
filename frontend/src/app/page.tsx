@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { NotesPad } from '@/components/workspace/NotesPad';
 import { RecordingControls } from '@/components/RecordingControls';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { usePermissionCheck } from '@/hooks/usePermissionCheck';
@@ -212,6 +213,7 @@ export default function Home() {
           isStopping={isStopping}
           showModal={showModal}
         />
+        {recordingState.isRecording && <NotesPad />}
 
         {/* Recording controls - only show when permissions are granted or already recording and not showing status messages */}
         {(hasMicrophone || isRecording) &&

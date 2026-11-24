@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useRef, useReducer, startTransition, useEffect, useState, memo } from "react";
+import { UpcomingMeetings } from '@/components/workspace/UpcomingMeetings';
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useAutoScroll } from "@/hooks/useAutoScroll";
 import { useTranscriptStreaming } from "@/hooks/useTranscriptStreaming";
@@ -256,10 +257,11 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                             </p>
                         </>
                     ) : (
-                        <>
-                            <p className="text-lg font-semibold">Welcome to minuet!</p>
-                            <p className="text-xs mt-1">Start recording to see live transcription</p>
-                        </>
+                        <div className="mx-auto max-w-xl text-left">
+                            <p className="text-center text-lg font-semibold text-gray-800">Ready when you are</p>
+                            <p className="mt-1 mb-6 text-center text-xs">Press record, or start notes from a meeting below.</p>
+                            <UpcomingMeetings days={3} limit={6} />
+                        </div>
                     )}
                 </motion.div>
             ) : useVirtualization ? (

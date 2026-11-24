@@ -1151,7 +1151,8 @@ pub async fn open_external_url(url: String) -> Result<(), String> {
     use std::process::Command;
 
     let result = if cfg!(target_os = "windows") {
-        Command::new("cmd").args(&["/C", "start", &url]).output()
+        // `cmd /C start` cuts links at "&" (Zoom and Teams links have several); the URL handler doesn't.
+        Command::new("rundll32").args(&["url.dll,FileProtocolHandler", &url]).output()
     } else if cfg!(target_os = "macos") {
         Command::new("open").arg(&url).output()
     } else {

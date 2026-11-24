@@ -1,0 +1,32 @@
+{
+  "name": "1:1",
+  "description": "Manager or peer one-on-ones: updates, blockers, feedback and follow-ups.",
+  "sections": [
+    {
+      "title": "Summary",
+      "instruction": "Two or three sentences on what this 1:1 covered and how it went.",
+      "format": "paragraph"
+    },
+    {
+      "title": "Updates",
+      "instruction": "What each person shared about their work since last time.",
+      "format": "list"
+    },
+    {
+      "title": "Blockers and Asks",
+      "instruction": "Anything blocking progress and any help someone asked for, with who asked.",
+      "format": "list"
+    },
+    {
+      "title": "Feedback",
+      "instruction": "Feedback given in either direction, stated plainly and kindly. Leave empty if none.",
+      "format": "list"
+    },
+    {
+      "title": "Action Items",
+      "instruction": "Commitments with owner and due date if stated.",
+      "format": "list",
+      "item_format": "| **Owner** | Task | Due |\n| --- | --- | --- |"
+    }
+  ]
+}
