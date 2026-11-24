@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { ArrowLeft, Settings2, Mic, Database as DatabaseIcon, SparkleIcon, FlaskConical, Keyboard, Plug, CalendarDays } from 'lucide-react';
+import { ArrowLeft, Settings2, Mic, Database as DatabaseIcon, SparkleIcon, FlaskConical, Keyboard, Plug, CalendarDays, UserRound, ShieldCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { invoke } from '@tauri-apps/api/core';
 import { motion } from 'framer-motion';
@@ -13,18 +13,23 @@ import { BetaSettings } from '@/components/BetaSettings';
 import { DictationSettings } from '@/components/DictationSettings';
 import { ConnectionsSettings } from '@/components/ConnectionsSettings';
 import { CalendarSettings } from '@/components/workspace/CalendarSettings';
+import { PrivacySettings } from '@/components/workspace/PrivacySettings';
+import { ProfileSettings } from '@/components/workspace/ProfileSettings';
+import { SharingSettings } from '@/components/workspace/SharingSettings';
 import { useConfig } from '@/contexts/ConfigContext';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 
 // Tabs configuration (constant)
 const TABS = [
   { value: 'general', label: 'General', icon: Settings2 },
+  { value: 'profile', label: 'Profile', icon: UserRound },
   { value: 'calendar', label: 'Calendar', icon: CalendarDays },
   { value: 'recording', label: 'Recordings', icon: Mic },
   { value: 'Transcriptionmodels', label: 'Transcription', icon: DatabaseIcon },
   { value: 'summaryModels', label: 'Summary', icon: SparkleIcon },
   { value: 'dictation', label: 'Dictation', icon: Keyboard },
   { value: 'connections', label: 'Connections', icon: Plug },
+  { value: 'privacy', label: 'Privacy', icon: ShieldCheck },
   { value: 'beta', label: 'Beta', icon: FlaskConical }
 ] as const;
 
@@ -75,19 +80,19 @@ export default function SettingsPage() {
   }, [activeTab]);
 
   return (
-    <div className="h-screen bg-gray-50 flex flex-col">
+    <div className="h-screen bg-paper flex flex-col">
       {/* Fixed Header */}
-      <div className="sticky top-0 z-10 bg-gray-50 border-b border-gray-200">
+      <div className="sticky top-0 z-10 bg-paper border-b border-gray-200">
         <div className="max-w-6xl mx-auto px-8 py-6">
           <div className="flex items-center gap-4">
             <button
               onClick={() => router.back()}
-              className="flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors"
+              className="flex items-center gap-1.5 rounded-full px-2 py-1 text-sm text-gray-600 hover:bg-white hover:text-ink transition-colors"
             >
-              <ArrowLeft className="w-5 h-5" />
+              <ArrowLeft className="w-4 h-4" />
               <span>Back</span>
             </button>
-            <h1 className="text-3xl font-bold">Settings</h1>
+            <h1 className="font-display text-[34px] font-bold leading-none tracking-[-0.03em] text-ink">Settings</h1>
           </div>
         </div>
       </div>
@@ -97,7 +102,7 @@ export default function SettingsPage() {
         <div className="max-w-6xl mx-auto p-8 pt-6">
           {/* Tabs */}
           <Tabs value={activeTab} onValueChange={setActiveTab}>
-            <TabsList className="bg-transparent relative rounded-none border-b border-gray-200 p-0 h-auto">
+            <TabsList className="bg-transparent relative rounded-none border-b border-gray-200 p-0 h-auto w-full justify-start overflow-x-auto">
               {TABS.map((tab, index) => {
                 const Icon = tab.icon;
                 return (
@@ -105,7 +110,7 @@ export default function SettingsPage() {
                     key={tab.value}
                     value={tab.value}
                     ref={el => { tabRefs.current[index] = el }}
-                    className="flex items-center gap-2 px-6 py-4 bg-transparent rounded-none border-0 data-[state=active]:bg-transparent data-[state=active]:text-indigo-600 data-[state=active]:shadow-none text-gray-600 hover:text-gray-900 relative z-10"
+                    className="flex shrink-0 items-center gap-2 px-4 py-3.5 text-sm bg-transparent rounded-none border-0 data-[state=active]:bg-transparent data-[state=active]:text-ink data-[state=active]:font-semibold data-[state=active]:shadow-none text-gray-600 hover:text-ink relative z-10"
                   >
                     <Icon className="w-4 h-4" />
                     {tab.label}
@@ -114,7 +119,7 @@ export default function SettingsPage() {
               })}
 
               <motion.div
-                className="absolute bottom-0 z-20 h-0.5 bg-indigo-600"
+                className="absolute bottom-0 z-20 h-[3px] rounded-full bg-honey"
                 layoutId="underline"
                 style={{ left: underlineStyle.left, width: underlineStyle.width }}
                 transition={{ type: 'spring', stiffness: 400, damping: 40 }}
@@ -123,6 +128,9 @@ export default function SettingsPage() {
 
             <TabsContent value="general">
               <PreferenceSettings />
+            </TabsContent>
+            <TabsContent value="profile">
+              <ProfileSettings />
             </TabsContent>
             <TabsContent value="calendar">
               <CalendarSettings />
@@ -144,6 +152,10 @@ export default function SettingsPage() {
             </TabsContent>
             <TabsContent value="connections">
               <ConnectionsSettings />
+              <SharingSettings />
+            </TabsContent>
+            <TabsContent value="privacy">
+              <PrivacySettings />
             </TabsContent>
             <TabsContent value="beta" className="mt-6">
               <BetaSettings />

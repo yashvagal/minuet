@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Bot, Copy, Folder as FolderIcon, Loader2, Mail, MessageSquare, NotebookPen, Share2, Sparkles, Users } from 'lucide-react';
+import { Bot, Copy, Download, Folder as FolderIcon, Loader2, Mail, MessageSquare, NotebookPen, Send, Share2, Sparkles, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { AGENTS, runMeetingAgent } from '@/lib/workspace/agents';
@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { AskPanel } from './AskPanel';
 import { openExternal } from './CalendarConnect';
 import { Markdown } from './Markdown';
+import { exportMeeting, sendToSlack } from '@/lib/workspace/sharing';
 
 type Tab = 'notes' | 'ask' | 'follow-up' | 'agents' | 'details';
 
@@ -38,6 +39,7 @@ export function MeetingAssistant({ meetingId }: { meetingId: string }) {
   const [runs] = useWorkspace('agentRuns');
   const [links] = useWorkspace('meetingLinks');
   const [folders] = useWorkspace('folders');
+  const [sharing] = useWorkspace('sharing');
   const [busy, setBusy] = useState<string | null>(null);
   const link = links[meetingId];
   const followUp = runs['follow-up']?.[meetingId]?.output;
@@ -251,7 +253,37 @@ export function MeetingAssistant({ meetingId }: { meetingId: string }) {
                         <Mail className="h-3.5 w-3.5" /> Email notes to attendees
                       </button>
                     )}
+                    <button
+                      onClick={async () => {
+                        try {
+                          const name = await exportMeeting(meetingId);
+                          toast.success(`Saved to Downloads/${name}`);
+                        } catch (e) {
+                          toast.error(String(e));
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 px-3 py-1.5 text-xs text-gray-700 hover:border-gray-300"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Save as Markdown
+                    </button>
+                    {sharing.slackWebhook && (
+                      <button
+                        onClick={async () => {
+                          if (!window.confirm('Post these notes to your Slack channel?')) return;
+                          try {
+                            await sendToSlack(await meetingMarkdown(meetingId), `notes for ${link?.title ?? meetingId}`);
+                            toast.success('Posted to Slack');
+                          } catch (e) {
+                            toast.error(String(e));
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 px-3 py-1.5 text-xs text-gray-700 hover:border-gray-300"
+                      >
+                        <Send className="h-3.5 w-3.5" /> Share to Slack
+                      </button>
+                    )}
                   </div>
+                  <p className="mt-2 text-xs text-gray-500">Sharing sends these notes outside Minuet; each share is written to the activity log.</p>
                 </section>
               </div>
             )}

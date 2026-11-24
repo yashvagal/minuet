@@ -1,12 +1,63 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { MeetingBundle, MeetingLink, MeetingListItem } from './types';
 import { readWorkspace } from './store';
+import { audit, getModelLocation, redact } from './privacy';
 
 export type AssistantReply = { text: string; provider: string; model: string };
 
-/** One completion with the summary model chosen in Settings (local or a cloud key the user added). */
+export class CloudBlockedError extends Error {}
+
+let dictionaryCache: { at: number; list: string[] } | null = null;
+
+/** Names and terms from Settings > Dictation > Dictionary, so notes spell them the same way. */
+async function dictionaryTerms(): Promise<string[]> {
+  if (dictionaryCache && Date.now() - dictionaryCache.at < 60_000) return dictionaryCache.list;
+  try {
+    const settings = await invoke<{ dictionary: { term: string }[] }>('dictation_get_settings');
+    dictionaryCache = { at: Date.now(), list: settings.dictionary.map((d) => d.term.trim()).filter(Boolean).slice(0, 200) };
+  } catch {
+    dictionaryCache = { at: Date.now(), list: [] };
+  }
+  return dictionaryCache.list;
+}
+
+function profileLine(): string {
+  const p = readWorkspace('profile');
+  const who = [p.name, p.role && `(${p.role}${p.company ? ` at ${p.company}` : ''})`].filter(Boolean).join(' ');
+  const parts = [who && `The person using Minuet is ${who}; "Me" in transcripts and notes is them.`, p.about && `About them: ${p.about}`];
+  return parts.filter(Boolean).join(' ');
+}
+
+/**
+ * One completion with the summary model chosen in Settings. A cloud model is used only when the user
+ * allowed it in Settings > Privacy; then personal numbers are redacted first and the send is logged.
+ */
 export async function complete(system: string, prompt: string): Promise<AssistantReply> {
-  return invoke<AssistantReply>('assistant_complete', { system, prompt });
+  const location = await getModelLocation();
+  const profile = profileLine();
+  const spellings = await dictionaryTerms();
+  let fullSystem = [system, profile, spellings.length ? `Spell these names and terms exactly as written: ${spellings.join(', ')}.` : '']
+    .filter(Boolean)
+    .join('\n\n');
+  let fullPrompt = prompt;
+  if (!location.local) {
+    const privacy = readWorkspace('privacy');
+    if (!privacy.allowCloudAI) {
+      throw new CloudBlockedError(
+        `Your summary model (${location.provider}) is a cloud service. Pick a local model in Settings > Summary, or allow cloud AI in Settings > Privacy.`
+      );
+    }
+    let redacted = 0;
+    if (privacy.redactForCloud) {
+      const s = redact(fullSystem);
+      const p = redact(fullPrompt);
+      fullSystem = s.text;
+      fullPrompt = p.text;
+      redacted = s.count + p.count;
+    }
+    await audit('notes_sent_to_cloud', `${location.provider} ${location.model}, ${fullPrompt.length} characters, ${redacted} items redacted`);
+  }
+  return invoke<AssistantReply>('assistant_complete', { system: fullSystem, prompt: fullPrompt });
 }
 
 export async function listMeetings(): Promise<MeetingListItem[]> {

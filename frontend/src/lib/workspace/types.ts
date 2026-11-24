@@ -93,3 +93,29 @@ export type MeetingBundle = {
 };
 
 export type MeetingListItem = { id: string; title: string; started_at: string };
+
+export type PrivacySettings = {
+  /** Lets Ask, recipes and agents use a cloud summary model. Off by default. */
+  allowCloudAI: boolean;
+  /** Strips emails, phone, card and ID numbers before notes go to a cloud model. */
+  redactForCloud: boolean;
+  /** Delete transcripts (not notes) after this many days. 0 keeps them. */
+  transcriptRetentionDays: number;
+  lastPurgeAt: string | null;
+};
+
+export type Profile = {
+  name: string;
+  role: string;
+  company: string;
+  /** What you work on and how you like notes written. Added to every AI request. */
+  about: string;
+};
+
+export type SharingSettings = {
+  /** Slack incoming webhook URL (https://hooks.slack.com/...). */
+  slackWebhook: string;
+  /** Called with the note when a meeting's notes are ready. */
+  webhooks: string[];
+  notifiedMeetings: string[];
+};

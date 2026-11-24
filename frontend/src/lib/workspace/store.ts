@@ -26,6 +26,11 @@ export interface WorkspaceData {
   liveNotes: { text: string; startedAt: string } | null;
   /** Your own notes per meeting (the notepad), separate from the AI summary. */
   myNotes: Record<string, string>;
+  privacy: import('./types').PrivacySettings;
+  profile: import('./types').Profile;
+  sharing: import('./types').SharingSettings;
+  /** Meetings already announced with a "notes ready" notification. */
+  notesReadyNotified: string[];
 }
 
 export const DEFAULTS: WorkspaceData = {
@@ -43,6 +48,10 @@ export const DEFAULTS: WorkspaceData = {
   calendarPromptSeen: false,
   liveNotes: null,
   myNotes: {},
+  privacy: { allowCloudAI: false, redactForCloud: true, transcriptRetentionDays: 0, lastPurgeAt: null },
+  profile: { name: '', role: '', company: '', about: '' },
+  sharing: { slackWebhook: '', webhooks: [], notifiedMeetings: [] },
+  notesReadyNotified: [],
 };
 
 type Key = keyof WorkspaceData;

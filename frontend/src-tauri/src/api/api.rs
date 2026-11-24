@@ -1150,6 +1150,14 @@ pub async fn debug_backend_connection<R: Runtime>(app: AppHandle<R>) -> Result<S
 pub async fn open_external_url(url: String) -> Result<(), String> {
     use std::process::Command;
 
+    // Links come from calendar feeds and notes, so only web and email links may open. Anything else
+    // (a file path, file://, or another scheme) could start a program through the OS handler.
+    let url = url.trim().to_string();
+    let parsed = reqwest::Url::parse(&url).map_err(|_| "That isn't a web link.".to_string())?;
+    if !matches!(parsed.scheme(), "https" | "http" | "mailto") {
+        return Err("Only web and email links can be opened.".to_string());
+    }
+
     let result = if cfg!(target_os = "windows") {
         // `cmd /C start` cuts links at "&" (Zoom and Teams links have several); the URL handler doesn't.
         Command::new("rundll32").args(&["url.dll,FileProtocolHandler", &url]).output()

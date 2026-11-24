@@ -5,5 +5,4 @@
 pub mod audit;
 pub mod commands;
 
-pub use audit::{audit_export_csv, audit_list, audit_record};
 pub use commands::*;

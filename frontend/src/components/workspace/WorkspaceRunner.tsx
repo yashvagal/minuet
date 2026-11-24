@@ -4,8 +4,10 @@ import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
+import { invoke } from '@tauri-apps/api/core';
 import { runAutoAgents } from '@/lib/workspace/agents';
-import { listMeetings } from '@/lib/workspace/ai';
+import { listMeetings, loadMeeting } from '@/lib/workspace/ai';
+import { notifyWebhooks } from '@/lib/workspace/sharing';
 import { claimPendingEvent, hasCalendar, refreshCalendar } from '@/lib/workspace/calendar';
 import { loadWorkspace, readWorkspace, updateWorkspace, writeWorkspace } from '@/lib/workspace/store';
 import type { CalendarEvent } from '@/lib/workspace/types';
@@ -28,6 +30,38 @@ async function claimLiveNotes(isRecording: boolean) {
   if (!meeting) return;
   await updateWorkspace('myNotes', (notes) => ({ ...notes, [meeting.id]: live.text }));
   await writeWorkspace('liveNotes', null);
+}
+
+/** Once a meeting has notes: a "notes ready" notification, then the user's webhooks (Settings > Connections). */
+async function announceReadyNotes() {
+  const cutoff = Date.now() - 2 * 86_400_000;
+  const announced = new Set(readWorkspace('notesReadyNotified'));
+  const hooked = new Set(readWorkspace('sharing').notifiedMeetings);
+  const wantsHooks = readWorkspace('sharing').webhooks.length > 0;
+  for (const item of await listMeetings()) {
+    if (new Date(item.started_at).getTime() < cutoff) continue;
+    if (announced.has(item.id) && (!wantsHooks || hooked.has(item.id))) continue;
+    const meeting = await loadMeeting(item.id);
+    if (!meeting?.summary_markdown) continue;
+    if (!announced.has(item.id)) {
+      await updateWorkspace('notesReadyNotified', (ids) => [...ids.slice(-300), item.id]);
+      // Meetings that already had notes before this feature arrived are marked without a ping.
+      if (Date.now() - new Date(item.started_at).getTime() < 6 * 3_600_000) {
+        void osNotify('Your notes are ready', meeting.title);
+      }
+    }
+    if (wantsHooks) await notifyWebhooks(meeting);
+  }
+}
+
+/** Deletes transcripts past the retention period set in Settings > Privacy, at most twice a day. */
+async function applyRetention() {
+  const privacy = readWorkspace('privacy');
+  if (!privacy.transcriptRetentionDays) return;
+  const last = privacy.lastPurgeAt ? new Date(privacy.lastPurgeAt).getTime() : 0;
+  if (Date.now() - last < 12 * 3_600_000) return;
+  await invoke<number>('assistant_purge_transcripts', { olderThanDays: privacy.transcriptRetentionDays });
+  await updateWorkspace('privacy', (p) => ({ ...p, lastPurgeAt: new Date().toISOString() }));
 }
 
 async function osNotify(title: string, body: string) {
@@ -92,6 +126,8 @@ export function WorkspaceRunner() {
         if (!recordingRef.current && now - lastAgents > AGENTS_EVERY_MS) {
           lastAgents = now;
           await runAutoAgents();
+          await announceReadyNotes();
+          await applyRetention();
         }
       } catch (error) {
         console.warn('Workspace background job failed', error);

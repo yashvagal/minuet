@@ -2,13 +2,14 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowUp, Copy, Loader2, Slash, Trash2 } from 'lucide-react';
+import { ArrowUp, CalendarPlus, Copy, Loader2, Mail, Send, Slash, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BASE_SYSTEM, complete, gatherContext, loadMeeting, meetingAsText } from '@/lib/workspace/ai';
 import { BUILT_IN_RECIPES, STAGE_LABELS, findRecipe } from '@/lib/workspace/recipes';
 import { readWorkspace, updateWorkspace, useWorkspace } from '@/lib/workspace/store';
 import type { ChatMessage, MeetingListItem, Recipe } from '@/lib/workspace/types';
 import { Markdown } from './Markdown';
+import { openCalendarDraft, openEmailDraft, sendToSlack } from '@/lib/workspace/sharing';
 
 type Scope = { kind: 'all' } | { kind: 'meeting'; meetingId: string } | { kind: 'folder'; folderId: string };
 
@@ -29,6 +30,8 @@ export function AskPanel({ scope, compact = false }: { scope: Scope; compact?: b
   const id = threadId(scope);
   const [chats] = useWorkspace('chats');
   const [custom] = useWorkspace('customRecipes');
+  const [sharing] = useWorkspace('sharing');
+  const slackReady = !!sharing.slackWebhook;
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [sources, setSources] = useState<Record<number, MeetingListItem[]>>({});
@@ -169,11 +172,50 @@ export function AskPanel({ scope, compact = false }: { scope: Scope; compact?: b
                 ))}
                 <button
                   onClick={() => navigator.clipboard.writeText(message.text).then(() => toast.success('Copied'))}
-                  className="rounded p-1 text-gray-400 opacity-0 transition-opacity hover:text-gray-700 group-hover:opacity-100"
+                  className="rounded p-1 text-gray-500 hover:text-ink"
                   aria-label="Copy answer"
+                  title="Copy"
                 >
                   <Copy className="h-3.5 w-3.5" />
                 </button>
+                <button
+                  onClick={() => {
+                    const first = message.text.match(/^\s*Subject:\s*(.+)$/im);
+                    const body = message.text.replace(/^\s*Subject:.*\n+/i, '');
+                    void openEmailDraft(first?.[1]?.trim() ?? 'Notes from Minuet', body);
+                  }}
+                  className="rounded p-1 text-gray-500 hover:text-ink"
+                  aria-label="Draft an email with this"
+                  title="Draft email"
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  onClick={() => void openCalendarDraft('Follow-up', message.text)}
+                  className="rounded p-1 text-gray-500 hover:text-ink"
+                  aria-label="Create a calendar event from this"
+                  title="Add to calendar"
+                >
+                  <CalendarPlus className="h-3.5 w-3.5" />
+                </button>
+                {slackReady && (
+                  <button
+                    onClick={async () => {
+                      if (!window.confirm('Post this answer to your Slack channel?')) return;
+                      try {
+                        await sendToSlack(message.text, 'Ask Minuet answer');
+                        toast.success('Posted to Slack');
+                      } catch (e) {
+                        toast.error(String(e));
+                      }
+                    }}
+                    className="rounded p-1 text-gray-500 hover:text-ink"
+                    aria-label="Share to Slack"
+                    title="Share to Slack"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           )
