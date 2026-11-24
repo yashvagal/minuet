@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { SnapshotStrip } from './SnapshotStrip';
 import { Bot, Copy, Download, Folder as FolderIcon, Loader2, Mail, MessageSquare, NotebookPen, Send, Share2, Sparkles, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
@@ -35,7 +37,9 @@ async function meetingMarkdown(meetingId: string): Promise<string> {
 export function MeetingAssistant({ meetingId }: { meetingId: string }) {
   const [open, setOpen] = useState(false);
   const [myNotes] = useWorkspace('myNotes');
-  const [tab, setTab] = useState<Tab>(() => (readWorkspace('myNotes')[meetingId] ? 'notes' : 'ask'));
+  const [snapshots] = useWorkspace('snapshots');
+  const shots = snapshots[meetingId] ?? [];
+  const [tab, setTab] = useState<Tab>(() => (readWorkspace('myNotes')[meetingId] || readWorkspace('snapshots')[meetingId]?.length ? 'notes' : 'ask'));
   const [runs] = useWorkspace('agentRuns');
   const [links] = useWorkspace('meetingLinks');
   const [folders] = useWorkspace('folders');
@@ -121,6 +125,18 @@ export function MeetingAssistant({ meetingId }: { meetingId: string }) {
                   {busy === 'enhance' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
                   {runs.enhance?.[meetingId] ? 'Enhance again' : 'Enhance notes'}
                 </button>
+                {shots.length > 0 && (
+                  <div>
+                    <p className="mb-2 text-xs font-medium text-gray-500">Screen snapshots</p>
+                    <SnapshotStrip
+                      shots={shots}
+                      onDelete={(id) => {
+                        void invoke('snapshot_delete', { id });
+                        void updateWorkspace('snapshots', (all) => ({ ...all, [meetingId]: (all[meetingId] ?? []).filter((s) => s.id !== id) }));
+                      }}
+                    />
+                  </div>
+                )}
                 {runs.enhance?.[meetingId] && (
                   <div className="rounded-lg border border-gray-200 bg-white p-3">
                     <div className="mb-2 flex items-center justify-between">

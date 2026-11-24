@@ -17,18 +17,20 @@ const CALENDAR_EVERY_MS = 5 * 60_000;
 const TICK_MS = 20_000;
 const AGENTS_EVERY_MS = 3 * 60_000;
 
-/** After a recording is saved, the notepad text moves onto that meeting. */
+/** After a recording is saved, the notepad text and screen snapshots move onto that meeting. */
 async function claimLiveNotes(isRecording: boolean) {
   const live = readWorkspace('liveNotes');
   if (!live || isRecording) return;
-  if (!live.text.trim()) {
+  const shots = live.snapshots ?? [];
+  if (!live.text.trim() && !shots.length) {
     await writeWorkspace('liveNotes', null);
     return;
   }
   const startedAt = new Date(live.startedAt).getTime();
   const meeting = (await listMeetings()).find((m) => new Date(m.started_at).getTime() >= startedAt - 2 * 60_000);
   if (!meeting) return;
-  await updateWorkspace('myNotes', (notes) => ({ ...notes, [meeting.id]: live.text }));
+  if (live.text.trim()) await updateWorkspace('myNotes', (notes) => ({ ...notes, [meeting.id]: live.text }));
+  if (shots.length) await updateWorkspace('snapshots', (all) => ({ ...all, [meeting.id]: [...(all[meeting.id] ?? []), ...shots] }));
   await writeWorkspace('liveNotes', null);
 }
 

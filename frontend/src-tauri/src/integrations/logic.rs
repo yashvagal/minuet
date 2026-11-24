@@ -617,7 +617,7 @@ pub async fn send_meeting(pool: &SqlitePool, settings: &IntegrationSettings, mee
 }
 
 pub async fn all_meeting_ids(pool: &SqlitePool) -> Result<Vec<String>> {
-    let rows = sqlx::query("SELECT id FROM meetings ORDER BY created_at ASC").fetch_all(pool).await?;
+    let rows = sqlx::query("SELECT id FROM meetings WHERE deleted_at IS NULL ORDER BY created_at ASC").fetch_all(pool).await?;
     Ok(rows.into_iter().filter_map(|r| r.try_get::<String, _>("id").ok()).collect())
 }
 

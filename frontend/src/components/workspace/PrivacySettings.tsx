@@ -28,6 +28,8 @@ const EVENT_LABELS: Record<string, string> = {
   setting_changed: 'Setting changed',
   activity_log_exported: 'Activity log exported',
   meeting_deleted: 'Meeting deleted',
+  meeting_restored: 'Meeting restored',
+  meeting_erased: 'Meeting erased for good',
 };
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {

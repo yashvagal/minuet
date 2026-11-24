@@ -60,3 +60,38 @@ pub async fn workspace_save<R: Runtime>(app: AppHandle<R>, changes: Map<String, 
     }
     persist(&app, map)
 }
+
+/// When a meeting is erased for good, its notes, agent results and snapshots go with it.
+pub fn forget_meeting<R: Runtime>(app: &AppHandle<R>, meeting_id: &str) {
+    let Ok(mut cache) = CACHE.lock() else { return };
+    if load(app, &mut cache).is_err() {
+        return;
+    }
+    let Some(map) = cache.as_mut() else { return };
+    let mut changed = false;
+    if let Some(notes) = map.get_mut("myNotes").and_then(Value::as_object_mut) {
+        changed |= notes.remove(meeting_id).is_some();
+    }
+    if let Some(all) = map.get_mut("snapshots").and_then(Value::as_object_mut) {
+        if let Some(list) = all.remove(meeting_id) {
+            changed = true;
+            for shot in list.as_array().into_iter().flatten() {
+                if let Some(id) = shot.get("id").and_then(Value::as_str) {
+                    super::snapshot::remove(app, id);
+                }
+            }
+        }
+    }
+    if let Some(runs) = map.get_mut("agentRuns").and_then(Value::as_object_mut) {
+        for per_agent in runs.values_mut() {
+            if let Some(per_meeting) = per_agent.as_object_mut() {
+                changed |= per_meeting.remove(meeting_id).is_some();
+            }
+        }
+    }
+    if changed {
+        if let Err(e) = persist(app, map) {
+            log::warn!("Couldn't remove erased meeting from the workspace: {e}");
+        }
+    }
+}

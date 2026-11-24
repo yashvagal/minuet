@@ -4,6 +4,7 @@
 
 pub mod audit;
 pub mod commands;
+pub mod snapshot;
 pub mod workspace_store;
 
 pub use commands::*;

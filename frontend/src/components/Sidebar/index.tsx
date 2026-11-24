@@ -63,7 +63,8 @@ const Sidebar: React.FC = () => {
     isSearching,
     meetings,
     setMeetings,
-    serverAddress
+    serverAddress,
+    refetchMeetings
   } = useSidebar();
 
   // Get recording state from RecordingStateContext (single source of truth)
@@ -338,7 +339,7 @@ const Sidebar: React.FC = () => {
       await invoke('api_delete_meeting', {
         meetingId: itemId,
       });
-      void invoke('audit_record', { event: 'meeting_deleted', detail: itemId });
+      void invoke('audit_record', { event: 'meeting_deleted', detail: `${itemId} (moved to Recently deleted)` });
       console.log('Meeting deleted successfully');
       const updatedMeetings = meetings.filter((m: CurrentMeeting) => m.id !== itemId);
       setMeetings(updatedMeetings);
@@ -346,9 +347,20 @@ const Sidebar: React.FC = () => {
       // Track meeting deletion
       Analytics.trackMeetingDeleted(itemId);
 
-      // Show success toast
-      toast.success("Meeting deleted successfully", {
-        description: "All associated data has been removed"
+      const title = meetings.find((m: CurrentMeeting) => m.id === itemId)?.title ?? 'Meeting';
+      toast.success(`Moved "${title}" to Recently deleted`, {
+        description: "It can be restored for 30 days.",
+        action: {
+          label: 'Undo',
+          onClick: async () => {
+            try {
+              await invoke('api_restore_meeting', { meetingId: itemId });
+              await refetchMeetings();
+            } catch (e) {
+              toast.error(String(e));
+            }
+          },
+        },
       });
 
       // If deleting the active meeting, navigate to home
@@ -850,6 +862,14 @@ const Sidebar: React.FC = () => {
                 <Settings className="w-4 h-4 mr-2.5 text-gray-500" />
                 <span>Settings</span>
               </button>
+              <button
+                onClick={() => router.push('/recently-deleted')}
+                aria-label="Recently deleted"
+                title="Recently deleted"
+                className={`rounded-lg p-2 ${pathname === '/recently-deleted' ? 'bg-white ring-1 ring-gray-200' : 'hover:bg-white/70'}`}
+              >
+                <Trash2 className="w-4 h-4 text-gray-500" />
+              </button>
               <Info isCollapsed={true} />
             </div>
           </div>
@@ -859,7 +879,7 @@ const Sidebar: React.FC = () => {
       {/* Confirmation Modal for Delete */}
       <ConfirmationModal
         isOpen={deleteModalState.isOpen}
-        text="Are you sure you want to delete this meeting? This action cannot be undone."
+        text="Delete this meeting? It moves to Recently deleted, where you can restore it for 30 days."
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteModalState({ isOpen: false, itemId: null })}
       />

@@ -745,41 +745,115 @@ pub async fn api_delete_api_key<R: Runtime>(
     }
 }
 
+/// Moves a meeting to Recently deleted. It stays restorable for 30 days.
 #[tauri::command]
 pub async fn api_delete_meeting<R: Runtime>(
-    app: AppHandle<R>,
+    _app: AppHandle<R>,
     state: tauri::State<'_, AppState>,
     meeting_id: String,
     auth_token: Option<String>,
 ) -> Result<serde_json::Value, String> {
-    log_info!(
-        "api_delete_meeting called for meeting_id(native): {}, auth_token: {}",
-        meeting_id,
-        auth_token.is_some()
-    );
-
-    let pool = state.db_manager.pool();
-
-    match MeetingsRepository::delete_meeting(pool, &meeting_id).await {
-        Ok(true) => {
-            log_info!("Successfully deleted meeting {}", meeting_id);
-            crate::integrations::spawn_after_delete(&app, meeting_id.clone());
-            Ok(serde_json::json!({
-                "status": "success",
-                "message": "Meeting deleted successfully"
-            }))
-        }
-        Ok(false) => {
-            log_warn!("Meeting not found or already deleted: {}", meeting_id);
-            Err(format!(
-                "Meeting not found or could not be deleted: {}",
-                meeting_id
-            ))
-        }
+    let _ = auth_token;
+    if meeting_id.trim().is_empty() {
+        return Err("No meeting given".into());
+    }
+    match MeetingsRepository::move_to_trash(state.db_manager.pool(), &meeting_id).await {
+        Ok(true) => Ok(serde_json::json!({ "status": "success", "message": "Moved to Recently deleted" })),
+        Ok(false) => Err(format!("Meeting not found or already deleted: {}", meeting_id)),
         Err(e) => {
-            log_error!("Error deleting meeting {}: {}", meeting_id, e);
+            log_error!("Error moving meeting {} to Recently deleted: {}", meeting_id, e);
             Err(format!("Failed to delete meeting: {}", e))
         }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct DeletedMeeting {
+    pub id: String,
+    pub title: String,
+    pub created_at: String,
+    pub deleted_at: String,
+}
+
+#[tauri::command]
+pub async fn api_list_deleted_meetings(state: tauri::State<'_, AppState>) -> Result<Vec<DeletedMeeting>, String> {
+    let rows = MeetingsRepository::list_trash(state.db_manager.pool()).await.map_err(|e| e.to_string())?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, title, created_at, deleted_at)| DeletedMeeting { id, title, created_at, deleted_at })
+        .collect())
+}
+
+#[tauri::command]
+pub async fn api_restore_meeting<R: Runtime>(
+    app: AppHandle<R>,
+    state: tauri::State<'_, AppState>,
+    meeting_id: String,
+) -> Result<(), String> {
+    match MeetingsRepository::restore(state.db_manager.pool(), &meeting_id).await {
+        Ok(true) => {
+            crate::assistant::audit::record(&app, "meeting_restored", &meeting_id);
+            Ok(())
+        }
+        Ok(false) => Err("That meeting isn't in Recently deleted".into()),
+        Err(e) => Err(format!("Couldn't restore the meeting: {e}")),
+    }
+}
+
+/// Removes meetings for good: from the database, and from Minuet Sync when it's on.
+pub async fn erase_meetings<R: Runtime>(app: &AppHandle<R>, pool: &sqlx::SqlitePool, ids: &[String], why: &str) -> Vec<String> {
+    let mut erased = Vec::new();
+    for id in ids {
+        match MeetingsRepository::delete_meeting(pool, id).await {
+            Ok(true) => {
+                erased.push(id.clone());
+                crate::integrations::spawn_after_delete(app, id.clone());
+                crate::assistant::workspace_store::forget_meeting(app, id);
+                crate::assistant::audit::record(app, "meeting_erased", &format!("{id} ({why})"));
+            }
+            Ok(false) => {}
+            Err(e) => log_error!("Couldn't erase meeting {}: {}", id, e),
+        }
+    }
+    erased
+}
+
+#[tauri::command]
+pub async fn api_delete_meeting_forever<R: Runtime>(
+    app: AppHandle<R>,
+    state: tauri::State<'_, AppState>,
+    meeting_id: String,
+) -> Result<(), String> {
+    let in_trash = MeetingsRepository::trash_ids_older_than(state.db_manager.pool(), 0)
+        .await
+        .map_err(|e| e.to_string())?
+        .contains(&meeting_id);
+    if !in_trash {
+        return Err("Only meetings in Recently deleted can be erased".into());
+    }
+    erase_meetings(&app, state.db_manager.pool(), &[meeting_id], "erased by you").await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn api_empty_recently_deleted<R: Runtime>(
+    app: AppHandle<R>,
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    let pool = state.db_manager.pool();
+    let ids = MeetingsRepository::trash_ids_older_than(pool, 0).await.map_err(|e| e.to_string())?;
+    Ok(erase_meetings(&app, pool, &ids, "Recently deleted emptied").await)
+}
+
+/// Run at startup: erases meetings that have been in Recently deleted for 30 days.
+pub async fn purge_expired_trash<R: Runtime>(app: &AppHandle<R>, pool: &sqlx::SqlitePool) {
+    match MeetingsRepository::trash_ids_older_than(pool, 30).await {
+        Ok(ids) if !ids.is_empty() => {
+            let erased = erase_meetings(app, pool, &ids, "30 days in Recently deleted").await;
+            log_info!("Erased {} meetings after 30 days in Recently deleted", erased.len());
+        }
+        Ok(_) => {}
+        Err(e) => log_error!("Recently deleted cleanup failed: {}", e),
     }
 }
 

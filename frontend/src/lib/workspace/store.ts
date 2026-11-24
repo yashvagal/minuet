@@ -23,9 +23,11 @@ export interface WorkspaceData {
   dismissedReminders: string[];
   calendarPromptSeen: boolean;
   /** The notepad while a recording runs; attached to the meeting once it is saved. */
-  liveNotes: { text: string; startedAt: string } | null;
+  liveNotes: { text: string; startedAt: string; snapshots?: Snapshot[] } | null;
   /** Your own notes per meeting (the notepad), separate from the AI summary. */
   myNotes: Record<string, string>;
+  /** Screen snapshots taken during each meeting (pictures are kept encrypted by the app). */
+  snapshots: Record<string, Snapshot[]>;
   privacy: import('./types').PrivacySettings;
   profile: import('./types').Profile;
   sharing: import('./types').SharingSettings;
@@ -48,11 +50,14 @@ export const DEFAULTS: WorkspaceData = {
   calendarPromptSeen: false,
   liveNotes: null,
   myNotes: {},
+  snapshots: {},
   privacy: { allowCloudAI: false, redactForCloud: true, transcriptRetentionDays: 0, lastPurgeAt: null },
   profile: { name: '', role: '', company: '', about: '' },
   sharing: { slackWebhook: '', webhooks: [], notifiedMeetings: [] },
   notesReadyNotified: [],
 };
+
+export type Snapshot = { id: string; at: string };
 
 type Key = keyof WorkspaceData;
 type Listener = () => void;
@@ -171,4 +176,14 @@ export function useWorkspace<K extends Key>(key: K): [WorkspaceData[K], (value: 
 export function newId(prefix: string): string {
   const random = Math.random().toString(36).slice(2, 10);
   return `${prefix}_${Date.now().toString(36)}${random}`;
+}
+
+/** Drops what the notes UI keeps for meetings that were erased for good. */
+export async function forgetMeetings(ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  const gone = new Set(ids);
+  const keep = <T,>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([id]) => !gone.has(id)));
+  await updateWorkspace('myNotes', keep);
+  await updateWorkspace('snapshots', keep);
+  await updateWorkspace('agentRuns', (runs) => Object.fromEntries(Object.entries(runs).map(([agent, perMeeting]) => [agent, keep(perMeeting)])));
 }

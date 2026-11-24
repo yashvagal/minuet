@@ -9,7 +9,7 @@ pub struct MeetingsRepository;
 impl MeetingsRepository {
     pub async fn get_meetings(pool: &SqlitePool) -> Result<Vec<MeetingModel>, sqlx::Error> {
         let meetings =
-            sqlx::query_as::<_, MeetingModel>("SELECT * FROM meetings ORDER BY created_at DESC")
+            sqlx::query_as::<_, MeetingModel>("SELECT id, title, created_at, updated_at, folder_path FROM meetings WHERE deleted_at IS NULL ORDER BY created_at DESC")
                 .fetch_all(pool)
                 .await?;
         Ok(meetings)
@@ -45,6 +45,43 @@ impl MeetingsRepository {
                 Err(e)
             }
         }
+    }
+
+    /// Hides a meeting in Recently deleted. Returns false when it doesn't exist or is already there.
+    pub async fn move_to_trash(pool: &SqlitePool, meeting_id: &str) -> Result<bool, SqlxError> {
+        let result = sqlx::query("UPDATE meetings SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL")
+            .bind(Utc::now().to_rfc3339())
+            .bind(meeting_id)
+            .execute(pool)
+            .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    pub async fn restore(pool: &SqlitePool, meeting_id: &str) -> Result<bool, SqlxError> {
+        let result = sqlx::query("UPDATE meetings SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL")
+            .bind(meeting_id)
+            .execute(pool)
+            .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// (id, title, created_at, deleted_at), most recently deleted first.
+    pub async fn list_trash(pool: &SqlitePool) -> Result<Vec<(String, String, String, String)>, SqlxError> {
+        sqlx::query_as(
+            "SELECT id, title, CAST(created_at AS TEXT), deleted_at FROM meetings WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC",
+        )
+        .fetch_all(pool)
+        .await
+    }
+
+    /// Ids in Recently deleted for longer than `days` (or all of them when `days` is 0).
+    pub async fn trash_ids_older_than(pool: &SqlitePool, days: i64) -> Result<Vec<String>, SqlxError> {
+        let cutoff = (Utc::now() - chrono::Duration::days(days)).to_rfc3339();
+        let rows: Vec<(String,)> = sqlx::query_as("SELECT id FROM meetings WHERE deleted_at IS NOT NULL AND deleted_at <= ?")
+            .bind(cutoff)
+            .fetch_all(pool)
+            .await?;
+        Ok(rows.into_iter().map(|(id,)| id).collect())
     }
 
     pub async fn get_meeting(
@@ -261,6 +298,11 @@ async fn delete_meeting_with_transaction(
 
     // 3. Delete from transcripts
     sqlx::query("DELETE FROM transcripts WHERE meeting_id = ?")
+        .bind(meeting_id)
+        .execute(&mut *transaction)
+        .await?;
+
+    sqlx::query("DELETE FROM meeting_notes WHERE meeting_id = ?")
         .bind(meeting_id)
         .execute(&mut *transaction)
         .await?;
