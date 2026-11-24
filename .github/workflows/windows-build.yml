@@ -28,22 +28,27 @@ jobs:
           node-version: 20
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
-      # The app bundles ONNX Runtime 1.22.0 (build/onnxruntime.rs checks sizes and SHA-256). Fetch it here with
-      # retries so a download hiccup fails in a minute, not 25 minutes into the Rust build; build.rs then finds the
-      # verified copy and skips its own download.
+      # The app bundles ONNX Runtime 1.22.0 (build/onnxruntime.rs checks each file's size and SHA-256). The GitHub
+      # release zip now returns 404, so take the same files from Microsoft's NuGet package (identical hashes, checked
+      # below); build.rs then finds the verified copy and skips its own download.
       - name: Stage ONNX Runtime
         run: |
-          $url = "https://github.com/microsoft/onnxruntime/releases/download/v1.22.0/onnxruntime-win-x64-1.22.0.zip"
+          $url = "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.22.0/microsoft.ml.onnxruntime.1.22.0.nupkg"
           curl.exe -fL --retry 5 --retry-delay 10 --retry-all-errors -o ort.zip $url
           if ($LASTEXITCODE -ne 0) { throw "ONNX Runtime download failed ($LASTEXITCODE)" }
-          $hash = (Get-FileHash ort.zip -Algorithm SHA256).Hash.ToLower()
-          if ($hash -ne "174c616efc0271194488642a72f1a514e01487da4dfe84c49296d66e40ebe0da") { throw "ONNX Runtime archive hash mismatch: $hash" }
           Expand-Archive ort.zip -DestinationPath ort
           $dest = "frontend/src-tauri/binaries/onnxruntime"
           New-Item -ItemType Directory -Force $dest | Out-Null
-          Copy-Item ort/onnxruntime-win-x64-1.22.0/lib/onnxruntime.dll $dest/onnxruntime.dll
-          Copy-Item ort/onnxruntime-win-x64-1.22.0/lib/onnxruntime_providers_shared.dll $dest/onnxruntime_providers_shared.dll
-          Copy-Item ort/onnxruntime-win-x64-1.22.0/LICENSE $dest/onnxruntime-LICENSE.txt
+          $files = @(
+            @("ort/runtimes/win-x64/native/onnxruntime.dll", "onnxruntime.dll", "579b636403983254346a5c1d80bd28f1519cd1e284cd204f8d4ff41f8d711559"),
+            @("ort/runtimes/win-x64/native/onnxruntime_providers_shared.dll", "onnxruntime_providers_shared.dll", "ba00ea1ef846c9b909c7854bc56c51051a20f9773b3e1153dda118d4b85d0b93"),
+            @("ort/LICENSE", "onnxruntime-LICENSE.txt", "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674")
+          )
+          foreach ($f in $files) {
+            $hash = (Get-FileHash $f[0] -Algorithm SHA256).Hash.ToLower()
+            if ($hash -ne $f[2]) { throw "$($f[1]) hash mismatch: $hash" }
+            Copy-Item $f[0] "$dest/$($f[1])"
+          }
           Remove-Item -Recurse -Force ort, ort.zip
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
