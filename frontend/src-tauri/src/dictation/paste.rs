@@ -35,24 +35,56 @@ pub fn deliver(text: &str, auto_paste: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Copies whatever is selected in the focused app, then puts the old clipboard back.
+/// Returns None when nothing was selected. Blocking; run it off the main thread.
+pub fn copy_selection() -> Result<Option<String>, String> {
+    let mut clipboard = arboard::Clipboard::new().map_err(|e| format!("Clipboard unavailable: {e}"))?;
+    let previous = clipboard.get_text().ok();
+    // A marker shows whether the copy chord changed anything, since an empty selection leaves the clipboard alone.
+    let marker = format!("minuet-selection-probe-{}", std::process::id());
+    let _ = clipboard.set_text(marker.clone());
+    std::thread::sleep(Duration::from_millis(40));
+    send_chord(ChordKey::C)?;
+    std::thread::sleep(Duration::from_millis(220));
+    let copied = clipboard.get_text().ok().filter(|t| *t != marker && !t.trim().is_empty());
+    match previous {
+        Some(previous) => {
+            let _ = clipboard.set_text(previous);
+        }
+        None => {
+            let _ = clipboard.clear();
+        }
+    }
+    Ok(copied)
+}
+
+enum ChordKey {
+    C,
+    V,
+}
+
 fn send_paste_chord() -> Result<(), String> {
+    send_chord(ChordKey::V)
+}
+
+fn send_chord(which: ChordKey) -> Result<(), String> {
     let mut enigo = Enigo::new(&Settings::default()).map_err(|e| format!("Keyboard input unavailable: {e}"))?;
 
-    // Physical V keys, so non-US layouts still paste (same choice as Handy).
+    // Physical keys, so non-US layouts still work (same choice as Handy).
     #[cfg(target_os = "macos")]
-    let (modifier, v_key) = (Key::Meta, Key::Other(9)); // kVK_ANSI_V
+    let (modifier, v_key) = (Key::Meta, match which { ChordKey::V => Key::Other(9), ChordKey::C => Key::Other(8) }); // kVK_ANSI_V / kVK_ANSI_C
     #[cfg(target_os = "windows")]
-    let (modifier, v_key) = (Key::Control, Key::Other(0x56)); // VK_V
+    let (modifier, v_key) = (Key::Control, match which { ChordKey::V => Key::Other(0x56), ChordKey::C => Key::Other(0x43) }); // VK_V / VK_C
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let (modifier, v_key) = (Key::Control, Key::Unicode('v'));
+    let (modifier, v_key) = (Key::Control, match which { ChordKey::V => Key::Unicode('v'), ChordKey::C => Key::Unicode('c') });
 
     enigo
         .key(modifier, Direction::Press)
-        .map_err(|e| format!("Could not press the paste modifier: {e}"))?;
+        .map_err(|e| format!("Could not press the shortcut modifier: {e}"))?;
     let clicked = enigo.key(v_key, Direction::Click);
     std::thread::sleep(Duration::from_millis(30));
     enigo
         .key(modifier, Direction::Release)
-        .map_err(|e| format!("Could not release the paste modifier: {e}"))?;
-    clicked.map_err(|e| format!("Could not send paste: {e}"))
+        .map_err(|e| format!("Could not release the shortcut modifier: {e}"))?;
+    clicked.map_err(|e| format!("Could not send the shortcut: {e}"))
 }

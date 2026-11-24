@@ -41,8 +41,7 @@ pub(crate) enum RecordingStartError {
 // fallback) where the mic is technically capturing but no samples reach
 // the pipeline, until something nudges Core Audio back to life.
 //
-// The workaround, empirically validated by Sujith in the audio-device-
-// handling branch: briefly play 300 ms of digital silence through the
+// The workaround, validated on real devices: briefly play 300 ms of digital silence through the
 // output device by name. The name-based enumeration is itself part of the
 // fix ("enumeration wake" — it forces the HAL to bring the device out of
 // its idle power state). The subsequent `stream.play()` on the output

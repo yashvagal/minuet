@@ -99,7 +99,7 @@ export function LegacyAnalyticsConsentSwitch() {
 
         // Identify user with enhanced properties immediately after init
         await Analytics.identify(userId, {
-          app_version: '0.4.1',
+          app_version: '0.1.0',
           platform: 'tauri',
           first_seen: new Date().toISOString(),
           os: navigator.platform,
@@ -152,7 +152,7 @@ export function LegacyAnalyticsConsentSwitch() {
 
   const handlePrivacyPolicyClick = async () => {
     try {
-      await invoke('open_external_url', { url: 'https://github.com/Zackriya-Solutions/meeting-minutes/blob/main/PRIVACY_POLICY.md' });
+      await invoke('open_external_url', { url: 'https://minuet.studiko.app/#privacy' });
     } catch (error) {
       console.error('Failed to open privacy policy link:', error);
     }

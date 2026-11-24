@@ -12,19 +12,14 @@ Thank you for your interest in contributing to Minuet! This document provides gu
 
 ### Getting Started
 
-1. Fork the repository
-2. Clone your fork:
+1. Clone the repository:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/meeting-minutes.git
+   git clone https://github.com/yashvagal/minuet.git
    ```
-3. Add the original repository as upstream:
+2. Create a new branch from `main`:
    ```bash
-   git remote add upstream https://github.com/Zackriya-Solutions/meeting-minutes.git
-   ```
-4. Create a new branch from `devtest`:
-   ```bash
-   git checkout devtest
-   git pull upstream devtest
+   git checkout main
+   git pull
    git checkout -b feature/your-feature-name
    ```
 

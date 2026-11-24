@@ -6,7 +6,7 @@
 cd minuet
 git init
 git add .
-git commit -m "Minuet 0.1.0: fork of Meetily, rebranded"
+git commit -m "Minuet 0.1.0"
 git branch -M main
 git remote add origin https://github.com/YOUR_GITHUB_USER/minuet.git
 git push -u origin main

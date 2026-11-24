@@ -1,27 +1,27 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import Image from 'next/image';
-import AnalyticsConsentSwitch from "./AnalyticsConsentSwitch";
-import { UpdateDialog } from "./UpdateDialog";
-import { updateService, UpdateInfo } from '@/services/updateService';
-import { Button } from './ui/button';
-import { Loader2, CheckCircle2 } from 'lucide-react';
-import { toast } from 'sonner';
+import Link from 'next/link';
+import { ChevronDown } from 'lucide-react';
 
+const POINTS = [
+    { title: 'Stays on your computer', text: 'Audio, transcripts and notes are stored here. Nothing goes to a server unless you turn on a cloud model or Sync.' },
+    { title: 'Any model you like', text: 'Use a free local model, or plug in your own key for Claude, OpenAI, Groq or OpenRouter.' },
+    { title: 'No bot in your calls', text: 'Minuet listens to your computer audio, so it works with Zoom, Meet, Teams and phone apps.' },
+    { title: 'Dictation everywhere', text: 'Hold Ctrl+Space in any app to talk instead of type.' },
+];
 
 export function About() {
-    const [currentVersion, setCurrentVersion] = useState<string>('0.4.1');
-    const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
-    const [isChecking, setIsChecking] = useState(false);
-    const [showUpdateDialog, setShowUpdateDialog] = useState(false);
+    const [currentVersion, setCurrentVersion] = useState<string>('');
+    const [licenses, setLicenses] = useState<string | null>(null);
+    const [showLicenses, setShowLicenses] = useState(false);
 
     useEffect(() => {
-        // Get current version on mount
         getVersion().then(setCurrentVersion).catch(console.error);
     }, []);
 
-    const handleContactClick = async () => {
+    const openSite = async () => {
         try {
             await invoke('open_external_url', { url: 'https://minuet.studiko.app' });
         } catch (error) {
@@ -29,129 +29,72 @@ export function About() {
         }
     };
 
-    const handleCheckForUpdates = async () => {
-        setIsChecking(true);
-        try {
-            const info = await updateService.checkForUpdates(true);
-            setUpdateInfo(info);
-            if (info.available) {
-                setShowUpdateDialog(true);
-            } else {
-                toast.success('You are running the latest version');
+    const toggleLicenses = async () => {
+        if (!licenses) {
+            try {
+                setLicenses(await invoke<string>('app_licenses'));
+            } catch (error) {
+                setLicenses('License texts are not available in this build.');
             }
-        } catch (error: any) {
-            console.error('Failed to check for updates:', error);
-            toast.error('Failed to check for updates: ' + (error.message || 'Unknown error'));
-        } finally {
-            setIsChecking(false);
         }
+        setShowLicenses((open) => !open);
     };
 
     return (
-        <div className="p-4 space-y-4 h-[80vh] overflow-y-auto">
-            {/* Compact Header */}
-            <div className="text-center">
-                <div className="mb-3">
-                    <Image
-                        src="icon_128x128.png"
-                        alt="Minuet Logo"
-                        width={64}
-                        height={64}
-                        className="mx-auto"
-                    />
-                </div>
-                {/* <h1 className="text-xl font-bold text-gray-900">Minuet</h1> */}
-                <span className="text-sm text-gray-500"> v{currentVersion}</span>
-                <p className="text-medium text-gray-600 mt-1">
-                    Real-time notes and summaries that never leave your machine.
-                </p>
-                <div className="mt-3">
-                    <Button
-                        onClick={handleCheckForUpdates}
-                        disabled={isChecking}
-                        variant="outline"
-                        size="sm"
-                        className="text-xs"
-                    >
-                        {isChecking ? (
-                            <>
-                                <Loader2 className="h-3 w-3 mr-2 animate-spin" />
-                                Checking...
-                            </>
-                        ) : (
-                            <>
-                                <CheckCircle2 className="h-3 w-3 mr-2" />
-                                Check for Updates
-                            </>
-                        )}
-                    </Button>
-                    {updateInfo?.available && (
-                        <div className="mt-2 text-xs text-indigo-600">
-                            Update available: v{updateInfo.version}
-                        </div>
-                    )}
+        <div className="max-h-[80vh] overflow-y-auto p-5 space-y-6">
+            <div className="flex items-center gap-3">
+                <Image src="/minuet-mark.svg" alt="" width={48} height={48} />
+                <div>
+                    <p className="font-display text-[28px] font-bold leading-none tracking-[-0.03em] text-ink">minuet</p>
+                    {currentVersion && <p className="mt-1 font-mono text-xs text-gray-500">Version {currentVersion}</p>}
                 </div>
             </div>
+            <p className="text-[15px] leading-relaxed text-gray-700">
+                Meeting notes and dictation that run on your own computer. Jot a few words during a call and Minuet
+                turns them into complete notes when it ends.
+            </p>
 
-            {/* Features Grid - Compact */}
-            <div className="space-y-3">
-                <h2 className="text-base font-semibold text-gray-800">What makes Minuet different</h2>
-                <div className="grid grid-cols-2 gap-2">
-                    <div className="bg-gray-50 rounded p-3 hover:bg-gray-100 transition-colors">
-                        <h3 className="font-bold text-sm text-gray-900 mb-1">Privacy-first</h3>
-                        <p className="text-xs text-gray-600 leading-relaxed">Your data & AI processing workflow can now stay within your premise. No cloud, no leaks.</p>
-                    </div>
-                    <div className="bg-gray-50 rounded p-3 hover:bg-gray-100 transition-colors">
-                        <h3 className="font-bold text-sm text-gray-900 mb-1">Use Any Model</h3>
-                        <p className="text-xs text-gray-600 leading-relaxed">Prefer local open-source model? Great. Want to plug in an external API? Also fine. No lock-in.</p>
-                    </div>
-                    <div className="bg-gray-50 rounded p-3 hover:bg-gray-100 transition-colors">
-                        <h3 className="font-bold text-sm text-gray-900 mb-1">Cost-Smart</h3>
-                        <p className="text-xs text-gray-600 leading-relaxed">Avoid pay-per-minute bills by running models locally (or pay only for the calls you choose).</p>
-                    </div>
-                    <div className="bg-gray-50 rounded p-3 hover:bg-gray-100 transition-colors">
-                        <h3 className="font-bold text-sm text-gray-900 mb-1">Works everywhere</h3>
-                        <p className="text-xs text-gray-600 leading-relaxed">Google Meet, Zoom, Teams, online or offline.</p>
-                    </div>
-                </div>
-            </div>
+            <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white">
+                {POINTS.map((point) => (
+                    <li key={point.title} className="px-4 py-3">
+                        <p className="text-sm font-semibold text-ink">{point.title}</p>
+                        <p className="mt-0.5 text-sm text-gray-600">{point.text}</p>
+                    </li>
+                ))}
+            </ul>
 
-            {/* Agents */}
-            <a href="/agents" className="block rounded bg-gray-50 p-3 hover:bg-gray-100 transition-colors">
-                <p className="text-sm text-gray-800">
-                    <span className="font-bold">New: Agents.</span> On-device agents write your follow-ups, track action items, keep a decision log and brief you before meetings.
-                </p>
-            </a>
+            <Link href="/agents" className="block rounded-xl bg-sage px-4 py-3 text-sm text-ink hover:bg-[#DDE6CE]">
+                <span className="font-semibold">Agents:</span> follow-ups, action items, a decision log and pre-meeting briefs, written for you.
+            </Link>
 
-            {/* CTA Section - Compact */}
-            <div className="text-center space-y-2">
-                <h3 className="text-medium font-semibold text-gray-800">Questions or feedback?</h3>
-                <p className="text-s text-gray-600">
-                    Minuet is in private beta. Email <span className="font-bold">yash@studiko.app</span> anytime.
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-paper px-4 py-3">
+                <p className="text-sm text-gray-700">
+                    Private beta. Questions or ideas? Email <span className="font-semibold text-ink">yash@studiko.app</span>.
                 </p>
                 <button
-                    onClick={handleContactClick}
-                    className="inline-flex items-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded transition-colors duration-200 shadow-sm hover:shadow-md"
+                    onClick={openSite}
+                    className="inline-flex min-h-[36px] items-center rounded-full bg-ink px-4 text-sm font-semibold text-white hover:bg-moss"
                 >
-                    Visit minuet.studiko.app
+                    minuet.studiko.app
                 </button>
             </div>
 
-            {/* Footer - Compact */}
-            <div className="pt-2 border-t border-gray-200 text-center">
-                <p className="text-xs text-gray-400">
-                    A Studiko lab project. Based on Meetily (MIT).
-                </p>
+            <div className="border-t border-gray-200 pt-3">
+                <button
+                    onClick={toggleLicenses}
+                    aria-expanded={showLicenses}
+                    className="flex items-center gap-1 text-xs text-gray-500 hover:text-ink"
+                >
+                    Open-source licenses
+                    <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showLicenses ? 'rotate-180' : ''}`} />
+                </button>
+                {showLicenses && (
+                    <pre className="mt-2 max-h-60 overflow-y-auto whitespace-pre-wrap rounded-lg bg-gray-50 p-3 font-mono text-[11px] leading-relaxed text-gray-600">
+                        {licenses}
+                    </pre>
+                )}
+                <p className="mt-2 text-xs text-gray-500">A Studiko project.</p>
             </div>
-            <AnalyticsConsentSwitch />
-
-            {/* Update Dialog */}
-            <UpdateDialog
-                open={showUpdateDialog}
-                onOpenChange={setShowUpdateDialog}
-                updateInfo={updateInfo}
-            />
         </div>
-
-    )
+    );
 }

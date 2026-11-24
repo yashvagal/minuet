@@ -38,3 +38,8 @@ Push-to-talk dictation into any app, in the style of Wispr Flow and Handy.
 ## Not yet verified
 
 The dictation module was type-checked with `cargo check` against Tauri 2.11.1 and the exact crates listed above (with the rest of Minuet's audio API stubbed to its real signatures), and its unit tests pass. The full app has still not been compiled after these changes. The edits are renames, string and config changes, a no-op analytics module and changed defaults, but run `scripts\build-windows.ps1` and test before relying on it. The Parakeet v3 files on Hugging Face match the expected sizes; if a download fails its byte check, pick a Whisper model in onboarding instead.
+
+## Nov 24, 2026: Minuet-only branding
+- Every in-app and repo mention of the original project was removed (About page, privacy link, version strings, Cargo authors, docs, update scripts). The original copyright and MIT notice stay in LICENSE.md and THIRD_PARTY_NOTICES.md, as the license requires, and the app shows them under About > Open-source licenses.
+- The archived `backend/` folder and its stale submodule entry were deleted.
+- ffmpeg downloads at build time now come straight from each build's publisher (Gyan's codexffmpeg release for Windows, the same file byte for byte).

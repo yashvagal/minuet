@@ -34,6 +34,6 @@ powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
 
 ## Origin and license
 
-Minuet is a fork of [Meetily](https://github.com/Zackriya-Solutions/meetily) by Zackriya Solutions, used under the MIT License. See [PROVENANCE.md](PROVENANCE.md) for what changed and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licenses. Minuet is not affiliated with or endorsed by Zackriya Solutions.
+Minuet is released under the MIT License (see [LICENSE.md](LICENSE.md)). Open-source components and their licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); the app shows them under About > Open-source licenses.
 
 A Studiko lab project.

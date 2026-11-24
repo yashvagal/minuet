@@ -11,6 +11,62 @@ pub const DEFAULT_SHORTCUT: &str = "alt+space";
 #[cfg(not(target_os = "macos"))]
 pub const DEFAULT_SHORTCUT: &str = "ctrl+space";
 
+/// Edit by voice: select text, hold this, say what to change.
+#[cfg(target_os = "macos")]
+pub const DEFAULT_EDIT_SHORTCUT: &str = "alt+shift+space";
+#[cfg(not(target_os = "macos"))]
+pub const DEFAULT_EDIT_SHORTCUT: &str = "ctrl+shift+space";
+
+/// A word or name to always spell one way, plus what the model tends to hear instead.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct DictionaryEntry {
+    pub term: String,
+    pub sounds_like: Vec<String>,
+}
+
+/// Say the trigger on its own and the text is typed instead.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Snippet {
+    pub trigger: String,
+    pub text: String,
+}
+
+/// Tone for one app, matched against the focused program's name (for example "slack" or "winword").
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct AppStyle {
+    pub app: String,
+    /// "as_spoken" | "formal" | "casual" | "very_casual" | "code"
+    pub style: String,
+}
+
+pub const STYLES: &[&str] = &["as_spoken", "formal", "casual", "very_casual", "code"];
+
+fn default_app_styles() -> Vec<AppStyle> {
+    let pairs = [
+        ("slack", "casual"),
+        ("teams", "casual"),
+        ("discord", "very_casual"),
+        ("whatsapp", "very_casual"),
+        ("telegram", "very_casual"),
+        ("messages", "very_casual"),
+        ("outlook", "formal"),
+        ("thunderbird", "formal"),
+        ("winword", "formal"),
+        ("code", "code"),
+        ("cursor", "code"),
+        ("windsurf", "code"),
+        ("windowsterminal", "code"),
+        ("powershell", "code"),
+    ];
+    pairs
+        .iter()
+        .map(|(app, style)| AppStyle { app: app.to_string(), style: style.to_string() })
+        .collect()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DictationSettings {
@@ -20,6 +76,22 @@ pub struct DictationSettings {
     pub shortcut: String,
     /// true: paste into the focused app. false: leave the text on the clipboard.
     pub auto_paste: bool,
+    /// Removes filler words and turns spoken punctuation ("comma", "new line") into marks.
+    pub cleanup: bool,
+    /// Uses the summary model to apply corrections ("no wait, Friday"), lists, names and the tone.
+    pub ai_polish: bool,
+    /// Boosts quiet speech before transcription.
+    pub whisper_mode: bool,
+    pub dictionary: Vec<DictionaryEntry>,
+    pub snippets: Vec<Snippet>,
+    pub default_style: String,
+    pub app_styles: Vec<AppStyle>,
+    pub edit_enabled: bool,
+    pub edit_shortcut: String,
+    /// Adds new words to the dictionary when you correct a dictation in Minuet.
+    pub auto_learn: bool,
+    /// Allows polish and edit by voice to use a cloud summary model. Off by default: dictation stays on this computer.
+    pub allow_cloud_ai: bool,
 }
 
 impl Default for DictationSettings {
@@ -28,6 +100,17 @@ impl Default for DictationSettings {
             enabled: true,
             shortcut: DEFAULT_SHORTCUT.to_string(),
             auto_paste: true,
+            cleanup: true,
+            ai_polish: true,
+            whisper_mode: true,
+            dictionary: Vec::new(),
+            snippets: Vec::new(),
+            default_style: "as_spoken".to_string(),
+            app_styles: default_app_styles(),
+            edit_enabled: true,
+            edit_shortcut: DEFAULT_EDIT_SHORTCUT.to_string(),
+            auto_learn: true,
+            allow_cloud_ai: false,
         }
     }
 }

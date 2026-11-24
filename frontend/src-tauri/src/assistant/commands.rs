@@ -35,7 +35,70 @@ pub async fn assistant_complete<R: Runtime>(
     prompt: String,
 ) -> Result<AssistantReply, String> {
     let pool = state.db_manager.pool().clone();
-    let setting = SettingsRepository::get_model_config(&pool)
+    complete_with_summary_model(&app, &pool, &system, &prompt, None).await
+}
+
+#[derive(Serialize, Clone)]
+pub struct ModelLocation {
+    pub provider: String,
+    pub model: String,
+    /// true when the model runs on this computer, so notes never leave it.
+    pub local: bool,
+}
+
+fn endpoint_is_local(endpoint: Option<&str>) -> bool {
+    let Some(endpoint) = endpoint.map(str::trim).filter(|e| !e.is_empty()) else {
+        return true; // Ollama's default is localhost
+    };
+    let host = endpoint
+        .split("://")
+        .nth(1)
+        .unwrap_or(endpoint)
+        .split(['/', '?'])
+        .next()
+        .unwrap_or("");
+    let host = host.rsplit_once('@').map(|(_, h)| h).unwrap_or(host);
+    let host = if host.starts_with('[') {
+        host.split(']').next().unwrap_or("").trim_start_matches('[')
+    } else {
+        host.split(':').next().unwrap_or("")
+    };
+    matches!(host, "localhost" | "127.0.0.1" | "::1") || host.ends_with(".localhost")
+}
+
+/// Where the summary model runs. Used to warn before notes go to a cloud provider.
+pub async fn summary_model_location(pool: &sqlx::SqlitePool) -> Result<ModelLocation, String> {
+    let setting = SettingsRepository::get_model_config(pool)
+        .await
+        .map_err(|e| format!("Couldn't read your model settings: {}", e))?
+        .ok_or_else(|| "Pick a summary model in Settings first.".to_string())?;
+    let provider = LLMProvider::from_str(&setting.provider)?;
+    let local = match provider {
+        LLMProvider::BuiltInAI => true,
+        LLMProvider::Ollama => endpoint_is_local(setting.ollama_endpoint.as_deref()),
+        LLMProvider::CustomOpenAI => {
+            let config = SettingsRepository::get_custom_openai_config(pool).await.ok().flatten();
+            config.map(|c| endpoint_is_local(Some(&c.endpoint))).unwrap_or(false)
+        }
+        _ => false,
+    };
+    Ok(ModelLocation { provider: setting.provider, model: setting.model, local })
+}
+
+#[tauri::command]
+pub async fn assistant_model_location(state: tauri::State<'_, AppState>) -> Result<ModelLocation, String> {
+    summary_model_location(state.db_manager.pool()).await
+}
+
+/// Shared by Ask, the agents and dictation cleanup. `timeout` cuts slow local models short.
+pub async fn complete_with_summary_model<R: Runtime>(
+    app: &AppHandle<R>,
+    pool: &sqlx::SqlitePool,
+    system: &str,
+    prompt: &str,
+    timeout: Option<Duration>,
+) -> Result<AssistantReply, String> {
+    let setting = SettingsRepository::get_model_config(pool)
         .await
         .map_err(|e| format!("Couldn't read your model settings: {}", e))?
         .ok_or_else(|| "Pick a summary model in Settings first.".to_string())?;
@@ -52,7 +115,7 @@ pub async fn assistant_complete<R: Runtime>(
     if provider == LLMProvider::Ollama {
         ollama_endpoint = setting.ollama_endpoint.clone();
     } else if provider == LLMProvider::CustomOpenAI {
-        let config = SettingsRepository::get_custom_openai_config(&pool)
+        let config = SettingsRepository::get_custom_openai_config(pool)
             .await
             .map_err(|e| format!("Couldn't read the custom model settings: {}", e))?
             .ok_or_else(|| "Finish the custom model setup in Settings first.".to_string())?;
@@ -63,7 +126,7 @@ pub async fn assistant_complete<R: Runtime>(
         temperature = config.temperature;
         top_p = config.top_p;
     } else if provider != LLMProvider::BuiltInAI {
-        api_key = SettingsRepository::get_api_key(&pool, &setting.provider)
+        api_key = SettingsRepository::get_api_key(pool, &setting.provider)
             .await
             .map_err(|e| format!("Couldn't read the API key: {}", e))?
             .filter(|key| !key.is_empty())
@@ -72,13 +135,13 @@ pub async fn assistant_complete<R: Runtime>(
 
     let app_data_dir = app.path().app_data_dir().ok();
     let client = reqwest::Client::new();
-    let prompt = truncate_chars(&prompt, MAX_PROMPT_CHARS);
-    let completion = generate_summary(
+    let prompt = truncate_chars(prompt, MAX_PROMPT_CHARS);
+    let call = generate_summary(
         &client,
         &provider,
         &model_name,
         &api_key,
-        &system,
+        system,
         &prompt,
         ollama_endpoint.as_deref(),
         custom_endpoint.as_deref(),
@@ -87,13 +150,62 @@ pub async fn assistant_complete<R: Runtime>(
         top_p,
         app_data_dir.as_ref(),
         None,
-    )
-    .await?;
+    );
+    let completion = match timeout {
+        Some(limit) => tokio::time::timeout(limit, call)
+            .await
+            .map_err(|_| "The model took too long to answer.".to_string())??,
+        None => call.await?,
+    };
     Ok(AssistantReply {
         text: clean_llm_markdown_detailed(&completion.content).markdown,
         provider: setting.provider,
         model: model_name,
     })
+}
+
+/// Deletes transcripts (not notes or summaries) of meetings older than the retention period.
+#[tauri::command]
+pub async fn assistant_purge_transcripts<R: Runtime>(
+    app: AppHandle<R>,
+    state: tauri::State<'_, AppState>,
+    older_than_days: u32,
+) -> Result<u64, String> {
+    if older_than_days == 0 {
+        return Ok(0);
+    }
+    let cutoff = chrono::Utc::now() - chrono::Duration::days(older_than_days as i64);
+    let pool = state.db_manager.pool();
+    let removed = sqlx::query("DELETE FROM transcripts WHERE meeting_id IN (SELECT id FROM meetings WHERE created_at < ?)")
+        .bind(cutoff)
+        .execute(pool)
+        .await
+        .map_err(|e| format!("Couldn't delete old transcripts: {}", e))?
+        .rows_affected();
+    let chunks = sqlx::query("DELETE FROM transcript_chunks WHERE meeting_id IN (SELECT id FROM meetings WHERE created_at < ?)")
+        .bind(cutoff)
+        .execute(pool)
+        .await
+        .map(|r| r.rows_affected())
+        .unwrap_or(0);
+    if removed + chunks > 0 {
+        crate::assistant::audit::record(
+            &app,
+            "transcripts_auto_deleted",
+            &format!("{} transcript lines from meetings older than {} days", removed, older_than_days),
+        );
+    }
+    Ok(removed)
+}
+
+/// License texts shown under About > Open-source licenses. Bundled at build time so the app works offline.
+#[tauri::command]
+pub fn app_licenses() -> String {
+    format!(
+        "{}\n\n{}",
+        include_str!("../../../../LICENSE.md"),
+        include_str!("../../../../THIRD_PARTY_NOTICES.md")
+    )
 }
 
 #[derive(Serialize)]
@@ -174,7 +286,17 @@ pub async fn assistant_fetch(request: FetchRequest) -> Result<FetchResponse, Str
 
 #[cfg(test)]
 mod tests {
-    use super::truncate_chars;
+    use super::{endpoint_is_local, truncate_chars};
+
+    #[test]
+    fn tells_local_from_cloud_endpoints() {
+        assert!(endpoint_is_local(None));
+        assert!(endpoint_is_local(Some("http://localhost:11434")));
+        assert!(endpoint_is_local(Some("http://127.0.0.1:8080/v1")));
+        assert!(endpoint_is_local(Some("http://[::1]:8080")));
+        assert!(!endpoint_is_local(Some("https://api.openai.com/v1")));
+        assert!(!endpoint_is_local(Some("https://localhost.evil.com/v1")));
+    }
 
     #[test]
     fn truncates_on_character_boundaries() {

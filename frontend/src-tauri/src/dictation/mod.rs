@@ -11,19 +11,27 @@
 //! - Tap it: hands-free, tap again to finish.
 //! - Any press while recording finishes, so a missed key-up never leaves the mic on.
 //! - Paused while a meeting is being recorded.
+//! - A second shortcut is edit by voice: select text, hold it, say what to change.
+//!
+//! After transcription: snippets, filler and spoken-punctuation cleanup, dictionary spellings,
+//! then an optional polish with the summary model (corrections, lists, the focused app's tone).
+//! Polish and edit by voice use a cloud model only when the user allows it.
 
 mod capture;
+mod focus;
+pub mod history;
 mod overlay;
 mod paste;
 pub mod settings;
+pub mod text;
 
 use capture::Recorder;
+use history::DictationEntry;
 use serde::Serialize;
 use settings::DictationSettings;
-use std::collections::VecDeque;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 const HOLD_THRESHOLD: Duration = Duration::from_millis(400);
@@ -32,7 +40,14 @@ const MAX_CLIP: Duration = Duration::from_secs(180);
 const MIN_SAMPLES: usize = 4_800;
 /// Parakeet handles up to about 25 s per call, so longer speech is split.
 const MAX_CHUNK_SAMPLES: usize = 16_000 * 25;
-const HISTORY_LEN: usize = 10;
+const POLISH_TIMEOUT: Duration = Duration::from_secs(12);
+const EDIT_TIMEOUT: Duration = Duration::from_secs(45);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Dictate,
+    Edit,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -52,6 +67,10 @@ struct Session {
     /// A stop arrived while the mic was still opening.
     stop_requested: bool,
     recorder: Option<Recorder>,
+    mode: Mode,
+    /// Program that had focus when the shortcut was pressed, for the per-app tone.
+    app_name: Option<String>,
+    recording_since: Option<Instant>,
 }
 
 static SESSION: LazyLock<Mutex<Session>> = LazyLock::new(|| {
@@ -62,26 +81,23 @@ static SESSION: LazyLock<Mutex<Session>> = LazyLock::new(|| {
         awaiting_release: false,
         stop_requested: false,
         recorder: None,
+        mode: Mode::Dictate,
+        app_name: None,
+        recording_since: None,
     })
 });
 
 /// Serializes model loading so a warm-up and a real run never load twice.
 static ENGINE_LOCK: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
 
-static REGISTERED: Mutex<Option<String>> = Mutex::new(None);
+static REGISTERED: Mutex<Vec<(String, Mode)>> = Mutex::new(Vec::new());
 static LAST_ERROR: Mutex<Option<String>> = Mutex::new(None);
-static HISTORY: Mutex<VecDeque<DictationEntry>> = Mutex::new(VecDeque::new());
-
-#[derive(Debug, Clone, Serialize)]
-pub struct DictationEntry {
-    pub text: String,
-    pub at: String,
-}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct DictationStatus {
     pub phase: Phase,
     pub registered_shortcut: Option<String>,
+    pub registered_edit_shortcut: Option<String>,
     pub error: Option<String>,
 }
 
@@ -126,7 +142,7 @@ fn apply_settings<R: Runtime>(app: &AppHandle<R>, settings: &DictationSettings) 
     let manager = app.global_shortcut();
     let mut registered = REGISTERED.lock().map_err(|_| "Shortcut state is unavailable".to_string())?;
 
-    if let Some(previous) = registered.take() {
+    for (previous, _) in registered.drain(..) {
         if let Err(e) = manager.unregister(previous.as_str()) {
             log::warn!("Dictation: could not unregister '{previous}': {e}");
         }
@@ -137,30 +153,42 @@ fn apply_settings<R: Runtime>(app: &AppHandle<R>, settings: &DictationSettings) 
         return Ok(());
     }
 
-    let shortcut = normalize_shortcut(&settings.shortcut);
-    shortcut
-        .parse::<Shortcut>()
-        .map_err(|e| format!("'{}' is not a valid shortcut: {e}", settings.shortcut))?;
-
-    let result = manager.on_shortcut(shortcut.as_str(), |app, _shortcut, event| match event.state {
-        ShortcutState::Pressed => on_press(app),
-        ShortcutState::Released => on_release(app),
-    });
-
-    match result {
-        Ok(()) => {
-            log::info!("Dictation shortcut registered: {shortcut}");
-            *registered = Some(shortcut);
-            set_error(None);
-            Ok(())
+    let mut wanted = vec![(normalize_shortcut(&settings.shortcut), Mode::Dictate, settings.shortcut.clone())];
+    if settings.edit_enabled {
+        let edit = normalize_shortcut(&settings.edit_shortcut);
+        if !edit.is_empty() && edit != wanted[0].0 {
+            wanted.push((edit, Mode::Edit, settings.edit_shortcut.clone()));
         }
-        Err(e) => {
-            let message = format!(
+    }
+
+    let mut errors: Vec<String> = Vec::new();
+    for (shortcut, mode, original) in wanted {
+        if let Err(e) = shortcut.parse::<Shortcut>() {
+            errors.push(format!("'{original}' is not a valid shortcut: {e}"));
+            continue;
+        }
+        let result = manager.on_shortcut(shortcut.as_str(), move |app, _shortcut, event| match event.state {
+            ShortcutState::Pressed => on_press(app, mode),
+            ShortcutState::Released => on_release(app),
+        });
+        match result {
+            Ok(()) => {
+                log::info!("Dictation shortcut registered: {shortcut}");
+                registered.push((shortcut, mode));
+            }
+            Err(e) => errors.push(format!(
                 "Could not use {shortcut}. Another app may already use it, so try a different shortcut. ({e})"
-            );
-            set_error(Some(message.clone()));
-            Err(message)
+            )),
         }
+    }
+
+    if errors.is_empty() {
+        set_error(None);
+        Ok(())
+    } else {
+        let message = errors.join(" ");
+        set_error(Some(message.clone()));
+        Err(message)
     }
 }
 
@@ -169,7 +197,7 @@ fn apply_settings<R: Runtime>(app: &AppHandle<R>, settings: &DictationSettings) 
 // hand real work to background tasks.
 // ---------------------------------------------------------------------------
 
-fn on_press<R: Runtime>(app: &AppHandle<R>) {
+fn on_press<R: Runtime>(app: &AppHandle<R>, mode: Mode) {
     let mut s = session();
     match s.phase {
         Phase::Idle => {
@@ -184,9 +212,13 @@ fn on_press<R: Runtime>(app: &AppHandle<R>) {
             s.pressed_at = Some(Instant::now());
             s.awaiting_release = true;
             s.stop_requested = false;
+            s.mode = mode;
+            s.app_name = focus::focused_app_name();
+            s.recording_since = None;
             drop(s);
 
-            overlay::set(app, "listening", "");
+            let label = if mode == Mode::Edit { "Say the change" } else { "" };
+            overlay::set(app, "listening", label);
             let app = app.clone();
             tauri::async_runtime::spawn(async move { start_session(app, id).await });
         }
@@ -252,6 +284,7 @@ async fn start_session<R: Runtime>(app: AppHandle<R>, id: u64) {
         Ok(recorder) => {
             s.recorder = Some(recorder);
             s.phase = Phase::Recording;
+            s.recording_since = Some(Instant::now());
             let stop_now = s.stop_requested;
             drop(s);
             if stop_now {
@@ -282,14 +315,19 @@ async fn start_session<R: Runtime>(app: AppHandle<R>, id: u64) {
 
 /// Moves a recording session to transcription. Safe to call more than once.
 fn finish<R: Runtime>(app: &AppHandle<R>, id: u64) {
-    let recorder = {
+    let (recorder, context) = {
         let mut s = session();
         if s.id != id || s.phase != Phase::Recording {
             return;
         }
         s.phase = Phase::Transcribing;
         s.awaiting_release = false;
-        s.recorder.take()
+        let context = SessionContext {
+            mode: s.mode,
+            app_name: s.app_name.clone(),
+            seconds: s.recording_since.map(|t| t.elapsed().as_secs_f32()).unwrap_or(0.0),
+        };
+        (s.recorder.take(), context)
     };
     let Some(recorder) = recorder else {
         session().phase = Phase::Idle;
@@ -299,7 +337,7 @@ fn finish<R: Runtime>(app: &AppHandle<R>, id: u64) {
     overlay::set(app, "transcribing", "");
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let outcome = transcribe_and_deliver(&app, recorder).await;
+        let outcome = transcribe_and_deliver(&app, recorder, context).await;
         session().phase = Phase::Idle;
         match outcome {
             Ok(()) => overlay::hide(&app),
@@ -312,8 +350,14 @@ fn finish<R: Runtime>(app: &AppHandle<R>, id: u64) {
 // Pipeline: audio -> VAD -> model -> clean text -> paste
 // ---------------------------------------------------------------------------
 
-async fn transcribe_and_deliver<R: Runtime>(app: &AppHandle<R>, recorder: Recorder) -> Result<(), String> {
-    let samples = tauri::async_runtime::spawn_blocking(move || recorder.stop())
+struct SessionContext {
+    mode: Mode,
+    app_name: Option<String>,
+    seconds: f32,
+}
+
+async fn transcribe_and_deliver<R: Runtime>(app: &AppHandle<R>, recorder: Recorder, context: SessionContext) -> Result<(), String> {
+    let mut samples = tauri::async_runtime::spawn_blocking(move || recorder.stop())
         .await
         .map_err(|e| format!("Microphone task failed: {e}"))?
         .map_err(|e| {
@@ -325,6 +369,11 @@ async fn transcribe_and_deliver<R: Runtime>(app: &AppHandle<R>, recorder: Record
         return Err("Didn't catch that".into());
     }
 
+    let settings = settings::load(app);
+    if settings.whisper_mode {
+        text::boost_quiet_audio(&mut samples);
+    }
+
     let chunks = tauri::async_runtime::spawn_blocking(move || speech_chunks(&samples))
         .await
         .map_err(|e| format!("Speech detection failed: {e}"))?;
@@ -332,6 +381,53 @@ async fn transcribe_and_deliver<R: Runtime>(app: &AppHandle<R>, recorder: Record
         return Err("Didn't catch that".into());
     }
 
+    let raw = transcribe_chunks(app, chunks).await?;
+    if raw.is_empty() {
+        return Err("Didn't catch that".into());
+    }
+
+    let (text, kind, polished) = match context.mode {
+        Mode::Edit => (edit_by_voice(app, &settings, &raw).await?, "edit", true),
+        Mode::Dictate => {
+            if let Some(snippet) = text::match_snippet(&raw, &settings.snippets) {
+                (snippet.text.clone(), "snippet", false)
+            } else {
+                let (text, polished) = finish_dictation(app, &settings, &raw, context.app_name.as_deref()).await;
+                (text, "dictation", polished)
+            }
+        }
+    };
+    if text.trim().is_empty() {
+        return Err("Didn't catch that".into());
+    }
+
+    let auto_paste = settings.auto_paste || context.mode == Mode::Edit;
+    let to_paste = text.clone();
+    tauri::async_runtime::spawn_blocking(move || paste::deliver(&to_paste, auto_paste))
+        .await
+        .map_err(|e| format!("Paste task failed: {e}"))?
+        .map_err(|e| {
+            log::error!("Dictation: {e}");
+            "Copied, but could not paste".to_string()
+        })?;
+
+    let entry = DictationEntry {
+        id: uuid::Uuid::new_v4().to_string(),
+        words: text.split_whitespace().count(),
+        text,
+        raw,
+        at: chrono::Local::now().to_rfc3339(),
+        app: context.app_name,
+        kind: kind.to_string(),
+        seconds: context.seconds,
+        polished,
+    };
+    history::add(app, entry.clone());
+    let _ = app.emit("dictation-completed", &entry);
+    Ok(())
+}
+
+async fn transcribe_chunks<R: Runtime>(app: &AppHandle<R>, chunks: Vec<Vec<f32>>) -> Result<String, String> {
     let engine = {
         let _guard = ENGINE_LOCK.lock().await;
         crate::audio::transcription::validate_transcription_model_ready(app)
@@ -377,32 +473,84 @@ async fn transcribe_and_deliver<R: Runtime>(app: &AppHandle<R>, recorder: Record
             }
         }
     }
+    Ok(parts.join(" "))
+}
 
-    let text = parts.join(" ");
-    if text.is_empty() {
-        return Err("Didn't catch that".into());
+/// The summary model's database pool and whether it may be used for this dictation.
+async fn polish_model<R: Runtime>(app: &AppHandle<R>, settings: &DictationSettings) -> Result<sqlx::SqlitePool, String> {
+    let state = app
+        .try_state::<crate::state::AppState>()
+        .ok_or_else(|| "Minuet is still starting".to_string())?;
+    let pool = state.db_manager.pool().clone();
+    let location = crate::assistant::summary_model_location(&pool).await?;
+    if !location.local && !settings.allow_cloud_ai {
+        return Err("Your summary model is a cloud service. Pick a local model, or allow cloud AI in Settings > Dictation.".into());
     }
+    if !location.local {
+        crate::assistant::audit::record(app, "dictation_sent_to_cloud", &format!("provider {}", location.provider));
+    }
+    Ok(pool)
+}
 
-    let auto_paste = settings::load(app).auto_paste;
-    let to_paste = text.clone();
-    tauri::async_runtime::spawn_blocking(move || paste::deliver(&to_paste, auto_paste))
-        .await
-        .map_err(|e| format!("Paste task failed: {e}"))?
-        .map_err(|e| {
-            log::error!("Dictation: {e}");
-            "Copied, but could not paste".to_string()
-        })?;
+/// Cleanup rules, dictionary, then the AI polish when allowed. Falls back to the rule result on any problem.
+async fn finish_dictation<R: Runtime>(app: &AppHandle<R>, settings: &DictationSettings, raw: &str, app_name: Option<&str>) -> (String, bool) {
+    let mut text = if settings.cleanup { text::rule_cleanup(raw) } else { raw.to_string() };
+    text = text::apply_dictionary(&text, &settings.dictionary);
 
-    let entry = DictationEntry {
-        text,
-        at: chrono::Local::now().to_rfc3339(),
+    let style = text::style_for_app(settings, app_name);
+    let worth_polishing = text.split_whitespace().count() >= 4 || style != "as_spoken";
+    if !settings.ai_polish || !worth_polishing {
+        return (text, false);
+    }
+    let pool = match polish_model(app, settings).await {
+        Ok(pool) => pool,
+        Err(e) => {
+            log::info!("Dictation polish skipped: {e}");
+            return (text, false);
+        }
     };
-    if let Ok(mut history) = HISTORY.lock() {
-        history.push_front(entry.clone());
-        history.truncate(HISTORY_LEN);
+    overlay::set(app, "transcribing", "Polishing");
+    let system = text::polish_system_prompt(&style, &settings.dictionary, app_name);
+    match crate::assistant::complete_with_summary_model(app, &pool, &system, &text, Some(POLISH_TIMEOUT)).await {
+        Ok(reply) => {
+            let polished = text::sanitize_model_output(&reply.text);
+            if text::polish_is_plausible(&text, &polished) {
+                (text::apply_dictionary(&polished, &settings.dictionary), true)
+            } else {
+                log::warn!("Dictation polish result looked wrong; using the cleaned text");
+                (text, false)
+            }
+        }
+        Err(e) => {
+            log::warn!("Dictation polish failed: {e}");
+            (text, false)
+        }
     }
-    let _ = app.emit("dictation-completed", &entry);
-    Ok(())
+}
+
+/// Edit by voice: rewrite the selected text (or write new text) from a spoken instruction.
+async fn edit_by_voice<R: Runtime>(app: &AppHandle<R>, settings: &DictationSettings, raw: &str) -> Result<String, String> {
+    let instruction = text::apply_dictionary(&text::rule_cleanup(raw), &settings.dictionary);
+    let pool = polish_model(app, settings).await?;
+    // Wait for the user's fingers to leave the shortcut keys, or the copy would include Shift.
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    let selection = tauri::async_runtime::spawn_blocking(paste::copy_selection)
+        .await
+        .map_err(|e| format!("Copy task failed: {e}"))??;
+    overlay::set(app, "transcribing", if selection.is_some() { "Editing" } else { "Writing" });
+    let system = text::edit_system_prompt(&settings.dictionary, selection.is_some());
+    let prompt = text::edit_user_prompt(&instruction, selection.as_deref());
+    let reply = crate::assistant::complete_with_summary_model(app, &pool, &system, &prompt, Some(EDIT_TIMEOUT))
+        .await
+        .map_err(|e| {
+            log::warn!("Edit by voice failed: {e}");
+            "Couldn't make that edit".to_string()
+        })?;
+    let out = text::sanitize_model_output(&reply.text);
+    if out.is_empty() {
+        return Err("Couldn't make that edit".into());
+    }
+    Ok(text::apply_dictionary(&out, &settings.dictionary))
 }
 
 /// Keeps only speech and groups it into pieces of at most 25 s.
@@ -491,6 +639,26 @@ pub async fn dictation_set_settings<R: Runtime>(
     if settings.shortcut.is_empty() {
         settings.shortcut = settings::DEFAULT_SHORTCUT.to_string();
     }
+    settings.edit_shortcut = normalize_shortcut(&settings.edit_shortcut);
+    if settings.edit_shortcut.is_empty() {
+        settings.edit_shortcut = settings::DEFAULT_EDIT_SHORTCUT.to_string();
+    }
+    if !settings::STYLES.contains(&settings.default_style.as_str()) {
+        settings.default_style = "as_spoken".to_string();
+    }
+    settings.app_styles.retain(|rule| !rule.app.trim().is_empty() && settings::STYLES.contains(&rule.style.as_str()));
+    settings.dictionary.retain(|entry| !entry.term.trim().is_empty());
+    settings.snippets.retain(|snippet| !snippet.trigger.trim().is_empty() && !snippet.text.trim().is_empty());
+
+    let previous = settings::load(&app);
+    if previous.allow_cloud_ai != settings.allow_cloud_ai {
+        crate::assistant::audit::record(
+            &app,
+            "setting_changed",
+            &format!("dictation cloud AI {}", if settings.allow_cloud_ai { "allowed" } else { "turned off" }),
+        );
+    }
+
     let applied = apply_settings(&app, &settings);
     // Save even when registration fails, so the user's choice is kept; the status
     // carries the error for the UI.
@@ -508,14 +676,61 @@ pub async fn dictation_get_status() -> Result<DictationStatus, String> {
 }
 
 #[tauri::command]
-pub async fn dictation_get_history() -> Result<Vec<DictationEntry>, String> {
-    Ok(HISTORY.lock().map(|h| h.iter().cloned().collect()).unwrap_or_default())
+pub async fn dictation_get_history<R: Runtime>(app: AppHandle<R>, limit: Option<usize>) -> Result<Vec<DictationEntry>, String> {
+    Ok(history::list(&app, limit.unwrap_or(50)))
+}
+
+#[tauri::command]
+pub async fn dictation_get_stats<R: Runtime>(app: AppHandle<R>) -> Result<history::DictationStats, String> {
+    Ok(history::stats(&app))
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CorrectionResult {
+    pub entry_id: String,
+    pub learned: Vec<String>,
+}
+
+/// Saves a corrected dictation and, when auto-learn is on, adds the fixed spellings to the dictionary.
+#[tauri::command]
+pub async fn dictation_correct<R: Runtime>(app: AppHandle<R>, id: String, text: String) -> Result<CorrectionResult, String> {
+    let previous = history::update_text(&app, &id, &text).ok_or_else(|| "That dictation is no longer in your history.".to_string())?;
+    let mut settings = settings::load(&app);
+    let mut learned = Vec::new();
+    if settings.auto_learn {
+        let found = text::learn_from_correction(&previous.text, &text);
+        learned = text::merge_dictionary(&mut settings.dictionary, found);
+        if !learned.is_empty() {
+            settings::save(&app, &settings)?;
+        }
+    }
+    Ok(CorrectionResult { entry_id: id, learned })
+}
+
+#[tauri::command]
+pub async fn dictation_clear_history<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    history::clear(&app);
+    crate::assistant::audit::record(&app, "dictation_history_cleared", "");
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn dictation_set_privacy<R: Runtime>(app: AppHandle<R>, keep_history: bool, retention_days: u32) -> Result<(), String> {
+    history::set_privacy(&app, keep_history, retention_days);
+    crate::assistant::audit::record(
+        &app,
+        "setting_changed",
+        &format!("dictation history {}, kept {} days", if keep_history { "on" } else { "off" }, retention_days),
+    );
+    Ok(())
 }
 
 fn status() -> DictationStatus {
+    let registered = REGISTERED.lock().ok().map(|r| r.clone()).unwrap_or_default();
     DictationStatus {
         phase: session().phase,
-        registered_shortcut: REGISTERED.lock().ok().and_then(|r| r.clone()),
+        registered_shortcut: registered.iter().find(|(_, m)| *m == Mode::Dictate).map(|(s, _)| s.clone()),
+        registered_edit_shortcut: registered.iter().find(|(_, m)| *m == Mode::Edit).map(|(s, _)| s.clone()),
         error: LAST_ERROR.lock().ok().and_then(|e| e.clone()),
     }
 }

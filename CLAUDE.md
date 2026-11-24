@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 1. **Frontend**: Tauri-based desktop application (Rust + Next.js + TypeScript)
 2. **Rust Backend**: Tauri commands, audio capture, transcription, storage, and summarization orchestration
-3. **Legacy Backend Archive**: the old Python/FastAPI, Docker, and standalone whisper-server backend under `backend/` is archived and unsupported
+3. **No separate backend**: the old Python/FastAPI backend folder was removed on Nov 24, 2026; everything runs in the Tauri app
 
 ### Key Technology Stack
 - **Desktop App**: Tauri 2.x (Rust) + Next.js 14 + React 18
@@ -46,13 +46,9 @@ pnpm run tauri:dev:vulkan   # AMD/Intel Vulkan
 pnpm run tauri:dev:cpu      # CPU-only (no GPU)
 ```
 
-### Legacy Backend Archive
+### Removed Backend
 
-**Location**: `/backend`
-
-The Python/FastAPI backend, Docker setup, and standalone whisper-server scripts are archived for historical reference and migration context only. Do not use them for current development, new installs, production deployments, or issue triage for the supported app.
-
-The archived FastAPI service had unauthenticated, development-oriented CORS behavior. Treat that behavior as obsolete legacy context, not as a supported production API.
+The old Python/FastAPI backend, Docker setup and standalone whisper-server scripts were removed on Nov 24, 2026. Do not reintroduce a separate backend; add behavior through Tauri commands.
 
 ### Service Endpoints
 - **Frontend Dev**: http://localhost:3118
@@ -288,9 +284,8 @@ RUST_LOG=app_lib::audio=debug ./clean_run.sh
 
 ### Tauri Backend Development
 
-Current app behavior should be implemented in the Rust/Tauri core, not in the archived Python backend. Add new frontend-facing behavior through Tauri commands/events and existing Rust services under `frontend/src-tauri/src`.
+Current app behavior is implemented in the Rust/Tauri core. Add new frontend-facing behavior through Tauri commands/events and existing Rust services under `frontend/src-tauri/src`.
 
-Do not add new endpoints to `backend/app/main.py`; that FastAPI code is legacy archive material only.
 
 ## Testing and Debugging
 
