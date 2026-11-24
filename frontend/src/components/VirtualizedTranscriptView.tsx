@@ -64,6 +64,14 @@ function cleanStopWords(text: string): string {
     return cleanedText.replace(/\s+/g, ' ').trim();
 }
 
+/** "Me" or "Them" at each change of speaker; nothing for older meetings without labels. */
+function speakerLabelFor(segments: TranscriptSegmentData[], index: number): 'Me' | 'Them' | null {
+    const speaker = segments[index]?.speaker;
+    if (speaker !== 'mic' && speaker !== 'system') return null;
+    if (index > 0 && segments[index - 1]?.speaker === speaker) return null;
+    return speaker === 'mic' ? 'Me' : 'Them';
+}
+
 // Memoized transcript segment component
 const TranscriptSegment = memo(function TranscriptSegment({
     id,
@@ -72,6 +80,7 @@ const TranscriptSegment = memo(function TranscriptSegment({
     confidence,
     isStreaming,
     showConfidence,
+    speakerLabel,
 }: {
     id: string;
     timestamp: number;
@@ -79,11 +88,18 @@ const TranscriptSegment = memo(function TranscriptSegment({
     confidence?: number;
     isStreaming: boolean;
     showConfidence: boolean;
+    /** Shown when the speaker changes from the previous line. */
+    speakerLabel?: 'Me' | 'Them' | null;
 }) {
     const displayText = cleanStopWords(text) || (text.trim() === '' ? '[Silence]' : text);
 
     return (
         <div id={`segment-${id}`} className="mb-3">
+            {speakerLabel && (
+                <p className={`mb-1 ml-[58px] font-mono text-[11px] uppercase tracking-[0.08em] ${speakerLabel === 'Me' ? 'text-moss' : 'text-gray-500'}`}>
+                    {speakerLabel}
+                </p>
+            )}
             <div className="flex items-start gap-2">
                 <Tooltip>
                     <TooltipTrigger>
@@ -277,6 +293,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                         {virtualizer.getVirtualItems().map((virtualRow) => {
                             const segment = segments[virtualRow.index];
                             const isStreaming = streamingSegmentId === segment.id;
+                            const label = speakerLabelFor(segments, virtualRow.index);
 
                             return (
                                 <div
@@ -298,6 +315,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         confidence={segment.confidence}
                                         isStreaming={isStreaming}
                                         showConfidence={showConfidence}
+                                        speakerLabel={label}
                                     />
                                 </div>
                             );
@@ -337,8 +355,9 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                 // Simple rendering for small lists (better animations)
                 <>
                     <div className="space-y-1">
-                        {segments.map((segment) => {
+                        {segments.map((segment, index) => {
                             const isStreaming = streamingSegmentId === segment.id;
+                            const label = speakerLabelFor(segments, index);
 
                             return (
                                 <motion.div
@@ -354,6 +373,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         confidence={segment.confidence}
                                         isStreaming={isStreaming}
                                         showConfidence={showConfidence}
+                                        speakerLabel={label}
                                     />
                                 </motion.div>
                             );

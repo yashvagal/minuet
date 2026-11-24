@@ -707,6 +707,62 @@ pub struct AudioPipeline {
     mixer: ProfessionalAudioMixer,
     // Recording sender for pre-mixed audio
     recording_sender_for_mixed: Option<mpsc::UnboundedSender<AudioChunk>>,
+    // Me/Them labels: mic and system energy per mixed window, on the VAD's timeline
+    speaker_tracker: SpeakerTracker,
+}
+
+/// Decides whether a speech segment was the user (microphone) or the other side (system audio)
+/// by comparing the energy each source contributed while the segment was spoken. The mixed
+/// track is what VAD sees, so the window times here line up with the VAD segment times.
+struct SpeakerTracker {
+    windows: VecDeque<(f64, f64, f64, f64)>,
+    elapsed_ms: f64,
+}
+
+impl SpeakerTracker {
+    /// Keep a little over the longest VAD segment the live path produces.
+    const KEEP_MS: f64 = 180_000.0;
+    /// The mic must be clearly louder to count as "Me": without headphones it also hears the speakers.
+    const MIC_MARGIN: f64 = 1.3;
+
+    fn new() -> Self {
+        Self { windows: VecDeque::new(), elapsed_ms: 0.0 }
+    }
+
+    fn record(&mut self, mic: &[f32], system: &[f32], sample_rate: u32) {
+        let len = mic.len().max(system.len());
+        if len == 0 || sample_rate == 0 {
+            return;
+        }
+        let duration_ms = len as f64 / sample_rate as f64 * 1000.0;
+        let energy = |samples: &[f32]| samples.iter().map(|&x| (x as f64) * (x as f64)).sum::<f64>();
+        let start = self.elapsed_ms;
+        self.elapsed_ms += duration_ms;
+        self.windows.push_back((start, self.elapsed_ms, energy(mic), energy(system)));
+        while let Some(&(_, end, _, _)) = self.windows.front() {
+            if self.elapsed_ms - end > Self::KEEP_MS {
+                self.windows.pop_front();
+            } else {
+                break;
+            }
+        }
+    }
+
+    fn speaker_for(&self, start_ms: f64, end_ms: f64) -> DeviceType {
+        let (mut mic, mut system) = (0.0f64, 0.0f64);
+        for &(w_start, w_end, m, sy) in &self.windows {
+            if w_end <= start_ms || w_start >= end_ms {
+                continue;
+            }
+            mic += m;
+            system += sy;
+        }
+        if mic > system * Self::MIC_MARGIN {
+            DeviceType::Microphone
+        } else {
+            DeviceType::System
+        }
+    }
 }
 
 impl AudioPipeline {
@@ -785,6 +841,7 @@ impl AudioPipeline {
             ring_buffer,
             mixer,
             recording_sender_for_mixed: None,  // Will be set by manager
+            speaker_tracker: SpeakerTracker::new(),
         })
     }
 
@@ -847,6 +904,7 @@ impl AudioPipeline {
                     // STEP 2: Mix audio in fixed windows when both streams have sufficient data
                     while self.ring_buffer.can_mix() {
                         if let Some((mic_window, sys_window)) = self.ring_buffer.extract_window() {
+                            self.speaker_tracker.record(&mic_window, &sys_window, self.sample_rate);
                             // Simple mixing without aggressive ducking
                             let mixed_clean = self.mixer.mix_window(&mic_window, &sys_window);
 
@@ -866,12 +924,14 @@ impl AudioPipeline {
                                             info!("📤 Sending VAD segment: {:.1}ms, {} samples",
                                                   duration_ms, segment.samples.len());
 
+                                            let speaker = self.speaker_tracker.speaker_for(segment.start_timestamp_ms, segment.end_timestamp_ms);
                                             let transcription_chunk = AudioChunk {
                                                 data: segment.samples,
                                                 sample_rate: 16000,
                                                 timestamp: segment.start_timestamp_ms / 1000.0,
                                                 chunk_id: self.chunk_id_counter,
-                                                device_type: DeviceType::Microphone,  // Mixed audio
+                                                // Mixed audio; device_type carries who was speaking (Me or Them)
+                                                device_type: speaker,
                                             };
 
                                             if let Err(e) = self.transcription_sender.send(transcription_chunk) {
@@ -936,12 +996,13 @@ impl AudioPipeline {
                         info!("📤 Sending final VAD segment to Whisper: {:.1}ms duration, {} samples",
                               duration_ms, segment.samples.len());
 
+                        let speaker = self.speaker_tracker.speaker_for(segment.start_timestamp_ms, segment.end_timestamp_ms);
                         let transcription_chunk = AudioChunk {
                             data: segment.samples,
                             sample_rate: 16000,
                             timestamp: segment.start_timestamp_ms / 1000.0,
                             chunk_id: self.chunk_id_counter,
-                            device_type: DeviceType::Microphone,
+                            device_type: speaker,
                         };
 
                         if let Err(e) = self.transcription_sender.send(transcription_chunk) {
@@ -1105,6 +1166,20 @@ impl Default for AudioPipelineManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speaker_tracker_labels_the_louder_side() {
+        let mut tracker = SpeakerTracker::new();
+        let loud = vec![0.3f32; 4800];
+        let quiet = vec![0.01f32; 4800];
+        tracker.record(&loud, &quiet, 48000); // 0-100 ms: user talking
+        tracker.record(&quiet, &loud, 48000); // 100-200 ms: other side talking
+        assert_eq!(tracker.speaker_for(0.0, 100.0), DeviceType::Microphone);
+        assert_eq!(tracker.speaker_for(100.0, 200.0), DeviceType::System);
+        // Echo of the other side in the mic, without headphones, still counts as them.
+        tracker.record(&vec![0.2f32; 4800], &vec![0.2f32; 4800], 48000);
+        assert_eq!(tracker.speaker_for(200.0, 300.0), DeviceType::System);
+    }
 
     #[test]
     fn test_live_vad_redemption_matches_pro_policy() {
