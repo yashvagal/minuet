@@ -9,9 +9,9 @@ module.exports = {
   theme: {
   	extend: {
   		fontFamily: {
-  			sans: [
-  				'var(--font-source-sans-3)'
-  			]
+  			sans: ['var(--font-plex-sans)', 'system-ui', 'sans-serif'],
+  			display: ['var(--font-bricolage)', 'var(--font-plex-sans)', 'sans-serif'],
+  			mono: ['var(--font-plex-mono)', 'ui-monospace', 'monospace']
   		},
   		colors: {
   			background: 'hsl(var(--background))',
@@ -27,7 +27,40 @@ module.exports = {
   				DEFAULT: 'hsl(var(--secondary))',
   				foreground: 'hsl(var(--secondary-foreground))'
   			},
-  			tertiary: '#64748b',
+  			tertiary: '#6B7062',
+  			// Minuet brand, same values as minuet.studiko.app
+  			paper: '#F6F3EC',
+  			ink: '#1E2A21',
+  			moss: '#3D5A3A',
+  			honey: { DEFAULT: '#F3C969', soft: '#FBEFCB' },
+  			sage: '#E8EEDD',
+  			// Warm neutrals tinted from paper and ink. Overrides Tailwind gray so every screen sits in the brand.
+  			gray: {
+  				50: '#FAF8F3',
+  				100: '#F2EEE5',
+  				200: '#E4DFD3',
+  				300: '#D3CDBF',
+  				400: '#A3A597',
+  				500: '#6B7062',
+  				600: '#5A6054',
+  				700: '#464C41',
+  				800: '#2F362F',
+  				900: '#1E2A21',
+  				950: '#131A15'
+  			},
+  			neutral: {
+  				50: '#FAF8F3',
+  				100: '#F2EEE5',
+  				200: '#E4DFD3',
+  				300: '#D3CDBF',
+  				400: '#A3A597',
+  				500: '#6B7062',
+  				600: '#5A6054',
+  				700: '#464C41',
+  				800: '#2F362F',
+  				900: '#1E2A21',
+  				950: '#131A15'
+  			},
   			// Minuet moss: the app's accent scale. Overrides Tailwind indigo, which the UI uses for accents.
   			indigo: {
   				50: '#F1F5EE',

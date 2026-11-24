@@ -44,7 +44,7 @@ export function OnboardingContainer({
 
   return (
     // Steps sit in the middle of the window; a step taller than the window scrolls instead of clipping.
-    <div className="fixed inset-0 bg-gray-50 z-50 overflow-y-auto">
+    <div className="fixed inset-0 bg-paper z-50 overflow-y-auto">
       <div className="min-h-full flex items-center justify-center px-6 py-10">
         <div className={cn('w-full max-w-2xl flex flex-col', className)}>
           {/* Progress Indicator with Navigation - Fixed */}
@@ -88,9 +88,9 @@ export function OnboardingContainer({
 
           {/* Header - Fixed */}
           <div className="mb-4 text-center space-y-3 flex-shrink-0">
-            <h1 className="text-4xl font-semibold text-gray-900 animate-fade-in-up">{title}</h1>
+            <h1 className="font-display text-[44px] font-extrabold leading-[1] tracking-[-0.04em] text-ink animate-fade-in-up">{title}</h1>
             {description && (
-              <p className="text-base text-gray-600 max-w-md mx-auto animate-fade-in-up delay-75">
+              <p className="text-[17px] text-gray-600 max-w-md mx-auto animate-fade-in-up delay-75">
                 {description}
               </p>
             )}

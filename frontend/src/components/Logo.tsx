@@ -23,8 +23,8 @@ const Logo = React.forwardRef<HTMLButtonElement, LogoProps>(
               <Image
                 src="/minuet-mark.svg"
                 alt="Minuet"
-                width={40}
-                height={40}
+                width={34}
+                height={34}
                 className="object-contain"
                 priority
               />
@@ -35,11 +35,11 @@ const Logo = React.forwardRef<HTMLButtonElement, LogoProps>(
             <button
               ref={ref}
               type="button"
-              className="w-full text-lg border rounded-full bg-indigo-50 border-white font-semibold text-[#1E2A21] mb-2 flex items-center justify-center gap-2 py-1 cursor-pointer hover:opacity-80 transition-opacity focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="mb-3 flex items-center gap-2.5 rounded-lg px-1 py-1 text-ink cursor-pointer hover:opacity-80 transition-opacity"
               aria-label="About Minuet"
             >
-              <Image src="/minuet-mark.svg" alt="" width={22} height={22} />
-              <span className="tracking-tight">minuet</span>
+              <Image src="/minuet-mark.svg" alt="" width={28} height={28} />
+              <span className="font-display text-[22px] font-bold leading-none tracking-[-0.03em]">minuet</span>
             </button>
           </DialogTrigger>
         )}

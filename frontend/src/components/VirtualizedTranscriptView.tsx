@@ -247,7 +247,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                     {isRecording ? (
                         <>
                             <div className="flex items-center justify-center mb-3">
-                                <div className={`w-3 h-3 rounded-full ${isPaused ? 'bg-orange-500' : 'bg-indigo-500 animate-pulse'}`}></div>
+                                <div className={`w-3 h-3 rounded-full ${isPaused ? 'bg-honey' : 'bg-moss animate-pulse'}`}></div>
                             </div>
                             <p className="text-sm text-gray-600">
                                 {isPaused ? 'Recording paused' : 'Listening for speech...'}
@@ -258,8 +258,8 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                         </>
                     ) : (
                         <div className="mx-auto max-w-xl text-left">
-                            <p className="text-center text-lg font-semibold text-gray-800">Ready when you are</p>
-                            <p className="mt-1 mb-6 text-center text-xs">Press record, or start notes from a meeting below.</p>
+                            <h1 className="text-center font-display text-[40px] font-extrabold leading-[1] tracking-[-0.04em] text-ink">Ready when <span className="mn-highlight whitespace-nowrap">you are</span></h1>
+                            <p className="mt-3 mb-8 text-center text-[15px] text-gray-600">Press record, or start notes from a meeting below.</p>
                             <UpcomingMeetings days={3} limit={6} />
                         </div>
                     )}

@@ -621,7 +621,7 @@ export const AISummary = ({ summary, status, error, onSummaryChange, onRegenerat
       <div className="flex items-center space-x-3">
         <div className="animate-spin rounded-full h-5 w-5 border-2 border-indigo-500 border-t-transparent"></div>
         <div>
-          <h3 className="text-indigo-700 font-medium">
+          <h3 className="text-ink font-medium">
             {status === 'processing' ? 'Processing Transcript' : 'Generating Summary'}
           </h3>
           <p className="text-indigo-600 text-sm">
@@ -699,8 +699,7 @@ export const AISummary = ({ summary, status, error, onSummaryChange, onRegenerat
 
       {/* <div className="flex items-center justify-between mb-4">
         <div className="flex items-center space-x-2">
-          <span className="text-2xl">✨</span>
-          <h2 className="text-2xl font-semibold bg-gradient-to-r from-purple-600 to-indigo-500 bg-clip-text text-transparent">
+          <h2 className="text-2xl font-semibold text-ink">
             AI Enhanced Summary
           </h2>
         </div>

@@ -670,7 +670,7 @@ function ModelCard({
             </div>
             <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
               <motion.div
-                className="h-full bg-gradient-to-r from-indigo-500 to-indigo-600 rounded-full"
+                className="h-full bg-moss rounded-full"
                 initial={{ width: 0 }}
                 animate={{ width: `${displayedProgress}%` }}
                 transition={{ duration: 0.3, ease: 'easeOut' }}
