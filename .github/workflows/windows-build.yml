@@ -28,6 +28,23 @@ jobs:
           node-version: 20
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
+      # The app bundles ONNX Runtime 1.22.0 (build/onnxruntime.rs checks sizes and SHA-256). Fetch it here with
+      # retries so a download hiccup fails in a minute, not 25 minutes into the Rust build; build.rs then finds the
+      # verified copy and skips its own download.
+      - name: Stage ONNX Runtime
+        run: |
+          $url = "https://github.com/microsoft/onnxruntime/releases/download/v1.22.0/onnxruntime-win-x64-1.22.0.zip"
+          curl.exe -fL --retry 5 --retry-delay 10 --retry-all-errors -o ort.zip $url
+          if ($LASTEXITCODE -ne 0) { throw "ONNX Runtime download failed ($LASTEXITCODE)" }
+          $hash = (Get-FileHash ort.zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne "174c616efc0271194488642a72f1a514e01487da4dfe84c49296d66e40ebe0da") { throw "ONNX Runtime archive hash mismatch: $hash" }
+          Expand-Archive ort.zip -DestinationPath ort
+          $dest = "frontend/src-tauri/binaries/onnxruntime"
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          Copy-Item ort/onnxruntime-win-x64-1.22.0/lib/onnxruntime.dll $dest/onnxruntime.dll
+          Copy-Item ort/onnxruntime-win-x64-1.22.0/lib/onnxruntime_providers_shared.dll $dest/onnxruntime_providers_shared.dll
+          Copy-Item ort/onnxruntime-win-x64-1.22.0/LICENSE $dest/onnxruntime-LICENSE.txt
+          Remove-Item -Recurse -Force ort, ort.zip
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
