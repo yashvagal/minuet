@@ -731,7 +731,7 @@ const Sidebar: React.FC = () => {
                 <Logo isCollapsed={isCollapsed} />
 
                 <div className="relative mb-1">
-                  <InputGroup >
+                  <InputGroup data-tour="search">
                     <InputGroupInput placeholder='Search meeting content...' value={searchQuery}
                       onChange={(e) => handleSearchChange(e.target.value)}
                     />
@@ -775,6 +775,7 @@ const Sidebar: React.FC = () => {
                   return (
                     <button
                       key={item.href}
+                      data-tour={`nav-${item.href}`}
                       onClick={() => router.push(item.href)}
                       className={`flex w-full items-center rounded-lg border px-3 py-1.5 text-sm ${active ? 'border-gray-200 bg-white font-medium text-gray-900 shadow-[0_1px_2px_rgba(30,42,33,0.06)]' : 'border-transparent text-gray-700 hover:bg-white/70'}`}
                     >
@@ -795,7 +796,7 @@ const Sidebar: React.FC = () => {
               <div className="flex-shrink-0">
                 {filteredSidebarItems.filter(item => item.type === 'folder').map(item => (
                   <div key={item.id}>
-                    <div className="mx-3 mt-5 mb-1 flex items-center px-3">
+                    <div className="mx-3 mt-5 mb-1 flex items-center px-3" data-tour="meetings">
                       <span className="mn-label">Meetings</span>
                       {searchQuery && item.id === 'meetings' && isSearching && (
                         <span className="ml-2 text-xs text-gray-500 animate-pulse">Searching...</span>
@@ -828,6 +829,7 @@ const Sidebar: React.FC = () => {
             <button
               onClick={handleRecordingToggle}
               disabled={isRecording}
+              data-tour="record"
               className={`w-full min-h-[40px] flex items-center justify-center gap-2 px-4 text-sm font-semibold text-white rounded-full transition-colors shadow-[0_2px_8px_rgba(30,42,33,0.16)] ${isRecording ? 'bg-red-700 cursor-not-allowed' : 'bg-ink hover:bg-moss'}`}
             >
               {isRecording ? (
@@ -857,6 +859,7 @@ const Sidebar: React.FC = () => {
             <div className="mt-2 flex items-center gap-1">
               <button
                 onClick={() => router.push('/settings')}
+                data-tour="settings"
                 className={`flex flex-1 items-center rounded-lg px-3 py-1.5 text-sm ${pathname === '/settings' ? 'bg-white font-medium text-gray-900 ring-1 ring-gray-200' : 'text-gray-700 hover:bg-white/70'}`}
               >
                 <Settings className="w-4 h-4 mr-2.5 text-gray-500" />
@@ -864,6 +867,7 @@ const Sidebar: React.FC = () => {
               </button>
               <button
                 onClick={() => router.push('/recently-deleted')}
+                data-tour="trash"
                 aria-label="Recently deleted"
                 title="Recently deleted"
                 className={`rounded-lg p-2 ${pathname === '/recently-deleted' ? 'bg-white ring-1 ring-gray-200' : 'hover:bg-white/70'}`}

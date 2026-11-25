@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { startTour } from '@/components/workspace/AppTour';
 import { ArrowLeft, Settings2, Mic, Database as DatabaseIcon, SparkleIcon, FlaskConical, Keyboard, Plug, CalendarDays, UserRound, ShieldCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { invoke } from '@tauri-apps/api/core';
@@ -127,6 +128,21 @@ export default function SettingsPage() {
             </TabsList>
 
             <TabsContent value="general">
+              <div className="mt-6 flex max-w-3xl flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white p-5">
+                <div>
+                  <p className="text-sm font-medium text-ink">Tour of Minuet</p>
+                  <p className="text-sm text-gray-600">A one-minute walk through recording, notes, Ask Minuet, agents, dictation and privacy.</p>
+                </div>
+                <button
+                  onClick={() => {
+                    router.push('/');
+                    setTimeout(startTour, 400);
+                  }}
+                  className="rounded-full bg-ink px-4 py-2 text-sm font-medium text-paper hover:bg-moss"
+                >
+                  Take the tour
+                </button>
+              </div>
               <PreferenceSettings />
             </TabsContent>
             <TabsContent value="profile">

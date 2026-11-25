@@ -22,6 +22,8 @@ export interface WorkspaceData {
   actionItems: import('./types').ActionItem[];
   dismissedReminders: string[];
   calendarPromptSeen: boolean;
+  /** The guided tour was finished or skipped once. */
+  tourSeen: boolean;
   /** The notepad while a recording runs; attached to the meeting once it is saved. */
   liveNotes: { text: string; startedAt: string; snapshots?: Snapshot[] } | null;
   /** Your own notes per meeting (the notepad), separate from the AI summary. */
@@ -48,6 +50,7 @@ export const DEFAULTS: WorkspaceData = {
   actionItems: [],
   dismissedReminders: [],
   calendarPromptSeen: false,
+  tourSeen: false,
   liveNotes: null,
   myNotes: {},
   snapshots: {},

@@ -28,6 +28,7 @@ import { isAudioExtension, getAudioFormatsDisplayList } from '@/constants/audioF
 import { WorkspaceRunner } from '@/components/workspace/WorkspaceRunner'
 import { CalendarWelcome } from '@/components/workspace/CalendarWelcome'
 import { AppLock } from '@/components/workspace/AppLock'
+import { AppTour } from '@/components/workspace/AppTour'
 
 
 // Same faces as minuet.studiko.app; next/font bundles them, so the app never fetches fonts at runtime.
@@ -272,6 +273,7 @@ export default function RootLayout({
                                   </div>
                                   <WorkspaceRunner />
                                   <CalendarWelcome />
+                                  <AppTour />
                                 </>
                               )}
                               {/* Import audio overlay and dialog */}
