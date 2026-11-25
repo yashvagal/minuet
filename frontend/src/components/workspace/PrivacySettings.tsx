@@ -12,7 +12,7 @@ import { useWorkspace } from '@/lib/workspace/store';
 import { exportAllMeetings } from '@/lib/workspace/sharing';
 
 type AuditEntry = { at: string; event: string; detail: string; hash: string };
-type AuditView = { entries: AuditEntry[]; total: number; intact: boolean };
+type AuditView = { entries: AuditEntry[]; total: number; intact: boolean; restored: number; note: string | null };
 type SecurityStatus = { database_encrypted: boolean; files_encrypted: boolean; key_store: string };
 
 const EVENT_LABELS: Record<string, string> = {
@@ -27,6 +27,7 @@ const EVENT_LABELS: Record<string, string> = {
   dictation_history_cleared: 'Dictation history cleared',
   setting_changed: 'Setting changed',
   activity_log_exported: 'Activity log exported',
+  activity_log_restored: 'Activity log repaired',
   meeting_deleted: 'Meeting deleted',
   meeting_restored: 'Meeting restored',
   meeting_erased: 'Meeting erased for good',
@@ -207,8 +208,9 @@ export function PrivacySettings() {
       <Card title="Activity log">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-gray-600">
-            An append-only record of exports, deletions, setting changes and anything sent off this computer. Entries are chained by
-            hash, so an edit made outside Minuet shows up here.
+            An append-only record of exports, deletions, setting changes and anything sent off this computer. It is kept in three
+            places: the encrypted log file, a copy in the encrypted database that can only be added to, and a marker in Windows
+            Credential Manager. If anything is changed or removed outside Minuet, it is caught here and the log is rebuilt.
           </p>
           <button
             onClick={async () => {
@@ -228,10 +230,18 @@ export function PrivacySettings() {
           </button>
         </div>
         {log && (
-          <p className={`flex items-center gap-2 text-sm ${log.intact ? 'text-moss' : 'text-red-700'}`}>
-            {log.intact ? <ShieldCheck className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
-            {log.intact ? `${log.total} entries, chain intact` : 'The log was changed outside Minuet'}
-          </p>
+          <div className="space-y-1">
+            <p className={`flex items-center gap-2 text-sm ${log.intact ? 'text-moss' : 'text-red-700'}`}>
+              {log.intact ? <ShieldCheck className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
+              {log.intact ? `${log.total} entries, all three copies agree` : 'Some entries were removed outside Minuet and could not be recovered'}
+            </p>
+            {log.note && (
+              <p className={`text-sm ${log.intact ? 'text-[#8A5A12]' : 'text-red-700'}`}>
+                {log.note}
+                {log.restored > 0 && ` ${log.restored} ${log.restored === 1 ? 'entry was' : 'entries were'} put back.`}
+              </p>
+            )}
+          </div>
         )}
         {log && log.entries.length > 0 ? (
           <ul className="max-h-80 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200">
