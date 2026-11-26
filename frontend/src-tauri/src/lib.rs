@@ -54,6 +54,7 @@ pub mod parakeet_engine;
 pub mod state;
 pub mod dictation;
 pub mod integrations;
+pub mod meeting_popup;
 pub mod summary;
 pub mod tray;
 pub mod utils;
@@ -611,6 +612,9 @@ pub fn run() {
             // Minuet dictation: hidden overlay + global shortcut
             dictation::init(_app.handle());
 
+            // Meeting-coming-up card (hidden until a calendar meeting is near)
+            meeting_popup::ensure(_app.handle());
+
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -790,6 +794,9 @@ pub fn run() {
             api::test_backend_connection,
             api::debug_backend_connection,
             api::open_external_url,
+            meeting_popup::meeting_popup_show,
+            meeting_popup::meeting_popup_hide,
+            meeting_popup::meeting_popup_action,
             // Custom OpenAI commands
             api::api_save_custom_openai_config,
             api::api_get_custom_openai_config,

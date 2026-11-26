@@ -21,6 +21,8 @@ export interface WorkspaceData {
   agentRuns: Record<string, Record<string, import('./types').AgentRun>>;
   actionItems: import('./types').ActionItem[];
   dismissedReminders: string[];
+  /** The reminder lead moved from 1 to 10 minutes once (Nov 2026). */
+  reminderLeadV2: boolean;
   calendarPromptSeen: boolean;
   /** The guided tour was finished or skipped once. */
   tourSeen: boolean;
@@ -38,7 +40,7 @@ export interface WorkspaceData {
 }
 
 export const DEFAULTS: WorkspaceData = {
-  calendar: { calla: null, icalFeeds: [], remindMinutesBefore: 1, remindersOn: true },
+  calendar: { calla: null, icalFeeds: [], remindMinutesBefore: 10, remindersOn: true },
   calendarCache: { events: [], fetchedAt: null, errors: [] },
   meetingLinks: {},
   pendingEvent: null,
@@ -49,6 +51,7 @@ export const DEFAULTS: WorkspaceData = {
   agentRuns: {},
   actionItems: [],
   dismissedReminders: [],
+  reminderLeadV2: false,
   calendarPromptSeen: false,
   tourSeen: false,
   liveNotes: null,

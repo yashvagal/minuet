@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Copy, Layers, Sparkles, Send, Trash2 } from 'lucide-react';
+import { Copy, ExternalLink, Layers, Sparkles, Send, Trash2 } from 'lucide-react';
+import { openExternal } from '@/components/workspace/CalendarConnect';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
@@ -116,6 +117,11 @@ export function ConnectionsSettings() {
   const copyKey = () =>
     run('key', async () => {
       await copy(await invoke<string>('integrations_reveal_sync_key'), 'Sync key');
+    });
+
+  const copyHeader = () =>
+    run('key', async () => {
+      await copy(`Bearer ${await invoke<string>('integrations_reveal_sync_key')}`, 'Header value');
     });
 
   const deleteSync = () =>
@@ -250,18 +256,38 @@ export function ConnectionsSettings() {
 
         {sync.key_hint && (
           <div className="space-y-3 rounded-md bg-gray-50 p-3 text-sm">
-            <div className="font-medium">Add Minuet to Claude (once, from any device)</div>
+            <div className="font-medium">Connect Minuet to your Claude account (once)</div>
             <ol className="list-decimal pl-5 space-y-1 text-gray-700">
-              <li>In Claude, open Settings, Connectors, and add a custom connector named Minuet.</li>
               <li>
-                Address:{' '}
+                <button type="button" className="underline decoration-dotted" onClick={() => openExternal('https://claude.ai/settings/connectors')}>
+                  Open Claude connectors
+                </button>
+                , then Add, Add custom connector.
+              </li>
+              <li>
+                Name: Minuet. MCP server URL:{' '}
                 <button type="button" className="underline decoration-dotted" onClick={() => copy(sync.connector_url, 'Address')}>
                   {sync.connector_url}
                 </button>
               </li>
-              <li>Choose no sign-in, and add an Authorization header with the value Bearer followed by your sync key.</li>
+              <li>Authentication: No sign-in. Then Add header with the name Authorization and paste the header value below.</li>
             </ol>
             <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => openExternal('https://claude.ai/settings/connectors')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-sm bg-white hover:bg-indigo-50 border-gray-200"
+              >
+                <ExternalLink className="h-3.5 w-3.5" /> Open Claude connectors
+              </button>
+              <button
+                type="button"
+                onClick={copyHeader}
+                disabled={busy !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-sm bg-white hover:bg-indigo-50 border-gray-200 disabled:opacity-50"
+              >
+                <Copy className="h-3.5 w-3.5" /> Copy header value
+              </button>
               <button
                 type="button"
                 onClick={copyKey}

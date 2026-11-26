@@ -25,7 +25,7 @@ export function CalendarSettings() {
         <label className="flex items-center justify-between gap-4 rounded-lg border border-gray-200 bg-white px-4 py-3">
           <span>
             <span className="block text-sm font-medium text-gray-900">Remind me to take notes</span>
-            <span className="block text-xs text-gray-500">A notification when a meeting on your calendar is about to start.</span>
+            <span className="block text-xs text-gray-500">A small card in the corner of your screen before each meeting, with Join and take notes. It shows even when Minuet is in the tray and never takes your focus.</span>
           </span>
           <Switch checked={settings.remindersOn} onCheckedChange={(on) => setSettings({ ...settings, remindersOn: on })} />
         </label>
@@ -41,6 +41,8 @@ export function CalendarSettings() {
               <option value={1}>1 minute before</option>
               <option value={2}>2 minutes before</option>
               <option value={5}>5 minutes before</option>
+              <option value={10}>10 minutes before</option>
+              <option value={15}>15 minutes before</option>
             </select>
           </label>
         )}

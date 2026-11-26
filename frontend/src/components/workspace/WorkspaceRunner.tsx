@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { listen } from '@tauri-apps/api/event';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
@@ -66,6 +67,30 @@ async function applyRetention() {
   await updateWorkspace('privacy', (p) => ({ ...p, lastPurgeAt: new Date().toISOString() }));
 }
 
+/** The always-on-top "meeting coming up" card in the corner of the screen. False if it couldn't be shown. */
+async function showMeetingPopup(event: CalendarEvent): Promise<boolean> {
+  const others = event.attendees.filter((a) => !a.self);
+  const names = others.map((a) => a.name || a.email.split('@')[0]);
+  const people = !names.length ? null : names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
+  try {
+    await invoke('meeting_popup_show', {
+      meeting: {
+        key: event.key,
+        title: event.title,
+        start: event.start,
+        end: event.end,
+        meetingUrl: event.meetingUrl,
+        people,
+        sourceLabel: event.sourceLabel,
+      },
+    });
+    return true;
+  } catch (error) {
+    console.warn('Meeting popup unavailable', error);
+    return false;
+  }
+}
+
 async function osNotify(title: string, body: string) {
   try {
     const notification = await import('@tauri-apps/plugin-notification');
@@ -86,6 +111,7 @@ export function WorkspaceRunner() {
   const { isRecording } = useRecordingState();
   const recordingRef = useRef(isRecording);
   recordingRef.current = isRecording;
+  const popupKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -98,19 +124,33 @@ export function WorkspaceRunner() {
       const now = Date.now();
       const lead = Math.max(0, settings.remindMinutesBefore) * 60_000;
       const dismissed = new Set(readWorkspace('dismissedReminders'));
-      const due = readWorkspace('calendarCache').events.filter((event: CalendarEvent) => {
-        if (event.allDay || dismissed.has(event.key)) return false;
-        const start = new Date(event.start).getTime();
-        return start - lead <= now && now < start + 5 * 60_000;
-      });
+      const due = readWorkspace('calendarCache')
+        .events.filter((event: CalendarEvent) => {
+          if (event.allDay || dismissed.has(event.key)) return false;
+          const start = new Date(event.start).getTime();
+          return start - lead <= now && now < start + 5 * 60_000;
+        })
+        .sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
+      const showing = popupKeyRef.current && readWorkspace('calendarCache').events.find((e: CalendarEvent) => e.key === popupKeyRef.current);
+      // The card closes itself 10 minutes after its meeting starts; forget it a little after that in any case.
+      if (popupKeyRef.current && (!showing || now > new Date(showing.start).getTime() + 11 * 60_000)) popupKeyRef.current = null;
       for (const event of due) {
+        // One card at a time, like Granola: the next meeting waits until this one is answered.
+        if (popupKeyRef.current) return;
         await updateWorkspace('dismissedReminders', (keys) => [...keys.slice(-200), event.key]);
+        if (await showMeetingPopup(event)) {
+          popupKeyRef.current = event.key;
+          return;
+        }
+        // No popup window (it failed to open): fall back to the in-app toast and a system notification.
+        const mins = Math.round((new Date(event.start).getTime() - now) / 60_000);
+        const when = mins >= 1 ? `Starts in ${mins} min.` : 'Starting now.';
         toast(event.title, {
-          description: 'Starting now. Take notes with Minuet?',
+          description: `${when} Take notes with Minuet?`,
           duration: 60_000,
           action: { label: 'Start notes', onClick: () => startNotesFor(event, router) },
         });
-        void osNotify(event.title, 'Starting now. Open Minuet to take notes.');
+        void osNotify(event.title, `${when} Open Minuet to take notes.`);
       }
     };
 
@@ -136,13 +176,40 @@ export function WorkspaceRunner() {
       }
     };
 
-    loadWorkspace().then(tick);
+    loadWorkspace()
+      .then(async () => {
+        // Reminders used to default to 1 minute before; the meeting card now comes 10 minutes ahead, like Granola.
+        if (!readWorkspace('reminderLeadV2')) {
+          const calendar = readWorkspace('calendar');
+          if (calendar.remindMinutesBefore === 1) await writeWorkspace('calendar', { ...calendar, remindMinutesBefore: 10 });
+          await writeWorkspace('reminderLeadV2', true);
+        }
+      })
+      .then(tick);
     const timer = setInterval(tick, TICK_MS);
+
+    // Buttons on the meeting card (see src-tauri/src/meeting_popup.rs).
+    const stopListening = listen<{ action: string; key: string }>('meeting-popup-action', ({ payload }) => {
+      if (popupKeyRef.current === payload.key) popupKeyRef.current = null;
+      if (payload.action !== 'join' && payload.action !== 'start') return;
+      const event = readWorkspace('calendarCache').events.find((e: CalendarEvent) => e.key === payload.key);
+      if (event && !recordingRef.current) startNotesFor(event, router);
+    });
+
     return () => {
       cancelled = true;
       clearInterval(timer);
+      void stopListening.then((stop) => stop());
     };
   }, [router]);
+
+  // Once notes are running, the card has done its job.
+  useEffect(() => {
+    if (isRecording && popupKeyRef.current) {
+      popupKeyRef.current = null;
+      void invoke('meeting_popup_hide').catch(() => undefined);
+    }
+  }, [isRecording]);
 
   return null;
 }

@@ -56,3 +56,7 @@ Models are not bundled. Minuet downloads the one the user picks, and each keeps 
 ## Packages
 
 Rust crates and npm packages are listed in the Cargo.toml files and `frontend/package.json`, with exact versions in `Cargo.lock` and `frontend/pnpm-lock.yaml`. Their licenses ship with each package.
+
+## Fonts
+
+Bricolage Grotesque (Copyright 2022 The Bricolage Grotesque Project Authors) and IBM Plex Sans and IBM Plex Mono (Copyright 2017 IBM Corp.) are used under the SIL Open Font License 1.1 (https://openfontlicense.org). The app bundles them through next/font; latin subsets are also kept in `frontend/public/fonts/` for the meeting card window.
