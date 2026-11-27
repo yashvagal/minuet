@@ -23,7 +23,7 @@ export function CalendarWelcome() {
   return (
     <OnboardingContainer
       title="Connect your calendar"
-      description="Minuet shows what's coming up, names your notes after the meeting, and pops up 10 minutes before it starts."
+      description="Minuet shows what's coming up, names your notes after the meeting, and pops up a minute before it starts."
       step={1}
       hideProgress
     >

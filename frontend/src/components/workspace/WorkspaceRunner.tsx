@@ -178,11 +178,12 @@ export function WorkspaceRunner() {
 
     loadWorkspace()
       .then(async () => {
-        // Reminders used to default to 1 minute before; the meeting card now comes 10 minutes ahead, like Granola.
-        if (!readWorkspace('reminderLeadV2')) {
+        // The Nov 26 build moved the default to 10 minutes; Yash asked for 1 minute on Nov 27. Only the default moves back.
+        if (!readWorkspace('reminderLeadV3')) {
           const calendar = readWorkspace('calendar');
-          if (calendar.remindMinutesBefore === 1) await writeWorkspace('calendar', { ...calendar, remindMinutesBefore: 10 });
+          if (calendar.remindMinutesBefore === 10) await writeWorkspace('calendar', { ...calendar, remindMinutesBefore: 1 });
           await writeWorkspace('reminderLeadV2', true);
+          await writeWorkspace('reminderLeadV3', true);
         }
       })
       .then(tick);

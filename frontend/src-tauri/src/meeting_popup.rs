@@ -1,5 +1,5 @@
-//! The "meeting coming up" card: a small always-on-top window in the corner of the screen, shown a few
-//! minutes before a calendar meeting (10 by default), like Granola's. It appears even when Minuet is
+//! The "meeting coming up" card: a small always-on-top window in the top-right corner of the screen,
+//! shown 1 minute before a calendar meeting by default, like Granola's. It appears even when Minuet is
 //! hidden in the tray, never takes focus from what you're typing in, and offers Join and take notes,
 //! Start notes, or dismiss.
 //!
@@ -64,7 +64,7 @@ pub fn ensure<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Bottom-right corner of the primary screen's work area (above the Windows taskbar).
+/// Top-right corner of the primary screen's work area (Yash, Nov 27: top right, like Granola).
 fn place<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
     let monitor = app
         .primary_monitor()
@@ -75,7 +75,7 @@ fn place<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
     let scale = monitor.scale_factor();
     let area = monitor.work_area();
     let x = area.position.x as f64 + area.size.width as f64 - (WIDTH + MARGIN) * scale;
-    let y = area.position.y as f64 + area.size.height as f64 - (HEIGHT + MARGIN) * scale;
+    let y = area.position.y as f64 + MARGIN * scale;
     let _ = window.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
 }
 

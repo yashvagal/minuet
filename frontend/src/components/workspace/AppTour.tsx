@@ -53,7 +53,7 @@ const STEPS: Step[] = [
   {
     target: 'nav-/calendar',
     title: 'Coming up',
-    body: 'Connect Google Calendar, Outlook or iCloud in Settings > Calendar. A card pops up 10 minutes before each meeting with Join and take notes, and your notes are named after it.',
+    body: 'Connect Google Calendar, Outlook or iCloud in Settings > Calendar. A card pops up a minute before each meeting with Join and take notes, and your notes are named after it.',
   },
   {
     target: 'nav-/ask',
