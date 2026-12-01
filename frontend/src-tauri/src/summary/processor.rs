@@ -222,7 +222,7 @@ fn build_chunk_summary_user_prompt(chunk: &str, context: &str) -> String {
         format!("\n\n<user_context>\n{}\n</user_context>", context.trim())
     };
     format!(
-        "{ENGLISH_BASE_SUMMARY_INSTRUCTION}\n\nWrite factual bullet notes for the following transcript chunk. Keep who said what (Me, Them, or a name), and every name, organization, number, price, email address, date and commitment exactly as said. Do not interpret, round or guess, and do not turn ideas into decisions. Do not include reasoning, self-correction, or meta-commentary — output only the notes.{context_block}\n\n<transcript_chunk>\n{chunk}\n</transcript_chunk>"
+        "{ENGLISH_BASE_SUMMARY_INSTRUCTION}\n\nWrite factual bullet notes for the following transcript chunk. Keep who said what (Me, Them, or a name), and every name, organization, number, price, email address, date and commitment exactly as said. Do not interpret, round or guess, and do not turn ideas into decisions. Do not include reasoning, self-correction, or meta-commentary. Output only the notes.{context_block}\n\n<transcript_chunk>\n{chunk}\n</transcript_chunk>"
     )
 }
 
