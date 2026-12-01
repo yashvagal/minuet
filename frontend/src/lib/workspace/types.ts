@@ -77,6 +77,15 @@ export type ActionItem = {
   meetingTitle: string;
   done: boolean;
   createdAt: string;
+  /** Promise keeper: the calendar day it is due (YYYY-MM-DD), worked out from what was said in the meeting. */
+  dueAt?: string | null;
+  /** When the meeting happened, for counting "Friday" and "next week" from the right day. */
+  meetingAt?: string;
+  doneAt?: string | null;
+  /** The day Minuet last reminded you about it (YYYY-MM-DD). */
+  remindedOn?: string | null;
+  /** A follow-up email Minuet drafted once it went overdue. */
+  draft?: { kind: 'nudge' | 'update'; subject: string; body: string; at: string } | null;
 };
 
 /** The full meeting as the Rust side returns it (assistant_load_meeting). */

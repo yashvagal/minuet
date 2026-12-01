@@ -9,12 +9,14 @@
 
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, LogicalSize, PhysicalPosition, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub const LABEL: &str = "meeting-popup";
 const WIDTH: f64 = 392.0;
 const HEIGHT: f64 = 176.0;
 const MARGIN: f64 = 12.0;
+/// Extra height when the card shows what is open with these people.
+const OPEN_LINE_HEIGHT: f64 = 54.0;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +28,9 @@ pub struct PopupMeeting {
     pub meeting_url: Option<String>,
     pub people: Option<String>,
     pub source_label: Option<String>,
+    /// Promise keeper: what is open with these people ("Open: you owe 1. Send the deck").
+    #[serde(default)]
+    pub open_line: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -93,6 +98,12 @@ pub async fn meeting_popup_show<R: Runtime>(app: AppHandle<R>, meeting: PopupMee
     let window = app.get_webview_window(LABEL).ok_or("The meeting popup is not available.")?;
     let mut meeting = meeting;
     meeting.title = meeting.title.chars().take(200).collect();
+    meeting.open_line = meeting
+        .open_line
+        .map(|l| l.chars().take(160).collect::<String>())
+        .filter(|l| !l.trim().is_empty());
+    let height = if meeting.open_line.is_some() { HEIGHT + OPEN_LINE_HEIGHT } else { HEIGHT };
+    let _ = window.set_size(LogicalSize::new(WIDTH, height));
     // Only web links can be joined; anything else is dropped here rather than passed to the OS.
     meeting.meeting_url = meeting.meeting_url.filter(|u| {
         reqwest::Url::parse(u.trim()).map(|p| matches!(p.scheme(), "https" | "http")).unwrap_or(false)

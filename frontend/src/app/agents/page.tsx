@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, ListChecks, Loader2, Play } from 'lucide-react';
+import { Handshake, Loader2, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageShell } from '@/components/workspace/PageShell';
 import { Markdown } from '@/components/workspace/Markdown';
@@ -12,55 +12,21 @@ import { listMeetings } from '@/lib/workspace/ai';
 import { updateWorkspace, useWorkspace } from '@/lib/workspace/store';
 import type { MeetingListItem } from '@/lib/workspace/types';
 
-function ActionList() {
+/** The commitments the Promise keeper collects live on their own page now. */
+function PromisesLink() {
   const router = useRouter();
   const [items] = useWorkspace('actionItems');
-  const [showDone, setShowDone] = useState(false);
-  const [mineOnly, setMineOnly] = useState(false);
-  const visible = items.filter((i) => (showDone ? true : !i.done) && (!mineOnly || !i.owner || /^me$/i.test(i.owner)));
-  const toggle = (id: string) => updateWorkspace('actionItems', (list) => list.map((i) => (i.id === id ? { ...i, done: !i.done } : i)));
-  const openCount = items.filter((i) => !i.done).length;
-
+  const open = items.filter((i) => !i.done).length;
   return (
-    <section className="rounded-xl border border-gray-200 bg-white">
-      <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 px-4 py-3">
-        <ListChecks className="h-4 w-4 text-gray-500" />
-        <h2 className="flex-1 text-sm font-semibold text-gray-900">Action items {openCount > 0 && <span className="font-normal text-gray-500">({openCount} open)</span>}</h2>
-        <label className="flex items-center gap-1.5 text-xs text-gray-600">
-          <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> Mine
-        </label>
-        <label className="flex items-center gap-1.5 text-xs text-gray-600">
-          <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show done
-        </label>
-      </div>
-      {visible.length === 0 ? (
-        <p className="px-4 py-6 text-sm text-gray-500">{items.length ? 'All caught up.' : 'Action items from your meetings collect here once the Action tracker runs.'}</p>
-      ) : (
-        <ul className="divide-y divide-gray-100">
-          {visible.map((item) => (
-            <li key={item.id} className="flex items-start gap-3 px-4 py-2.5">
-              <button
-                onClick={() => toggle(item.id)}
-                className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${item.done ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 hover:border-gray-500'}`}
-                aria-label={item.done ? 'Mark not done' : 'Mark done'}
-              >
-                {item.done && <Check className="h-3 w-3" />}
-              </button>
-              <div className="min-w-0 flex-1">
-                <p className={`text-sm ${item.done ? 'text-gray-400 line-through' : 'text-gray-900'}`}>{item.text}</p>
-                <p className="mt-0.5 text-xs text-gray-500">
-                  {item.owner && <span className="mr-2 rounded bg-gray-100 px-1.5 py-0.5">{item.owner}</span>}
-                  {item.due && <span className="mr-2">Due {item.due}</span>}
-                  <button onClick={() => router.push(`/meeting-details?id=${item.meetingId}`)} className="underline-offset-2 hover:underline">
-                    {item.meetingTitle}
-                  </button>
-                </p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <button
+      type="button"
+      onClick={() => router.push('/promises')}
+      className="flex w-full items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 text-left hover:bg-sage focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+    >
+      <Handshake className="h-4 w-4 text-moss" aria-hidden="true" />
+      <span className="flex-1 text-sm font-semibold text-ink">Promises {open > 0 && <span className="font-normal text-gray-600">({open} open)</span>}</span>
+      <span className="text-sm text-gray-600">Open</span>
+    </button>
   );
 }
 
@@ -98,7 +64,7 @@ export default function AgentsPage() {
       description="On-device agents that work through your meetings for you. They use the summary model you picked in Settings, so with a local model nothing leaves this computer."
     >
       <div className="space-y-6">
-        <ActionList />
+        <PromisesLink />
 
         <section className="divide-y divide-gray-200 overflow-hidden rounded-xl border border-gray-200 bg-white">
           {AGENTS.map((agent) => {
@@ -142,7 +108,7 @@ export default function AgentsPage() {
             );
           })}
         </section>
-        <p className="text-xs text-gray-500">Agents switched on run a few minutes after a meeting's summary is ready, and never while you're recording. {isAgentOn('actions') ? '' : 'The action list fills only while the Action tracker is on.'}</p>
+        <p className="text-xs text-gray-500">Agents switched on run a few minutes after a meeting's summary is ready, and never while you're recording. {isAgentOn('actions') ? '' : 'Promises only fill while the Promise keeper is on.'}</p>
       </div>
     </PageShell>
   );

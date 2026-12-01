@@ -3,6 +3,8 @@
 
 pub mod client;
 pub mod commands;
+pub mod engine_choice;
+pub mod engine_commands;
 pub mod model_manager;
 pub mod models;
 pub mod sidecar;

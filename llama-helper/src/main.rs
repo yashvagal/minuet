@@ -38,6 +38,8 @@ enum Request {
         stop_tokens: Option<Vec<String>>,
     },
     Ping,
+    /// Lists the graphics chips this build can use (none in the processor-only build).
+    Devices,
     Shutdown,
 }
 
@@ -46,8 +48,33 @@ enum Request {
 enum Response {
     Response { text: String, error: Option<String> },
     Pong,
+    Devices { gpus: Vec<GpuInfo> },
     Goodbye,
     Error { message: String },
+}
+
+#[derive(Debug, Serialize)]
+struct GpuInfo {
+    name: String,
+    memory_gb: f32,
+    integrated: bool,
+}
+
+/// Graphics chips llama.cpp can offload to in this build. The processor-only build lists none.
+fn gpu_devices() -> Vec<GpuInfo> {
+    use llama_cpp_2::LlamaBackendDeviceType as T;
+    llama_cpp_2::list_llama_ggml_backend_devices()
+        .into_iter()
+        .filter(|d| matches!(d.device_type, T::Gpu | T::IntegratedGpu))
+        .map(|d| {
+            let bytes = if d.memory_free > 0 { d.memory_free } else { d.memory_total };
+            GpuInfo {
+                name: if d.description.is_empty() { d.name } else { d.description },
+                memory_gb: bytes as f32 / 1024.0 / 1024.0 / 1024.0,
+                integrated: d.device_type == T::IntegratedGpu,
+            }
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -147,10 +174,24 @@ fn detect_vram_gb() -> f32 {
         }
     }
 
-    /// TODO: Vulkan VRAM detection
+    #[cfg(feature = "vulkan")]
+    {
+        // Free memory reported by the Vulkan driver; integrated chips share system memory, so cap them.
+        let gpus = gpu_devices();
+        let Some(best) = gpus.iter().max_by(|a, b| a.memory_gb.total_cmp(&b.memory_gb)) else {
+            eprintln!("No Vulkan graphics chip found, using the processor");
+            return 0.0;
+        };
+        let vram = if best.integrated { best.memory_gb.min(4.0) } else { best.memory_gb };
+        eprintln!("Vulkan device {} with {:.2} GB", best.name, vram);
+        return vram;
+    }
 
+    #[allow(unreachable_code)]
+    {
     eprintln!("VRAM detection not available, using conservative estimate");
     4.0 // Conservative fallback
+    }
 }
 
 #[cfg(feature = "metal")]
@@ -648,6 +689,10 @@ fn main() -> Result<()> {
                     Ok(Request::Ping) => {
                         state.update_activity();
                         send_response(&Response::Pong)?;
+                    }
+                    Ok(Request::Devices) => {
+                        state.update_activity();
+                        send_response(&Response::Devices { gpus: gpu_devices() })?;
                     }
                     Ok(Request::Shutdown) => {
                         eprintln!("🛑 Shutdown requested");

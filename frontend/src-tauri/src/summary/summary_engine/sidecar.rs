@@ -15,6 +15,7 @@ use tokio::sync::{Mutex, RwLock};
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
+use super::engine_choice::{self, Engine};
 use super::models;
 
 // ============================================================================
@@ -52,6 +53,9 @@ pub struct SidecarManager {
 
     /// Idle timeout in seconds (configurable via env var)
     idle_timeout_secs: u64,
+
+    /// Graphics-card or processor copy of llama-helper
+    engine: Engine,
 }
 
 /// RAII guard for tracking active requests
@@ -74,10 +78,15 @@ impl Drop for RequestGuard {
 }
 
 impl SidecarManager {
-    /// Create a new sidecar manager
-    pub fn new(_app_data_dir: PathBuf) -> Result<Self> {
-        let helper_binary_path = Self::resolve_helper_binary()?;
+    /// Create a new sidecar manager, running the graphics-card or processor copy picked in Settings.
+    pub fn new(app_data_dir: PathBuf) -> Result<Self> {
+        let cpu_helper = Self::resolve_helper_binary()?;
+        let (helper_binary_path, engine) = engine_choice::choose(&app_data_dir, &cpu_helper);
+        Ok(Self::with_binary(helper_binary_path, engine))
+    }
 
+    /// A manager for one specific copy of llama-helper (used by the speed test).
+    pub fn with_binary(helper_binary_path: PathBuf, engine: Engine) -> Self {
         // Get idle timeout from env var or use default
         let idle_timeout_secs = std::env::var("LLAMA_IDLE_TIMEOUT")
             .ok()
@@ -88,9 +97,9 @@ impl SidecarManager {
             "SidecarManager initialized with idle timeout: {}s",
             idle_timeout_secs
         );
-        log::info!("Helper binary path: {}", helper_binary_path.display());
+        log::info!("Helper binary path: {} ({:?})", helper_binary_path.display(), engine);
 
-        Ok(Self {
+        Self {
             child_process: Arc::new(Mutex::new(None)),
             stdin_writer: Arc::new(Mutex::new(None)),
             stdout_reader: Arc::new(Mutex::new(None)),
@@ -101,11 +110,16 @@ impl SidecarManager {
             helper_binary_path,
             current_model_path: Arc::new(RwLock::new(None)),
             idle_timeout_secs,
-        })
+            engine,
+        }
+    }
+
+    pub fn engine(&self) -> Engine {
+        self.engine
     }
 
     /// Resolve the path to llama-helper binary
-    fn resolve_helper_binary() -> Result<PathBuf> {
+    pub(crate) fn resolve_helper_binary() -> Result<PathBuf> {
         // 1. Check environment variable (dev mode or manual override)
         if let Ok(env_path) = std::env::var("MINUET_LLAMA_HELPER") {
             if !env_path.is_empty() {
@@ -165,7 +179,7 @@ impl SidecarManager {
                     for entry in entries.flatten() {
                         let path = entry.path();
                         if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                            if name.starts_with("llama-helper") && !name.ends_with(".d") {
+                            if name.starts_with("llama-helper") && !name.starts_with("llama-helper-gpu") && !name.ends_with(".d") {
                                 log::info!("Found fuzzy match next to executable: {}", path.display());
                                 return Ok(path);
                             }
@@ -220,7 +234,7 @@ impl SidecarManager {
                 for entry in entries.flatten() {
                     let path = entry.path();
                     if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                        if name.starts_with("llama-helper") && !name.ends_with(".d") {
+                        if name.starts_with("llama-helper") && !name.starts_with("llama-helper-gpu") && !name.ends_with(".d") {
                             log::info!("Found fuzzy match in RESOURCE_DIR: {}", path.display());
                             return Ok(path);
                         }
@@ -566,6 +580,7 @@ impl SidecarManager {
             helper_binary_path: self.helper_binary_path.clone(),
             current_model_path: self.current_model_path.clone(),
             idle_timeout_secs: self.idle_timeout_secs,
+            engine: self.engine,
         };
 
         tokio::spawn(async move {
@@ -614,6 +629,7 @@ impl SidecarManager {
             helper_binary_path: self.helper_binary_path.clone(),
             current_model_path: self.current_model_path.clone(),
             idle_timeout_secs: self.idle_timeout_secs,
+            engine: self.engine,
         };
 
         tokio::spawn(async move {

@@ -1,4 +1,6 @@
-# Windows build of Minuet (unsigned): pick cpu (runs anywhere) or vulkan (uses the graphics chip). Builds the llama-helper sidecar, then the Tauri app, and
+# Windows build of Minuet (unsigned). One installer for every PC: it carries two copies of the llama-helper summary
+# engine, one for the processor and one for the graphics card (Vulkan), and the app picks the faster one on the PC
+# (src-tauri/src/summary/summary_engine/engine_choice.rs). Builds both helpers, then the Tauri app, and
 # uploads the .msi and setup .exe as a workflow artifact kept 14 days. Started by hand from the Actions tab or by
 # Claude; no schedule, so it only uses minutes when asked (private repo: Windows minutes count double against the
 # free 2,000 a month, and runs stop at the $0 limit instead of billing). No secrets: updater artifacts and code
@@ -6,16 +8,10 @@
 name: windows-build
 on:
   workflow_dispatch:
-    inputs:
-      gpu:
-        description: "cpu = works on every PC; vulkan = uses the graphics chip (much faster transcription and notes, needs a GPU driver)"
-        type: choice
-        options: [cpu, vulkan]
-        default: cpu
 permissions:
   contents: read
 concurrency:
-  group: windows-build-${{ inputs.gpu }}
+  group: windows-build
   cancel-in-progress: true
 jobs:
   build:
@@ -57,10 +53,9 @@ jobs:
           }
           Remove-Item -Recurse -Force ort, ort.zip
       - uses: dtolnay/rust-toolchain@stable
-      # The graphics-chip build compiles the speech and notes engines with Vulkan, which needs the LunarG SDK
-      # (headers, loader and the glslc shader compiler) at build time. On the user's PC the GPU driver supplies it.
+      # The graphics card copy of the summary engine is compiled with Vulkan, which needs the LunarG SDK (headers,
+      # loader and the glslc shader compiler) at build time. On the user's PC the graphics driver supplies it.
       - name: Install the Vulkan SDK
-        if: inputs.gpu == 'vulkan'
         uses: jakoch/install-vulkan-sdk-action@v1
         with:
           vulkan_version: 1.4.309.0
@@ -70,18 +65,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
-          key: ${{ inputs.gpu }}
-      - name: Build the llama-helper sidecar
+          key: cpu-and-gpu-helpers
+      # Processor copy first, then the Vulkan copy (same target folder, so the cache covers both). The app runs
+      # llama-helper-<triple>.exe by default and llama-helper-gpu-<triple>.exe when the graphics card is faster.
+      - name: Build both llama-helper copies
         run: |
-          if ("${{ inputs.gpu }}" -eq "vulkan") {
-            cargo build --release --manifest-path llama-helper/Cargo.toml --features vulkan
-          } else {
-            cargo build --release --manifest-path llama-helper/Cargo.toml
-          }
-          if ($LASTEXITCODE -ne 0) { throw "llama-helper build failed" }
           $triple = (rustc -vV | Select-String 'host:').ToString().Split(' ')[1]
           New-Item -ItemType Directory -Force frontend/src-tauri/binaries | Out-Null
+          cargo build --release --manifest-path llama-helper/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "llama-helper (processor) build failed" }
           Copy-Item target/release/llama-helper.exe "frontend/src-tauri/binaries/llama-helper-$triple.exe"
+          cargo build --release --manifest-path llama-helper/Cargo.toml --features vulkan
+          if ($LASTEXITCODE -ne 0) { throw "llama-helper (graphics card) build failed" }
+          Copy-Item target/release/llama-helper.exe "frontend/src-tauri/binaries/llama-helper-gpu-$triple.exe"
       - name: Install frontend packages
         working-directory: frontend
         run: pnpm install --frozen-lockfile
@@ -102,18 +98,16 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         # With the update key saved as a repo secret, the build also writes signed update files (.sig).
+        # tauri.gpu.json adds the graphics card helper to the bundle. The app itself stays processor-only so it
+        # opens on PCs without a Vulkan driver (Parakeet transcription runs on the processor either way).
         run: |
-          $extra = @()
-          if ("${{ inputs.gpu }}" -eq "vulkan") { $extra += @("--features", "vulkan") }
-          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
-            pnpm tauri build --bundles msi,nsis --config src-tauri/tauri.updater.json @extra
-          } else {
-            pnpm tauri build --bundles msi,nsis @extra
-          }
+          $extra = @("--config", "src-tauri/tauri.gpu.json")
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) { $extra += @("--config", "src-tauri/tauri.updater.json") }
+          pnpm tauri build --bundles msi,nsis @extra
           if ($LASTEXITCODE -ne 0) { throw "tauri build failed" }
       - uses: actions/upload-artifact@v4
         with:
-          name: minuet-windows-${{ inputs.gpu }}
+          name: minuet-windows
           retention-days: 14
           path: |
             target/release/bundle/msi/*.msi

@@ -56,6 +56,9 @@
       if (m.people) bits.push(m.people);
       else if (m.sourceLabel) bits.push(m.sourceLabel);
       $('meta').textContent = bits.join(' · ');
+      $('openText').textContent = m.openLine || '';
+      $('openText').title = m.openLine || '';
+      $('open').classList.toggle('hidden', !m.openLine);
       var hasLink = !!m.meetingUrl;
       $('join').classList.toggle('hidden', !hasLink);
       $('startOnly').classList.toggle('hidden', !hasLink);

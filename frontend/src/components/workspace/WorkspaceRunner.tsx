@@ -9,6 +9,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { runAutoAgents } from '@/lib/workspace/agents';
 import { listMeetings, loadMeeting } from '@/lib/workspace/ai';
 import { notifyWebhooks } from '@/lib/workspace/sharing';
+import { duePromiseReminder, openLineFor } from '@/lib/workspace/promises';
 import { claimPendingEvent, hasCalendar, refreshCalendar } from '@/lib/workspace/calendar';
 import { loadWorkspace, readWorkspace, updateWorkspace, writeWorkspace } from '@/lib/workspace/store';
 import type { CalendarEvent } from '@/lib/workspace/types';
@@ -82,6 +83,7 @@ async function showMeetingPopup(event: CalendarEvent): Promise<boolean> {
         meetingUrl: event.meetingUrl,
         people,
         sourceLabel: event.sourceLabel,
+        openLine: openLineFor(event),
       },
     });
     return true;
@@ -154,6 +156,19 @@ export function WorkspaceRunner() {
       }
     };
 
+    // Promise keeper: once a day from 9 AM, what you promised that is due today or late. Never mid-recording.
+    const remindPromises = async () => {
+      if (recordingRef.current) return;
+      const reminder = await duePromiseReminder();
+      if (!reminder) return;
+      toast(reminder.title, {
+        description: <span className="whitespace-pre-line">{reminder.body}</span>,
+        duration: 30_000,
+        action: { label: 'Open Promises', onClick: () => router.push('/promises') },
+      });
+      void osNotify(reminder.title, reminder.body);
+    };
+
     const tick = async () => {
       if (cancelled) return;
       const now = Date.now();
@@ -163,6 +178,7 @@ export function WorkspaceRunner() {
           await refreshCalendar();
         }
         await remind();
+        await remindPromises();
         if (readWorkspace('pendingEvent')) await claimPendingEvent(await listMeetings());
         await claimLiveNotes(recordingRef.current);
         if (!recordingRef.current && now - lastAgents > AGENTS_EVERY_MS) {

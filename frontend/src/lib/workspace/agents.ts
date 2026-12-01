@@ -1,6 +1,8 @@
 import type { ActionItem, CalendarEvent, MeetingBundle } from './types';
 import { BASE_SYSTEM, complete, gatherContext, listMeetings, loadMeeting, meetingAsText } from './ai';
 import { BUILT_IN_RECIPES } from './recipes';
+import { resolveDue } from './promiseLogic';
+import { autoDraftOverdue } from './promises';
 import { newId, readWorkspace, updateWorkspace } from './store';
 
 export type AgentScope = 'meeting' | 'event' | 'week';
@@ -24,9 +26,9 @@ export const AGENTS: AgentDefinition[] = [
   },
   {
     id: 'actions',
-    name: 'Action tracker',
+    name: 'Promise keeper',
     scope: 'meeting',
-    description: 'Pulls every commitment out of each meeting into one checklist with owners and dates.',
+    description: 'Pulls every commitment out of each meeting, works out who owes it and when, reminds you before yours slip, and drafts a follow-up when theirs do.',
     autoByDefault: true,
   },
   {
@@ -115,9 +117,10 @@ export function parseActionJson(text: string): ParsedAction[] {
 }
 
 async function runActions(meeting: MeetingBundle, context: string) {
+  const me = readWorkspace('profile').name.trim();
   const reply = await complete(
     `${BASE_SYSTEM} Output only JSON.`,
-    `${context}\n\nList every action item someone agreed to in this meeting as a JSON array of objects with keys "task", "owner" (a name, "Me" for the note taker, or null) and "due" (as stated, or null). Return [] if there are none.`
+    `${context}\n\nList every commitment someone made in this meeting (things they said they would do, send, check or decide) as a JSON array of objects with keys "task" (short, starting with a verb, keeping names, numbers and documents), "owner" (the person who will do it: their name, "Me" when the note taker${me ? ` (${me})` : ''} committed, or null if no one took it) and "due" (the timing exactly as said, like "Friday", "by the 10th" or "next week", or null). Do not list ideas or suggestions no one took on. Return [] if there are none.`
   );
   const parsed = parseActionJson(reply.text);
   const fallback = parsed.length ? parsed : meeting.action_items.map((text) => ({ text, owner: null, due: null }));
@@ -130,6 +133,8 @@ async function runActions(meeting: MeetingBundle, context: string) {
         text: item.text,
         owner: item.owner,
         due: item.due,
+        dueAt: resolveDue(item.due, new Date(meeting.started_at)),
+        meetingAt: meeting.started_at,
         meetingId: meeting.id,
         meetingTitle: meeting.title,
         done: false,
@@ -240,6 +245,7 @@ export async function runAutoAgents(): Promise<number> {
         }
       }
     }
+    if (isAgentOn('actions')) ran += await autoDraftOverdue(2);
     if (isAgentOn('weekly')) {
       const now = new Date();
       const last = readWorkspace('agentRuns').weekly?.latest?.at;

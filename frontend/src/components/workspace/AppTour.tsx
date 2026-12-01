@@ -66,6 +66,11 @@ const STEPS: Step[] = [
     ),
   },
   {
+    target: 'nav-/promises',
+    title: 'Promises',
+    body: 'Everything you and others said you would do, with due dates. Minuet reminds you at 9 AM when yours are due, shows what is open on the card before you meet someone, and drafts a follow-up when something slips.',
+  },
+  {
     target: 'nav-/agents',
     title: 'Agents',
     body: 'Agents run after each meeting: they tidy your notes, track action items and draft follow-ups. Turn more on here, like the pre-meeting brief or weekly digest.',

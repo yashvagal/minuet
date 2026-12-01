@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { ChevronDown, ChevronRight, Settings, ChevronLeft, Calendar, StickyNote, Home, Trash2, Mic, Square, Search, Pencil, NotebookPen, SearchIcon, X, Upload, CalendarDays, MessageSquare, Bot, Users, FolderClosed } from 'lucide-react';
+import { ChevronDown, ChevronRight, Settings, ChevronLeft, Calendar, StickyNote, Home, Trash2, Mic, Square, Search, Pencil, NotebookPen, SearchIcon, X, Upload, CalendarDays, MessageSquare, Bot, Users, FolderClosed, Handshake } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useSidebar } from './SidebarProvider';
 import type { CurrentMeeting } from '@/components/Sidebar/SidebarProvider';
@@ -43,6 +43,7 @@ interface SidebarItem {
 const WORKSPACE_NAV = [
   { href: '/calendar', label: 'Coming up', icon: CalendarDays },
   { href: '/ask', label: 'Ask Minuet', icon: MessageSquare },
+  { href: '/promises', label: 'Promises', icon: Handshake },
   { href: '/agents', label: 'Agents', icon: Bot },
   { href: '/people', label: 'People', icon: Users },
   { href: '/folders', label: 'Folders', icon: FolderClosed },
