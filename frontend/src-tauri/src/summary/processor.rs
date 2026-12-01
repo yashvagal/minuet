@@ -215,9 +215,14 @@ fn translation_system_prompt(target_language: &str) -> String {
     )
 }
 
-fn build_chunk_summary_user_prompt(chunk: &str) -> String {
+fn build_chunk_summary_user_prompt(chunk: &str, context: &str) -> String {
+    let context_block = if context.trim().is_empty() {
+        String::new()
+    } else {
+        format!("\n\n<user_context>\n{}\n</user_context>", context.trim())
+    };
     format!(
-        "{ENGLISH_BASE_SUMMARY_INSTRUCTION}\n\nProvide a concise but comprehensive summary of the following transcript chunk. Capture all key points, decisions, action items, and mentioned individuals. Do not include reasoning, self-correction, or meta-commentary — output only the summary content.\n\n<transcript_chunk>\n{chunk}\n</transcript_chunk>"
+        "{ENGLISH_BASE_SUMMARY_INSTRUCTION}\n\nWrite factual bullet notes for the following transcript chunk. Keep who said what (Me, Them, or a name), and every name, organization, number, price, email address, date and commitment exactly as said. Do not interpret, round or guess, and do not turn ideas into decisions. Do not include reasoning, self-correction, or meta-commentary — output only the notes.{context_block}\n\n<transcript_chunk>\n{chunk}\n</transcript_chunk>"
     )
 }
 
@@ -242,6 +247,10 @@ fn build_final_report_system_prompt(
 6. Output **only** the completed Markdown report.
 7. Do not include reasoning, thinking, self-correction, decision strategy, or any meta-commentary sections — output only the completed Markdown report.
 8. If unsure about something, omit it.
+9. Keep names, organizations, numbers, prices, email addresses and dates exactly as said; never round, guess or merge them.
+10. Never state a decision, plan or commitment that was not explicitly said. Ideas, suggestions and maybes are not decisions.
+11. Follow `<user_context>` for who "Me" is and how names are spelled. Owners of tasks are people, never companies.
+12. Prefer short bullets over paragraphs.
 
 **SECTION-SPECIFIC INSTRUCTIONS:**
 {section_instructions}
@@ -407,7 +416,7 @@ pub(crate) async fn generate_meeting_summary(
                     if cancellation_token.is_some_and(CancellationToken::is_cancelled) {
                         return Err("Summary generation was cancelled".to_string());
                     }
-                    let prompt = build_chunk_summary_user_prompt(chunk);
+                    let prompt = build_chunk_summary_user_prompt(chunk, custom_prompt);
                     for attempt in 1..=MAX_CHUNK_ATTEMPTS {
                         let result = match generate_summary(
                             client, provider, model_name, api_key, "You are an expert meeting summarizer.",
@@ -670,10 +679,17 @@ mod tests {
 
     #[test]
     fn chunk_summary_prompt_forces_english_base_output() {
-        let prompt = build_chunk_summary_user_prompt("会議の内容");
+        let prompt = build_chunk_summary_user_prompt("会議の内容", "");
 
         assert!(prompt.contains(ENGLISH_BASE_SUMMARY_INSTRUCTION));
         assert!(prompt.contains("<transcript_chunk>"));
+    }
+
+    #[test]
+    fn chunk_prompt_carries_the_meeting_context() {
+        let prompt = build_chunk_summary_user_prompt("x", "- Me is Ana");
+        assert!(prompt.contains("<user_context>\n- Me is Ana\n</user_context>"));
+        assert!(!build_chunk_summary_user_prompt("x", "  ").contains("<user_context>"));
     }
 
     #[test]
@@ -702,7 +718,7 @@ mod tests {
 
     #[test]
     fn chunk_prompt_forbids_reasoning_output() {
-        let prompt = build_chunk_summary_user_prompt("x");
+        let prompt = build_chunk_summary_user_prompt("x", "");
         assert!(
             prompt.contains("Do not include reasoning")
                 || prompt.contains("meta-commentary")

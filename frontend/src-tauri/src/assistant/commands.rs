@@ -243,6 +243,8 @@ pub struct FetchRequest {
     pub method: Option<String>,
     pub bearer: Option<String>,
     pub body: Option<String>,
+    /// Seconds to wait (default 30, at most 90). The Calla feed asks for more: it can start slowly.
+    pub timeout_secs: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -259,7 +261,7 @@ pub async fn assistant_fetch(request: FetchRequest) -> Result<FetchResponse, Str
         return Err("Only https links are supported.".to_string());
     }
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(30))
+        .timeout(Duration::from_secs(request.timeout_secs.unwrap_or(30).clamp(5, 90)))
         .user_agent("Minuet")
         .build()
         .map_err(|e| e.to_string())?;

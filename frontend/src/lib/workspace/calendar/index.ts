@@ -16,6 +16,11 @@ export function refreshCalendar(): Promise<void> {
   if (refreshing) return refreshing;
   refreshing = (async () => {
     const settings = readWorkspace('calendar');
+    const previous = readWorkspace('calendarCache');
+    const keepPrevious = (keep: (event: CalendarEvent) => boolean) => events.push(...previous.events.filter(keep));
+    const lastGood = previous.fetchedAt
+      ? new Date(previous.fetchedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+      : null;
     const now = Date.now();
     const windowStart = new Date(now - PAST_DAYS * DAY_MS);
     const windowEnd = new Date(now + NEXT_DAYS * DAY_MS);
@@ -30,7 +35,14 @@ export function refreshCalendar(): Promise<void> {
         for (const event of result.events) for (const a of event.attendees) if (a.self) selfEmails.push(a.email);
         if (result.failed > 0) errors.push(`${result.failed} Google calendar(s) in Calla couldn't be read. Reconnect them in Calla.`);
       } catch (error) {
-        errors.push(error instanceof Error ? error.message : String(error));
+        // Keep showing the last good events instead of an empty calendar; the next refresh usually works.
+        keepPrevious((event) => event.source === 'calla');
+        const message = error instanceof Error ? error.message : String(error);
+        errors.push(
+          message.includes('turned off')
+            ? message
+            : `Calla was slow to answer, so this shows your calendar from ${lastGood ?? 'the last refresh'}. Minuet tries again in a few minutes.`
+        );
       }
     }
     for (const feed of settings.icalFeeds) {

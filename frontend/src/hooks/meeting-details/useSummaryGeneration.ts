@@ -11,6 +11,8 @@ import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { invoke as invokeTauri } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 import Analytics from '@/lib/analytics';
+import { transcriptTurns } from '@/lib/transcriptText';
+import { dictionaryEntries, summaryContext } from '@/lib/workspace/ai';
 
 import {
   detectAndCacheSummaryLanguage,
@@ -70,6 +72,7 @@ interface UseSummaryGenerationProps {
   meeting: {
     id: string;
     created_at: string;
+    title?: string;
   };
   transcripts: Transcript[];
   modelConfig: ModelConfig;
@@ -361,6 +364,7 @@ export function useSummaryGeneration({
         return;
       }
 
+      const context = await summaryContext(meeting.id, meeting.title ?? '').catch(() => '');
       const result = await invokeTauri<ProcessTranscriptResponse>('api_process_transcript', {
         text: transcriptText,
         model: modelConfig.provider,
@@ -368,7 +372,7 @@ export function useSummaryGeneration({
         meetingId: meeting.id,
         chunkSize: 40000,
         overlap: 1000,
-        customPrompt,
+        customPrompt: [context, customPrompt.trim()].filter(Boolean).join('\n\n'),
         templateId: selectedTemplate,
         summaryLanguage,
       });
@@ -433,19 +437,11 @@ export function useSummaryGeneration({
     }
   }, []);
 
-  const buildSummaryTranscriptPayload = useCallback((allTranscripts: Transcript[]) => {
-    const formatTime = (seconds: number | undefined, fallbackTimestamp: string): string => {
-      if (seconds === undefined) {
-        return fallbackTimestamp;
-      }
-      const totalSecs = Math.floor(seconds);
-      return `[${Math.floor(totalSecs / 60).toString().padStart(2, '0')}:${(totalSecs % 60).toString().padStart(2, '0')}]`;
-    };
-
+  // Speaker turns (Me/Them) and dictionary spellings, so the model knows who said what.
+  const buildSummaryTranscriptPayload = useCallback(async (allTranscripts: Transcript[]) => {
+    const dictionary = await dictionaryEntries();
     return {
-      transcriptText: allTranscripts
-        .map((transcript) => `${formatTime(transcript.audio_start_time, transcript.timestamp)} ${transcript.text}`)
-        .join('\n'),
+      transcriptText: transcriptTurns(allTranscripts, dictionary),
       transcriptTexts: allTranscripts.map((transcript) => transcript.text),
     };
   }, []);
@@ -500,7 +496,7 @@ export function useSummaryGeneration({
     }
 
     await processSummary({
-      ...buildSummaryTranscriptPayload(allTranscripts),
+      ...(await buildSummaryTranscriptPayload(allTranscripts)),
       customPrompt,
     });
   }, [
@@ -525,7 +521,7 @@ export function useSummaryGeneration({
     }
 
     await processSummary({
-      ...buildSummaryTranscriptPayload(allTranscripts),
+      ...(await buildSummaryTranscriptPayload(allTranscripts)),
       isRegeneration: true
     });
   }, [meeting.id, fetchAllTranscripts, buildSummaryTranscriptPayload, processSummary]);

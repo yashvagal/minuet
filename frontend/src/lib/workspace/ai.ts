@@ -87,6 +87,50 @@ export function meetingAsText(meeting: MeetingBundle, link?: MeetingLink, option
   return parts.join('\n\n');
 }
 
+let entriesCache: { at: number; list: { term: string; sounds_like: string[] }[] } | null = null;
+
+/** Full dictionary entries (term plus what speech models tend to hear instead), for fixing transcripts. */
+export async function dictionaryEntries(): Promise<{ term: string; sounds_like: string[] }[]> {
+  if (entriesCache && Date.now() - entriesCache.at < 60_000) return entriesCache.list;
+  try {
+    const settings = await invoke<{ dictionary: { term: string; sounds_like?: string[] }[] }>('dictation_get_settings');
+    const list = settings.dictionary
+      .map((d) => ({ term: d.term.trim(), sounds_like: d.sounds_like ?? [] }))
+      .filter((d) => d.term)
+      .slice(0, 300);
+    entriesCache = { at: Date.now(), list };
+  } catch {
+    entriesCache = { at: Date.now(), list: [] };
+  }
+  return entriesCache.list;
+}
+
+/**
+ * Context for the main notes pass: who "Me" is, who was invited (from the calendar event the meeting
+ * was started from), and the names and terms to spell exactly. Without it a local model guesses names
+ * from the audio and assigns tasks to companies instead of people.
+ */
+export async function summaryContext(meetingId: string, title: string): Promise<string> {
+  const p = readWorkspace('profile');
+  const link = readWorkspace('meetingLinks')[meetingId];
+  const others = (link?.attendees ?? []).filter((a) => !a.self);
+  const spellings = new Set<string>([...(await dictionaryTerms())]);
+  if (p.name) spellings.add(p.name);
+  if (p.company) spellings.add(p.company);
+  for (const a of others) if (a.name) spellings.add(a.name);
+  const me = p.name ? `${p.name}${p.role || p.company ? ` (${[p.role, p.company].filter(Boolean).join(', ')})` : ''}` : null;
+  const lines = [
+    'Context from Minuet (use it; do not repeat it in the notes):',
+    `- Meeting title: ${link?.title ?? title}`,
+    me && `- "Me" in the transcript is ${me}. Write their name, not "Me" or a company, as the owner of their tasks.`,
+    others.length &&
+      `- Invited from the calendar: ${others.map((a) => (a.name ? `${a.name} <${a.email}>` : a.email)).join('; ')}. "Them" lines are these people; speaker labels are approximate.`,
+    spellings.size && `- Spell these names and terms exactly as written: ${Array.from(spellings).slice(0, 120).join(', ')}.`,
+    p.about && `- About ${p.name || 'the user'}: ${p.about}`,
+  ];
+  return lines.filter(Boolean).join('\n');
+}
+
 export const BASE_SYSTEM = [
   'You are Minuet, a meeting notes assistant that runs for one person on their own computer.',
   'Answer only from the meeting material you are given. If it is not there, say so plainly.',

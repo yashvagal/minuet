@@ -55,6 +55,7 @@ pub mod state;
 pub mod dictation;
 pub mod integrations;
 pub mod meeting_popup;
+pub mod autostart;
 pub mod summary;
 pub mod tray;
 pub mod utils;
@@ -474,6 +475,10 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![autostart::MINIMIZED_ARG]),
+        ))
         .manage(whisper_engine::parallel_commands::ParallelProcessorState::new())
         .manage(Arc::new(RwLock::new(
             None::<notifications::manager::NotificationManager<tauri::Wry>>,
@@ -614,6 +619,9 @@ pub fn run() {
 
             // Meeting-coming-up card (hidden until a calendar meeting is near)
             meeting_popup::ensure(_app.handle());
+
+            // Start with Windows in the tray (on by default once); login launches stay hidden
+            autostart::init(_app.handle());
 
             Ok(())
         })
@@ -795,6 +803,8 @@ pub fn run() {
             api::debug_backend_connection,
             api::open_external_url,
             meeting_popup::meeting_popup_show,
+            autostart::autostart_get,
+            autostart::autostart_set,
             meeting_popup::meeting_popup_hide,
             meeting_popup::meeting_popup_action,
             // Custom OpenAI commands

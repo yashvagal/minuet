@@ -1,20 +1,26 @@
-# First Windows build of Minuet (CPU only, unsigned). Builds the llama-helper sidecar, then the Tauri app, and
+# Windows build of Minuet (unsigned): pick cpu (runs anywhere) or vulkan (uses the graphics chip). Builds the llama-helper sidecar, then the Tauri app, and
 # uploads the .msi and setup .exe as a workflow artifact kept 14 days. Started by hand from the Actions tab or by
 # Claude; no schedule, so it only uses minutes when asked (private repo: Windows minutes count double against the
 # free 2,000 a month, and runs stop at the $0 limit instead of billing). No secrets: updater artifacts and code
 # signing are off for this build.
 name: windows-build
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      gpu:
+        description: "cpu = works on every PC; vulkan = uses the graphics chip (much faster transcription and notes, needs a GPU driver)"
+        type: choice
+        options: [cpu, vulkan]
+        default: cpu
 permissions:
   contents: read
 concurrency:
-  group: windows-build
+  group: windows-build-${{ inputs.gpu }}
   cancel-in-progress: true
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     defaults:
       run:
         shell: pwsh
@@ -51,12 +57,28 @@ jobs:
           }
           Remove-Item -Recurse -Force ort, ort.zip
       - uses: dtolnay/rust-toolchain@stable
+      # The graphics-chip build compiles the speech and notes engines with Vulkan, which needs the LunarG SDK
+      # (headers, loader and the glslc shader compiler) at build time. On the user's PC the GPU driver supplies it.
+      - name: Install the Vulkan SDK
+        if: inputs.gpu == 'vulkan'
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: 1.4.309.0
+          install_runtime: true
+          cache: true
+          stripdown: false
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
+          key: ${{ inputs.gpu }}
       - name: Build the llama-helper sidecar
         run: |
-          cargo build --release --manifest-path llama-helper/Cargo.toml
+          if ("${{ inputs.gpu }}" -eq "vulkan") {
+            cargo build --release --manifest-path llama-helper/Cargo.toml --features vulkan
+          } else {
+            cargo build --release --manifest-path llama-helper/Cargo.toml
+          }
+          if ($LASTEXITCODE -ne 0) { throw "llama-helper build failed" }
           $triple = (rustc -vV | Select-String 'host:').ToString().Split(' ')[1]
           New-Item -ItemType Directory -Force frontend/src-tauri/binaries | Out-Null
           Copy-Item target/release/llama-helper.exe "frontend/src-tauri/binaries/llama-helper-$triple.exe"
@@ -72,7 +94,7 @@ jobs:
         run: |
           choco install nasm -y --no-progress
           "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-      - name: Build the app (CPU, unsigned)
+      - name: Build the app (unsigned)
         working-directory: frontend
         env:
           LIBCLANG_PATH: C:\Program Files\LLVM\bin
@@ -81,14 +103,17 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         # With the update key saved as a repo secret, the build also writes signed update files (.sig).
         run: |
+          $extra = @()
+          if ("${{ inputs.gpu }}" -eq "vulkan") { $extra += @("--features", "vulkan") }
           if ($env:TAURI_SIGNING_PRIVATE_KEY) {
-            pnpm tauri build --bundles msi,nsis --config src-tauri/tauri.updater.json
+            pnpm tauri build --bundles msi,nsis --config src-tauri/tauri.updater.json @extra
           } else {
-            pnpm tauri build --bundles msi,nsis
+            pnpm tauri build --bundles msi,nsis @extra
           }
+          if ($LASTEXITCODE -ne 0) { throw "tauri build failed" }
       - uses: actions/upload-artifact@v4
         with:
-          name: minuet-windows
+          name: minuet-windows-${{ inputs.gpu }}
           retention-days: 14
           path: |
             target/release/bundle/msi/*.msi

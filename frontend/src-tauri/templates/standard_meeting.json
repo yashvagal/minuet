@@ -1,27 +1,27 @@
 {
-  "name": "Standard Meeting Notes",
-  "description": "A standard template for general meetings, focusing on key outcomes and actions.",
+  "name": "Meeting Notes",
+  "description": "Short, factual notes grouped by topic, with the people involved and next steps owned by a person.",
   "sections": [
     {
-      "title": "Summary",
-      "instruction": "Provide a brief, one-paragraph executive summary of the entire meeting.",
-      "format": "paragraph"
+      "title": "Notes",
+      "instruction": "Group the conversation into 2-6 topics in the order they came up. For each topic write a line `### <topic name>` followed by 2-7 short bullets of concrete facts: names, roles, organizations, numbers, prices, dates, places and tools exactly as said. One fact per bullet, no filler, no opinions about the meeting. Skip small talk",
+      "format": "string"
     },
     {
-      "title": "Key Decisions",
-      "instruction": "List the most important decisions made during the meeting.",
+      "title": "People",
+      "instruction": "One bullet per person other than Me who spoke or was discussed in detail: their name, role and organization, and any background they shared. Use the spellings from the context. Treat one person called by a nickname or short form (for example Titi for Titilope) as one person. Write None if no one else spoke",
       "format": "list"
     },
     {
-      "title": "Action Items",
-      "instruction": "List all assigned tasks with their owners and due date. Always add reference transcript segment and timestamp in the table.",
-      "format": "list",
-      "item_format": "| **Owner** | Task | Due | Reference Transcript Segment | Segment Time stamp |\n| --- | --- | --- | --- | --- |"
+      "title": "Decisions",
+      "instruction": "Only decisions everyone in the meeting clearly agreed to. A suggestion, an idea or something someone plans to look into is not a decision. If nothing was clearly decided, write None",
+      "format": "list"
     },
     {
-      "title": "Discussion Highlights",
-      "instruction": "Summarize the main topics of discussion, key arguments, and important insights.",
-      "format": "paragraph"
+      "title": "Next steps",
+      "instruction": "Every follow-up someone committed to, with a person (not a company) as the owner; when Me committed, use Me's name from the context. Keep specifics: email addresses, links, documents, who needs to do what first, and timing or availability constraints exactly as said (if someone is unavailable on a day, say so). Leave the timing out if none was said",
+      "format": "list",
+      "item_format": "- **Owner**: task (timing, if said)"
     }
   ]
 }

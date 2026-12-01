@@ -163,6 +163,7 @@ tauri-plugin-updater = "2.3.0"
 tauri-plugin-process = "2.3.0"
 # Minuet dictation: global shortcut, clipboard and paste keystroke
 tauri-plugin-global-shortcut = "~2.3.2"  # 2.4+ needs tauri 2.12; keep in step with @tauri-apps/api
+tauri-plugin-autostart = "~2.5"  # 2.6+ needs tauri 2.12; keep in step with @tauri-apps/api
 arboard = "3.6"
 enigo = "0.6.1"
 

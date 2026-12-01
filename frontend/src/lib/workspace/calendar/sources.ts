@@ -8,7 +8,7 @@ type FetchResponse = { status: number; body: string };
 
 export async function httpFetch(
   url: string,
-  options: { method?: 'GET' | 'POST'; bearer?: string; body?: unknown } = {}
+  options: { method?: 'GET' | 'POST'; bearer?: string; body?: unknown; timeoutSecs?: number } = {}
 ): Promise<FetchResponse> {
   return invoke<FetchResponse>('assistant_fetch', {
     request: {
@@ -16,6 +16,7 @@ export async function httpFetch(
       method: options.method ?? 'GET',
       bearer: options.bearer ?? null,
       body: options.body === undefined ? null : JSON.stringify(options.body),
+      timeout_secs: options.timeoutSecs ?? null,
     },
   });
 }
@@ -65,7 +66,14 @@ type CallaEvent = {
 
 export async function fetchCallaEvents(connection: CallaConnection, pastDays: number, nextDays: number) {
   const url = `${connection.baseUrl}/api/minuet/events?pastDays=${pastDays}&nextDays=${nextDays}`;
-  const response = await httpFetch(url, { bearer: connection.apiKey });
+  // Calla can take 20+ seconds to answer the first request after it restarts, so wait longer and try twice.
+  let response: FetchResponse;
+  try {
+    response = await httpFetch(url, { bearer: connection.apiKey, timeoutSecs: 60 });
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    response = await httpFetch(url, { bearer: connection.apiKey, timeoutSecs: 60 });
+  }
   if (response.status === 401) throw new Error('Calla says this connection was turned off. Connect again in Settings > Calendar.');
   const data = parseJson<{ events: CallaEvent[]; failedCalendars: number }>(response.body);
   if (response.status !== 200 || !data) throw new Error(`Calla calendar refresh failed (${response.status}).`);

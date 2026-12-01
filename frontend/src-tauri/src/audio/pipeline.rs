@@ -763,6 +763,96 @@ impl SpeakerTracker {
             DeviceType::System
         }
     }
+
+    /// Bins used to find where the speaker changes inside one VAD segment.
+    const BIN_MS: f64 = 400.0;
+    /// A turn shorter than this ("mm-hmm", a laugh) stays with the turn around it.
+    const MIN_TURN_MS: f64 = 1500.0;
+
+    /// Who spoke when inside [start_ms, end_ms): one entry per turn of at least MIN_TURN_MS.
+    /// Back-to-back speakers with no pause land in one VAD segment; this lets the segment be split so
+    /// each piece is transcribed and labelled as Me or Them on its own.
+    fn speaker_turns(&self, start_ms: f64, end_ms: f64) -> Vec<(f64, f64, DeviceType)> {
+        if end_ms - start_ms < Self::MIN_TURN_MS * 2.0 {
+            return vec![(start_ms, end_ms, self.speaker_for(start_ms, end_ms))];
+        }
+        // Label each bin; silent bins take the label before them.
+        let mut labels: Vec<(f64, f64, Option<DeviceType>)> = Vec::new();
+        let mut t = start_ms;
+        while t < end_ms {
+            let bin_end = (t + Self::BIN_MS).min(end_ms);
+            let (mut mic, mut system) = (0.0f64, 0.0f64);
+            for &(w_start, w_end, m, sy) in &self.windows {
+                if w_end <= t || w_start >= bin_end {
+                    continue;
+                }
+                mic += m;
+                system += sy;
+            }
+            let label = if mic + system < 1e-6 {
+                None
+            } else if mic > system * Self::MIC_MARGIN {
+                Some(DeviceType::Microphone)
+            } else {
+                Some(DeviceType::System)
+            };
+            labels.push((t, bin_end, label));
+            t = bin_end;
+        }
+        let first = labels.iter().find_map(|(_, _, l)| l.clone()).unwrap_or(DeviceType::System);
+        let mut turns: Vec<(f64, f64, DeviceType)> = Vec::new();
+        let mut last = first;
+        for (b_start, b_end, label) in labels {
+            let label = label.unwrap_or_else(|| last.clone());
+            last = label.clone();
+            match turns.last_mut() {
+                Some(turn) if turn.2 == label => turn.1 = b_end,
+                _ => turns.push((b_start, b_end, label)),
+            }
+        }
+        // Fold short turns into a neighbour, then join neighbours that now match.
+        loop {
+            let Some(i) = turns.iter().position(|(s, e, _)| e - s < Self::MIN_TURN_MS) else { break };
+            if turns.len() == 1 {
+                break;
+            }
+            if i > 0 {
+                turns[i - 1].1 = turns[i].1;
+            } else {
+                turns[1].0 = turns[0].0;
+            }
+            turns.remove(i);
+            let mut merged: Vec<(f64, f64, DeviceType)> = Vec::new();
+            for turn in turns.drain(..) {
+                match merged.last_mut() {
+                    Some(prev) if prev.2 == turn.2 => prev.1 = turn.1,
+                    _ => merged.push(turn),
+                }
+            }
+            turns = merged;
+        }
+        turns
+    }
+}
+
+/// Cuts one VAD segment's samples at the speaker turns: (first sample, end sample, start ms, speaker).
+fn split_samples_by_turns(
+    sample_count: usize,
+    start_ms: f64,
+    end_ms: f64,
+    turns: &[(f64, f64, DeviceType)],
+) -> Vec<(usize, usize, f64, DeviceType)> {
+    let span = (end_ms - start_ms).max(1.0);
+    let to_index = |ms: f64| ((((ms - start_ms) / span) * sample_count as f64).round() as usize).min(sample_count);
+    let mut pieces = Vec::with_capacity(turns.len());
+    for (i, (turn_start, _, speaker)) in turns.iter().enumerate() {
+        let from = if i == 0 { 0 } else { to_index(*turn_start) };
+        let to = if i + 1 == turns.len() { sample_count } else { to_index(turns[i + 1].0) };
+        if to > from {
+            pieces.push((from, to, *turn_start, speaker.clone()));
+        }
+    }
+    pieces
 }
 
 impl AudioPipeline {
@@ -924,21 +1014,7 @@ impl AudioPipeline {
                                             info!("📤 Sending VAD segment: {:.1}ms, {} samples",
                                                   duration_ms, segment.samples.len());
 
-                                            let speaker = self.speaker_tracker.speaker_for(segment.start_timestamp_ms, segment.end_timestamp_ms);
-                                            let transcription_chunk = AudioChunk {
-                                                data: segment.samples,
-                                                sample_rate: 16000,
-                                                timestamp: segment.start_timestamp_ms / 1000.0,
-                                                chunk_id: self.chunk_id_counter,
-                                                // Mixed audio; device_type carries who was speaking (Me or Them)
-                                                device_type: speaker,
-                                            };
-
-                                            if let Err(e) = self.transcription_sender.send(transcription_chunk) {
-                                                warn!("Failed to send VAD segment: {}", e);
-                                            } else {
-                                                self.chunk_id_counter += 1;
-                                            }
+                                            self.send_segment_by_speaker(segment);
                                         } else {
                                             debug!("⏭️ Dropping short VAD segment: {:.1}ms ({} samples < 800)",
                                                    duration_ms, segment.samples.len());
@@ -982,6 +1058,31 @@ impl AudioPipeline {
         Ok(())
     }
 
+    /// Sends a VAD segment for transcription, split at speaker changes so each piece carries the right
+    /// Me/Them label (device_type) and its own start time.
+    fn send_segment_by_speaker(&mut self, segment: super::vad::SpeechSegment) {
+        let turns = self.speaker_tracker.speaker_turns(segment.start_timestamp_ms, segment.end_timestamp_ms);
+        let pieces = split_samples_by_turns(segment.samples.len(), segment.start_timestamp_ms, segment.end_timestamp_ms, &turns);
+        if pieces.len() > 1 {
+            debug!("Splitting a {:.1}s VAD segment into {} speaker turns", (segment.end_timestamp_ms - segment.start_timestamp_ms) / 1000.0, pieces.len());
+        }
+        for (from, to, start_ms, speaker) in pieces {
+            let transcription_chunk = AudioChunk {
+                data: segment.samples[from..to].to_vec(),
+                sample_rate: 16000,
+                timestamp: start_ms / 1000.0,
+                chunk_id: self.chunk_id_counter,
+                // Mixed audio; device_type carries who was speaking (Me or Them)
+                device_type: speaker,
+            };
+            if let Err(e) = self.transcription_sender.send(transcription_chunk) {
+                warn!("Failed to send VAD segment: {}", e);
+            } else {
+                self.chunk_id_counter += 1;
+            }
+        }
+    }
+
     fn flush_remaining_audio(&mut self) -> Result<()> {
         info!("Flushing remaining audio from pipeline (processed {} chunks)", self.processed_chunks);
 
@@ -996,20 +1097,7 @@ impl AudioPipeline {
                         info!("📤 Sending final VAD segment to Whisper: {:.1}ms duration, {} samples",
                               duration_ms, segment.samples.len());
 
-                        let speaker = self.speaker_tracker.speaker_for(segment.start_timestamp_ms, segment.end_timestamp_ms);
-                        let transcription_chunk = AudioChunk {
-                            data: segment.samples,
-                            sample_rate: 16000,
-                            timestamp: segment.start_timestamp_ms / 1000.0,
-                            chunk_id: self.chunk_id_counter,
-                            device_type: speaker,
-                        };
-
-                        if let Err(e) = self.transcription_sender.send(transcription_chunk) {
-                            warn!("Failed to send final VAD segment: {}", e);
-                        } else {
-                            self.chunk_id_counter += 1;
-                        }
+                        self.send_segment_by_speaker(segment);
                     } else {
                         info!("⏭️ Skipping short final segment: {:.1}ms ({} samples < 800)",
                               duration_ms, segment.samples.len());
@@ -1179,6 +1267,36 @@ mod tests {
         // Echo of the other side in the mic, without headphones, still counts as them.
         tracker.record(&vec![0.2f32; 4800], &vec![0.2f32; 4800], 48000);
         assert_eq!(tracker.speaker_for(200.0, 300.0), DeviceType::System);
+    }
+
+    #[test]
+    fn speaker_turns_split_back_to_back_speakers() {
+        let mut tracker = SpeakerTracker::new();
+        let loud = vec![0.3f32; 4800];
+        let quiet = vec![0.01f32; 4800];
+        for _ in 0..30 { tracker.record(&quiet, &loud, 48000); } // 0-3 s: them
+        for _ in 0..5 { tracker.record(&loud, &quiet, 48000); }  // 3-3.5 s: me, "mm-hmm"
+        for _ in 0..10 { tracker.record(&quiet, &loud, 48000); } // 3.5-4.5 s: them
+        for _ in 0..40 { tracker.record(&loud, &quiet, 48000); } // 4.5-8.5 s: me
+        let turns = tracker.speaker_turns(0.0, 8500.0);
+        assert_eq!(turns.len(), 2, "{:?}", turns);
+        assert_eq!(turns[0].2, DeviceType::System);
+        assert_eq!(turns[1].2, DeviceType::Microphone);
+        assert!((turns[1].0 - 4400.0).abs() <= 400.0, "{:?}", turns);
+        assert_eq!(turns[1].1, 8500.0);
+
+        let pieces = split_samples_by_turns(136_000, 0.0, 8500.0, &turns);
+        assert_eq!(pieces.len(), 2);
+        assert_eq!(pieces[0].0, 0);
+        assert_eq!(pieces[0].1, pieces[1].0);
+        assert_eq!(pieces[1].1, 136_000);
+    }
+
+    #[test]
+    fn short_segments_are_not_split() {
+        let mut tracker = SpeakerTracker::new();
+        tracker.record(&vec![0.3f32; 48000], &vec![0.01f32; 48000], 48000);
+        assert_eq!(tracker.speaker_turns(0.0, 1000.0).len(), 1);
     }
 
     #[test]
