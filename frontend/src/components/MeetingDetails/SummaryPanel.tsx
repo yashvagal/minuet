@@ -21,6 +21,7 @@ import {
   SummaryLanguageStorage,
 } from '@/lib/summary-language-preferences';
 import { hasVisibleSummaryContent } from '@/lib/summary-content';
+import { SummaryRunLine } from './SummaryRunLine';
 
 interface SummaryPanelProps {
   meeting: {
@@ -314,6 +315,7 @@ export function SummaryPanel({
                 created_at: meeting.created_at
               }}
             />
+            <SummaryRunLine meetingId={meeting.id} status={summaryStatus} />
           </div>
           {summaryStatus !== 'idle' && (
             <div className={`mt-4 p-4 rounded-lg ${summaryStatus === 'error' ? 'bg-red-100 text-red-700' :

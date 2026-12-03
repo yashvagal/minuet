@@ -846,6 +846,7 @@ pub fn run() {
             report::report_week,
             report::coach_meeting,
             meeting_end::meeting_mic_use,
+            summary::run_info::summary_run_info,
             integrations::integrations_send_brief,
             audio::speaker_names::speaker_names_get,
             audio::speaker_names::speaker_names_set,

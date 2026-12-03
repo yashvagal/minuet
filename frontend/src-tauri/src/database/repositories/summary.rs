@@ -152,6 +152,35 @@ impl SummaryProcessesRepository {
         Ok(update.rows_affected() == 1)
     }
 
+    /// Where and with what the notes were written (shown as a small line under the notes).
+    pub async fn set_metadata(pool: &SqlitePool, meeting_id: &str, metadata: &str) -> Result<(), sqlx::Error> {
+        sqlx::query("UPDATE summary_processes SET metadata = ? WHERE meeting_id = ?")
+            .bind(metadata)
+            .bind(meeting_id)
+            .execute(pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Seconds taken, number of parts, and the saved metadata for a meeting's latest notes.
+    pub async fn run_info(pool: &SqlitePool, meeting_id: &str) -> Result<Option<(f64, i64, Option<String>, Option<String>)>, sqlx::Error> {
+        let row = sqlx::query(
+            "SELECT processing_time, chunk_count, metadata, end_time FROM summary_processes WHERE meeting_id = ? AND LOWER(status) = 'completed'",
+        )
+        .bind(meeting_id)
+        .fetch_optional(pool)
+        .await?;
+        Ok(row.map(|r| {
+            use sqlx::Row;
+            (
+                r.try_get::<Option<f64>, _>("processing_time").ok().flatten().unwrap_or(0.0),
+                r.try_get::<Option<i64>, _>("chunk_count").ok().flatten().unwrap_or(0),
+                r.try_get::<Option<String>, _>("metadata").ok().flatten(),
+                r.try_get::<Option<String>, _>("end_time").ok().flatten(),
+            )
+        }))
+    }
+
     pub async fn update_process_failed(
         pool: &SqlitePool,
         meeting_id: &str,

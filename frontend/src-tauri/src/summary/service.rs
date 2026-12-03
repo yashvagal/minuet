@@ -345,6 +345,8 @@ impl SummaryService {
         summary_language: Option<String>,
     ) {
         let start_time = Instant::now();
+        let provider_for_info = model_provider.clone();
+        let model_for_info = model_name.clone();
         info!(
             "Starting background processing for meeting_id: {}",
             meeting_id
@@ -614,6 +616,10 @@ impl SummaryService {
                             }
                         }
                         info!("Summary saved successfully for meeting_id: {}", meeting_id);
+                        let info = crate::summary::run_info::describe(&provider_for_info, &model_for_info, app_data_dir.as_deref());
+                        if let Err(error) = SummaryProcessesRepository::set_metadata(&pool, &meeting_id, &info.to_string()).await {
+                            warn!("Couldn't save how the notes were made for {}: {}", meeting_id, error);
+                        }
                         // Settings > Connections: send to Cairn and Minuet Sync if they're on.
                         crate::integrations::spawn_after_summary(&app, pool.clone(), meeting_id.clone());
                     }
