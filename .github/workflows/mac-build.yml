@@ -39,6 +39,8 @@ jobs:
           cargo build --release --manifest-path llama-helper/Cargo.toml --features metal
           mkdir -p frontend/src-tauri/binaries
           cp target/release/llama-helper "frontend/src-tauri/binaries/llama-helper-$triple"
+          # tauri-build copies the sidecar to target/release/llama-helper; on macOS it can't overwrite cargo's copy.
+          rm -f target/release/llama-helper
       # A static Apple Silicon ffmpeg (OSXExperts build) for importing audio files; the build script uses this copy.
       - name: Fetch ffmpeg
         run: |
