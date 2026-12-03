@@ -188,7 +188,7 @@ pub async fn generate_with_builtin(
         Err(e)
             if manager.engine() == Engine::Gpu
                 && !cancellation_token.map(|t| t.is_cancelled()).unwrap_or(false)
-                && engine_choice::is_engine_failure(&e.to_string()) =>
+                && (engine_choice::is_engine_failure(&e.to_string()) || e.to_string().contains("timed out")) =>
         {
             log::warn!("Graphics card engine failed ({e}); retrying on the processor");
             engine_choice::record_gpu_failure(app_data_dir, &e.to_string());

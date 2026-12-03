@@ -74,6 +74,12 @@ pub async fn summary_run_info(state: tauri::State<'_, crate::state::AppState>, m
     }))
 }
 
+/// Agents wait while a meeting is recording or its notes are being written, so the notes always go first.
+#[tauri::command]
+pub async fn summary_engine_busy() -> Result<bool, String> {
+    Ok(crate::summary::service::SummaryService::any_running() || crate::audio::recording_commands::is_recording_now())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

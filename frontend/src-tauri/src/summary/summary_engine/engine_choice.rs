@@ -218,3 +218,22 @@ mod tests {
         assert!(!is_engine_failure("Generation cancelled by user"));
     }
 }
+
+/// Transcript tokens per request for the built-in engine. A processor reads text far slower than a graphics
+/// chip, so long meetings go in smaller parts there and no single step comes near the timeout.
+pub fn builtin_part_tokens(app_data_dir: Option<&Path>, context_tokens: usize) -> usize {
+    const ON_PROCESSOR: usize = 6_000;
+    const ON_GRAPHICS: usize = 16_000;
+    let limit = if cfg!(target_os = "macos") {
+        ON_GRAPHICS
+    } else {
+        match (app_data_dir, super::sidecar::SidecarManager::resolve_helper_binary()) {
+            (Some(dir), Ok(cpu_helper)) => match choose(dir, &cpu_helper).1 {
+                Engine::Gpu => ON_GRAPHICS,
+                Engine::Cpu => ON_PROCESSOR,
+            },
+            _ => ON_PROCESSOR,
+        }
+    };
+    limit.min(context_tokens)
+}

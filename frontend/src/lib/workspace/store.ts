@@ -47,6 +47,9 @@ export interface WorkspaceData {
   coachNudges: boolean;
   /** Offer to stop the recording when the meeting seems over (countdown card), and a hard limit in hours. */
   autoStop: { enabled: boolean; maxHours: number };
+  /** Agents run on their own only for meetings after this time (set on first run), so a new build doesn't
+   * work through days of old meetings at once. */
+  agentsAutoSince: string | null;
 }
 
 export const DEFAULTS: WorkspaceData = {
@@ -76,6 +79,7 @@ export const DEFAULTS: WorkspaceData = {
   decisionConflicts: [],
   coachNudges: false,
   autoStop: { enabled: true, maxHours: 3 },
+  agentsAutoSince: null,
 };
 
 export type Snapshot = { id: string; at: string; /** Text read from a slide the slide catcher kept. */ text?: string };

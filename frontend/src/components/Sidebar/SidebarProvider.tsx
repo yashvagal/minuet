@@ -212,7 +212,8 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
   ) => {
     stopSummaryPolling(meetingId);
     let pollCount = 0;
-    const maxPolls = 200;
+    // Long meetings on a laptop processor can take a while in several parts; the engine has its own per-step limit.
+    const maxPolls = 720;
     const poll = async () => {
       const entry = summaryPollsRef.current.get(meetingId);
       if (!entry || entry.processId !== processId || entry.inFlight) {
@@ -229,7 +230,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
             start: processId,
             end: null,
             data: null,
-            error: 'Summary generation timed out after 15 minutes. Please try again or check your model configuration.',
+            error: 'The notes took over an hour, so Minuet stopped waiting. Try Settings > Summary > Where summaries run, or a faster model.',
           });
           if (summaryPollsRef.current.get(meetingId) === entry) {
             stopSummaryPolling(meetingId, processId);

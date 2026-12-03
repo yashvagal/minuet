@@ -235,6 +235,17 @@ impl SummaryService {
         token
     }
 
+    /// True while any meeting's notes are being written.
+    pub fn any_running() -> bool {
+        // An entry older than two hours is a job that died without cleaning up; don't let it block agents forever.
+        let cutoff = Utc::now() - chrono::Duration::hours(2);
+        CANCELLATION_REGISTRY
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .values()
+            .any(|entry| entry.started_at > cutoff)
+    }
+
     /// Cancels only the active generation identified by `started_at`.
     pub fn cancel_summary(meeting_id: &str, started_at: DateTime<Utc>) -> bool {
         let registry = CANCELLATION_REGISTRY
@@ -459,8 +470,11 @@ impl SummaryService {
 
             match model {
                 Ok(model_def) => {
-                    // Reserve 300 tokens for prompt overhead
-                    let optimal = model_def.context_size.saturating_sub(300) as usize;
+                    let data_dir = app.path().app_data_dir().ok();
+                    let optimal = crate::summary::summary_engine::engine_choice::builtin_part_tokens(
+                        data_dir.as_deref(),
+                        model_def.context_size.saturating_sub(300) as usize,
+                    );
                     info!(
                         "✓ Using BuiltInAI context size: {} tokens (chunk size: {})",
                         model_def.context_size, optimal

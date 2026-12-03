@@ -12,6 +12,10 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 use tokio::sync::{Mutex, RwLock};
 
+/// One request at a time across every engine copy, first come first served. The timeout starts once a request
+/// reaches the engine, so time spent waiting behind another job (an agent, a second meeting) never counts.
+static REQUEST_QUEUE: once_cell::sync::Lazy<Mutex<()>> = once_cell::sync::Lazy::new(|| Mutex::new(()));
+
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
@@ -366,6 +370,7 @@ impl SidecarManager {
     pub async fn send_request(&self, request_json: String, timeout: Duration) -> Result<String> {
         // Track active request
         let _guard = RequestGuard::new(self.active_request_count.clone());
+        let _queue = REQUEST_QUEUE.lock().await;
 
         // Write request to stdin
         {

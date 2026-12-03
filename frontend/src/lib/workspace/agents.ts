@@ -5,7 +5,7 @@ import { resolveDue } from './promiseLogic';
 import { autoDraftOverdue, openLineFor, promiseViews } from './promises';
 import { dueLabel, isoDay } from './promiseLogic';
 import { invoke } from '@tauri-apps/api/core';
-import { newId, readWorkspace, updateWorkspace } from './store';
+import { newId, readWorkspace, updateWorkspace, writeWorkspace } from './store';
 import { checkDecisionConflicts, openConflicts } from './decisions';
 import { COACH_PROMPT, coachChecks, coachStats, scorecardMarkdown } from './coach';
 
@@ -336,6 +336,15 @@ let autoRunning = false;
  * Runs the agents that are switched on for meetings from the last 3 days that have a summary and haven't
  * been handled yet. One meeting at a time so a local model is never asked for two things at once.
  */
+/** Notes come first: agents wait while a meeting records or its notes are being written (same model). */
+async function engineBusy(): Promise<boolean> {
+  try {
+    return await invoke<boolean>('summary_engine_busy');
+  } catch {
+    return false;
+  }
+}
+
 export async function runAutoAgents(): Promise<number> {
   if (autoRunning) return 0;
   autoRunning = true;
@@ -343,7 +352,12 @@ export async function runAutoAgents(): Promise<number> {
   try {
     const enabled = AGENTS.filter((a) => a.scope === 'meeting' && isAgentOn(a.id));
     if (!enabled.length) return 0;
-    const cutoff = Date.now() - 3 * 86_400_000;
+    let since = readWorkspace('agentsAutoSince');
+    if (!since) {
+      since = new Date().toISOString();
+      await writeWorkspace('agentsAutoSince', since);
+    }
+    const cutoff = Math.max(Date.now() - 3 * 86_400_000, new Date(since).getTime() - 30 * 60_000);
     const meetings = (await listMeetings()).filter((m) => new Date(m.started_at).getTime() >= cutoff);
     for (const item of meetings) {
       const runs = readWorkspace('agentRuns');
@@ -352,6 +366,7 @@ export async function runAutoAgents(): Promise<number> {
       const meeting = await loadMeeting(item.id);
       if (!meeting?.summary_markdown) continue;
       for (const agent of pending) {
+        if (await engineBusy()) return ran;
         try {
           await runMeetingAgent(agent.id, item.id);
           ran++;
@@ -360,6 +375,7 @@ export async function runAutoAgents(): Promise<number> {
         }
       }
     }
+    if (await engineBusy()) return ran;
     if (isAgentOn('actions')) ran += await autoDraftOverdue(2);
     if (isAgentOn('daily')) {
       const now = new Date();
