@@ -29,6 +29,7 @@ jobs:
         with:
           workspaces: ". -> target"
           key: mac-arm64
+          cache-directories: target-helper
       - name: Build the llama-helper summary engine (Metal)
         run: |
           set -euo pipefail
@@ -36,11 +37,11 @@ jobs:
           # llama.cpp's bundled HTTP client doesn't compile against Homebrew's OpenSSL 4 yet, so point it at OpenSSL 3.
           brew list --versions openssl@3 >/dev/null || brew install openssl@3
           export OPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
-          cargo build --release --manifest-path llama-helper/Cargo.toml --features metal
+          # Its own target folder, so tauri-build never has to replace cargo's copy in target/release.
+          CARGO_TARGET_DIR=target-helper cargo build --release --manifest-path llama-helper/Cargo.toml --features metal
           mkdir -p frontend/src-tauri/binaries
-          cp target/release/llama-helper "frontend/src-tauri/binaries/llama-helper-$triple"
-          # tauri-build copies the sidecar to target/release/llama-helper; on macOS it can't overwrite cargo's copy.
-          rm -f target/release/llama-helper
+          cp target-helper/release/llama-helper "frontend/src-tauri/binaries/llama-helper-$triple"
+          ls -la target/release 2>/dev/null | grep -i llama || true
       # A static Apple Silicon ffmpeg (OSXExperts build) for importing audio files; the build script uses this copy.
       - name: Fetch ffmpeg
         run: |
@@ -61,6 +62,8 @@ jobs:
       # ort-sys copies its runtime libraries into these folders and fails when they are missing.
       - name: Make the folders ort-sys copies into
         run: mkdir -p target/release/build/examples target/release/build/deps
+      - name: Show what is already in target/release
+        run: ls -la@O target/release 2>/dev/null | grep -iE "llama|ffmpeg" || echo "nothing there yet"
       - name: Build the app
         working-directory: frontend
         env:
@@ -69,9 +72,9 @@ jobs:
         run: |
           set -euo pipefail
           if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
-            pnpm tauri build --bundles app,dmg --config src-tauri/tauri.updater.json
+            RUST_BACKTRACE=1 pnpm tauri build --bundles app,dmg --config src-tauri/tauri.updater.json
           else
-            pnpm tauri build --bundles app,dmg
+            RUST_BACKTRACE=1 pnpm tauri build --bundles app,dmg
           fi
       - name: Zip the app as a fallback download
         run: |
