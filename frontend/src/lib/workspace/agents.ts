@@ -2,10 +2,12 @@ import type { ActionItem, CalendarEvent, MeetingBundle } from './types';
 import { BASE_SYSTEM, complete, gatherContext, listMeetings, loadMeeting, meetingAsText } from './ai';
 import { BUILT_IN_RECIPES } from './recipes';
 import { resolveDue } from './promiseLogic';
-import { autoDraftOverdue } from './promises';
+import { autoDraftOverdue, openLineFor, promiseViews } from './promises';
+import { dueLabel, isoDay } from './promiseLogic';
+import { invoke } from '@tauri-apps/api/core';
 import { newId, readWorkspace, updateWorkspace } from './store';
 
-export type AgentScope = 'meeting' | 'event' | 'week';
+export type AgentScope = 'meeting' | 'event' | 'week' | 'day';
 
 export type AgentDefinition = {
   id: string;
@@ -65,6 +67,13 @@ export const AGENTS: AgentDefinition[] = [
     scope: 'event',
     description: 'Before a meeting, recaps your history with the attendees and what is still open.',
     autoByDefault: false,
+  },
+  {
+    id: 'daily',
+    name: 'Daily brief',
+    scope: 'day',
+    description: "Each morning, a short brief of today's meetings, what happened since your last ones, what you owe and what you're waiting on. With Minuet Sync on, Claude reads it first for background on your work.",
+    autoByDefault: true,
   },
   {
     id: 'weekly',
@@ -207,6 +216,75 @@ export async function runWeekly(): Promise<string> {
   return reply.text;
 }
 
+const DAILY_PROMPT = [
+  'Write my daily brief in Markdown with exactly these sections:',
+  '## Today: each meeting with its time and who is in it, plus one line on what to bring or follow up from the open items listed.',
+  '## Since last time: 2-5 bullets on what happened in my recent meetings (decisions, numbers, names), most important first.',
+  '## You owe: my promises that are due soon or late, with the person and the day.',
+  "## Waiting on: what others owe me that is late.",
+  'Use only the material below. Keep it short. If a section has nothing, write "Nothing."',
+].join(' ');
+
+/** Start of the last workday before today (Friday when today is Monday). */
+function lastWorkdayStart(now: Date): Date {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  d.setDate(d.getDate() - (d.getDay() === 1 ? 3 : d.getDay() === 0 ? 2 : 1));
+  return d;
+}
+
+/** The morning brief: written on this computer, kept in Agents, and sent to Minuet Sync when Sync is on. */
+export async function runDaily(now = new Date()): Promise<string> {
+  const day = isoDay(now);
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const since = lastWorkdayStart(now);
+  const links = readWorkspace('meetingLinks');
+
+  const recent = (await listMeetings())
+    .filter((m) => {
+      const t = new Date(m.started_at).getTime();
+      return t >= since.getTime() && t < todayStart.getTime();
+    })
+    .slice(0, 8);
+  const recentText: string[] = [];
+  for (const item of recent) {
+    const meeting = await loadMeeting(item.id);
+    if (meeting) recentText.push(meetingAsText(meeting, links[item.id], { transcript: false }).slice(0, 6000));
+  }
+
+  const events = readWorkspace('calendarCache')
+    .events.filter((e: CalendarEvent) => !e.allDay && isoDay(new Date(e.start)) === day)
+    .sort((a: CalendarEvent, b: CalendarEvent) => a.start.localeCompare(b.start));
+  const eventLines = events.map((e: CalendarEvent) => {
+    const who = e.attendees.filter((a) => !a.self).map((a) => a.name ?? a.email).join(', ');
+    const open = openLineFor(e);
+    return `- ${new Date(e.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} ${e.title}${who ? ` (with ${who})` : ''}${open ? `. ${open}` : ''}`;
+  });
+
+  const views = promiseViews(readWorkspace('actionItems'), now).filter((v) => !v.done);
+  const promiseLine = (v: (typeof views)[number]) =>
+    `- ${v.text}${v.owner && v.direction === 'theirs' ? ` (${v.owner})` : ''}${v.dueDay ? `, due ${dueLabel(v.dueDay, now)}` : ''} [from ${v.meetingTitle}]`;
+  const mine = views.filter((v) => v.direction === 'mine' && (v.state === 'overdue' || v.state === 'today' || v.state === 'soon')).slice(0, 12);
+  const theirs = views.filter((v) => v.direction === 'theirs' && v.state === 'overdue').slice(0, 12);
+
+  const material = [
+    `Today is ${now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}.`,
+    `Today's calendar:\n${eventLines.join('\n') || 'No meetings on the calendar.'}`,
+    `Recent meetings:\n${recentText.join('\n\n---\n\n') || 'No meetings since the last workday.'}`,
+    `My promises due soon or late:\n${mine.map(promiseLine).join('\n') || 'None.'}`,
+    `Others' late promises to me:\n${theirs.map(promiseLine).join('\n') || 'None.'}`,
+  ].join('\n\n');
+
+  const reply = await complete(BASE_SYSTEM, `${material}\n\n${DAILY_PROMPT}`);
+  const text = `# Daily brief, ${now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}\n\n${reply.text.trim()}`;
+  await saveRun('daily', day, text, reply.model);
+  try {
+    await invoke<boolean>('integrations_send_brief', { day, text });
+  } catch (error) {
+    console.warn('Daily brief sync failed', error);
+  }
+  return text;
+}
+
 const ENHANCE_PROMPT = [
   'Turn "My notes" into complete meeting notes.',
   'Keep every point I wrote, in my words and in my order, as **bold** bullets: they show what I thought mattered.',
@@ -246,6 +324,13 @@ export async function runAutoAgents(): Promise<number> {
       }
     }
     if (isAgentOn('actions')) ran += await autoDraftOverdue(2);
+    if (isAgentOn('daily')) {
+      const now = new Date();
+      if (now.getHours() >= 7 && !readWorkspace('agentRuns').daily?.[isoDay(now)]) {
+        await runDaily(now);
+        ran++;
+      }
+    }
     if (isAgentOn('weekly')) {
       const now = new Date();
       const last = readWorkspace('agentRuns').weekly?.latest?.at;

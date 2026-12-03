@@ -166,6 +166,21 @@ pub async fn integrations_delete_sync<R: Runtime>(app: AppHandle<R>) -> Result<C
     Ok(view(&s))
 }
 
+/// Sends the daily brief to Minuet Sync when Sync is on. Returns false (and does nothing) when it's off.
+#[tauri::command]
+pub async fn integrations_send_brief<R: Runtime>(app: AppHandle<R>, day: String, text: String) -> Result<bool, String> {
+    let valid_day = day.len() == 10 && chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").is_ok();
+    if !valid_day {
+        return Err("The brief needs a date like 2026-12-02.".into());
+    }
+    let s = logic::load_settings(&data_dir(&app)?);
+    if !s.sync.enabled || s.sync.key.is_none() {
+        return Ok(false);
+    }
+    Sync::new(&s.sync).map_err(|e| e.to_string())?.put_brief(&day, &text).await.map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
 async fn send_one(dir: &std::path::Path, pool: &SqlitePool, meeting_id: &str) -> Result<SendReport, String> {
     let _g = lock().lock().await;
     let mut s = logic::load_settings(dir);

@@ -539,6 +539,16 @@ impl Sync {
         Ok(())
     }
 
+    /// Stores today's daily brief so Claude can read it with get_daily_brief.
+    pub async fn put_brief(&self, day: &str, text: &str) -> Result<()> {
+        read_json(
+            self.http.put(format!("{}/v1/briefs/{}", self.base, urlencode(day))).bearer_auth(self.key()?).json(&json!({ "text": text })).send().await?,
+            "Syncing the daily brief",
+        )
+        .await?;
+        Ok(())
+    }
+
     pub async fn delete_meeting(&self, meeting_id: &str) -> Result<()> {
         read_json(
             self.http.delete(format!("{}/v1/meetings/{}", self.base, urlencode(meeting_id))).bearer_auth(self.key()?).send().await?,

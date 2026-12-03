@@ -1,6 +1,7 @@
 'use client';
 
 import { StartWithWindows } from '@/components/StartWithWindows';
+import { ImportMeetings } from '@/components/ImportMeetings';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { startTour } from '@/components/workspace/AppTour';
 import { ArrowLeft, Settings2, Mic, Database as DatabaseIcon, SparkleIcon, FlaskConical, Keyboard, Plug, CalendarDays, UserRound, ShieldCheck } from 'lucide-react';
@@ -145,6 +146,7 @@ export default function SettingsPage() {
                 </button>
               </div>
               <StartWithWindows />
+              <ImportMeetings />
               <PreferenceSettings />
             </TabsContent>
             <TabsContent value="profile">

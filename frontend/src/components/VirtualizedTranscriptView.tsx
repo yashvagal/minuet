@@ -64,12 +64,14 @@ function cleanStopWords(text: string): string {
     return cleanedText.replace(/\s+/g, ' ').trim();
 }
 
-/** "Me" or "Them" at each change of speaker; nothing for older meetings without labels. */
-function speakerLabelFor(segments: TranscriptSegmentData[], index: number): 'Me' | 'Them' | null {
-    const speaker = segments[index]?.speaker;
-    if (speaker !== 'mic' && speaker !== 'system') return null;
-    if (index > 0 && segments[index - 1]?.speaker === speaker) return null;
-    return speaker === 'mic' ? 'Me' : 'Them';
+/** "Me", "Them" or the speaker's name at each change of speaker; nothing for older meetings without labels. */
+function speakerLabelFor(segments: TranscriptSegmentData[], index: number): string | null {
+    const speaker = segments[index]?.speaker?.trim();
+    if (!speaker) return null;
+    if (index > 0 && segments[index - 1]?.speaker?.trim() === speaker) return null;
+    if (speaker === 'mic') return 'Me';
+    if (speaker === 'system') return 'Them';
+    return speaker;
 }
 
 // Memoized transcript segment component
@@ -89,7 +91,7 @@ const TranscriptSegment = memo(function TranscriptSegment({
     isStreaming: boolean;
     showConfidence: boolean;
     /** Shown when the speaker changes from the previous line. */
-    speakerLabel?: 'Me' | 'Them' | null;
+    speakerLabel?: string | null;
 }) {
     const displayText = cleanStopWords(text) || (text.trim() === '' ? '[Silence]' : text);
 

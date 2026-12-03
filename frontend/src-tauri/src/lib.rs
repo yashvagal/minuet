@@ -55,6 +55,7 @@ pub mod state;
 pub mod dictation;
 pub mod integrations;
 pub mod meeting_popup;
+pub mod import_meetings;
 pub mod autostart;
 pub mod summary;
 pub mod tray;
@@ -835,6 +836,9 @@ pub fn run() {
             summary::summary_engine::commands::builtin_ai_get_available_summary_model,
             summary::summary_engine::commands::builtin_ai_get_recommended_model,
             summary::summary_engine::engine_commands::summary_engine_get,
+            import_meetings::import_meeting,
+            import_meetings::import_pick_files,
+            integrations::integrations_send_brief,
             summary::summary_engine::engine_commands::summary_engine_set,
             summary::summary_engine::engine_commands::summary_engine_test,
             openrouter::get_openrouter_models,

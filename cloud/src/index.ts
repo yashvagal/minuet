@@ -87,6 +87,7 @@ export function ensureSchema(db: D1Database): Promise<void> {
         db.prepare("CREATE VIRTUAL TABLE IF NOT EXISTS meetings_fts USING fts5 (account_id UNINDEXED, meeting_id UNINDEXED, title, summary, notes, transcript, tokenize = 'unicode61')"),
         db.prepare("CREATE TABLE IF NOT EXISTS signups (ip_hash TEXT NOT NULL, at INTEGER NOT NULL)"),
         db.prepare("CREATE INDEX IF NOT EXISTS signups_by_ip ON signups (ip_hash, at)"),
+        db.prepare("CREATE TABLE IF NOT EXISTS briefs (account_id TEXT NOT NULL, day TEXT NOT NULL, text TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (account_id, day))"),
       ])
       .then(() => undefined)
       .catch((e) => {
@@ -143,6 +144,7 @@ async function deleteAccount(db: D1Database, account: string): Promise<Response>
   await db.batch([
     db.prepare("DELETE FROM meetings_fts WHERE account_id = ?").bind(account),
     db.prepare("DELETE FROM meetings WHERE account_id = ?").bind(account),
+    db.prepare("DELETE FROM briefs WHERE account_id = ?").bind(account),
     db.prepare("DELETE FROM accounts WHERE id = ?").bind(account),
   ]);
   return json({ deleted: true });
@@ -219,6 +221,25 @@ async function deleteMeeting(db: D1Database, account: string, id: string): Promi
   return json({ id, deleted: true });
 }
 
+// ---------- daily briefs ----------
+
+const BRIEF_MAX_BYTES = 60_000;
+const BRIEF_KEEP_DAYS = 30;
+
+/** The app writes one brief a day (what happened yesterday, what you owe, today's calendar); older ones expire. */
+async function putBrief(db: D1Database, account: string, day: string, b: Record<string, unknown>): Promise<Response> {
+  const text = typeof b.text === "string" ? cutBytes(b.text.trim(), BRIEF_MAX_BYTES) : "";
+  if (!text) throw new HttpError(400, "A brief needs text.");
+  const cutoff = new Date(Date.now() - BRIEF_KEEP_DAYS * 86_400_000).toISOString().slice(0, 10);
+  await db.batch([
+    db
+      .prepare("INSERT INTO briefs (account_id, day, text, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (account_id, day) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at")
+      .bind(account, day, text, Date.now()),
+    db.prepare("DELETE FROM briefs WHERE account_id = ? AND day < ?").bind(account, cutoff),
+  ]);
+  return json({ saved: true, day });
+}
+
 // ---------- the tools Claude uses ----------
 
 interface Row {
@@ -283,6 +304,13 @@ export const TOOLS = [
     inputSchema: { type: "object", properties: { days: { type: "number", description: "1-365, default 14" } } },
     annotations: { readOnlyHint: true },
   },
+  {
+    name: "get_daily_brief",
+    title: "Get the daily brief",
+    description: "The user's daily brief written by Minuet each morning: yesterday's meetings, what the user owes and is owed, and today's calendar. Read it first for background on the user's work. Optional day (YYYY-MM-DD); defaults to the latest.",
+    inputSchema: { type: "object", properties: { day: { type: "string" } } },
+    annotations: { readOnlyHint: true },
+  },
 ] as const;
 
 export async function callTool(db: D1Database, account: string, name: string, a: Record<string, unknown>): Promise<unknown> {
@@ -343,6 +371,13 @@ export async function callTool(db: D1Database, account: string, name: string, a:
         .all<Row>();
       return { since, meetings: r.results.map((x) => ({ ...brief(x), action_items: items(x) })) };
     }
+    case "get_daily_brief": {
+      const r = isDate(a.day)
+        ? await db.prepare("SELECT day, text FROM briefs WHERE account_id = ? AND day = ?").bind(account, a.day).first<{ day: string; text: string }>()
+        : await db.prepare("SELECT day, text FROM briefs WHERE account_id = ? ORDER BY day DESC LIMIT 1").bind(account).first<{ day: string; text: string }>();
+      if (!r) return { day: null, text: "", note: "No daily brief yet. Minuet writes one each morning once Daily brief is on in the app's Agents page." };
+      return { day: r.day, text: r.text };
+    }
   }
   throw new HttpError(400, `Unknown tool ${name}`);
 }
@@ -371,7 +406,7 @@ async function mcp(db: D1Database, req: Request): Promise<Response> {
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "minuet", title: "Minuet", version: "0.1.0", websiteUrl: "https://minuet.studiko.app" },
         instructions:
-          "Minuet holds the user's meeting notes synced from the Minuet desktop app: title, date, an AI summary, the user's own notes, action items and usually the transcript. Search or list to find a meeting, then get_meeting for its notes and get_transcript for exact wording. In transcripts 'Me' is the user and 'Them' is everyone else on the call.",
+          "Minuet holds the user's meeting notes synced from the Minuet desktop app: title, date, an AI summary, the user's own notes, action items and usually the transcript. Start with get_daily_brief for background on the user's week. Search or list to find a meeting, then get_meeting for its notes and get_transcript for exact wording. In transcripts 'Me' is the user and 'Them' is everyone else on the call.",
       });
     }
     case "ping":
@@ -415,6 +450,11 @@ export default {
       if (path === "/v1/meetings" && req.method === "GET") {
         const account = await auth(env.DB, req);
         return json(await callTool(env.DB, account, "list_meetings", { limit: url.searchParams.get("limit") ?? 20 }));
+      }
+      const day = /^\/v1\/briefs\/(\d{4}-\d{2}-\d{2})$/.exec(path);
+      if (day && req.method === "PUT") {
+        const account = await auth(env.DB, req);
+        return await putBrief(env.DB, account, day[1], await readBody(req));
       }
       const m = /^\/v1\/meetings\/([^/]+)$/.exec(path);
       if (m) {

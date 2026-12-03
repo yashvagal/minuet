@@ -9,9 +9,11 @@ function clock(seconds: number | undefined, fallback: string): string {
 }
 
 function speakerLabel(speaker: string | undefined): string | null {
-  if (speaker === 'mic') return 'Me';
-  if (speaker === 'system') return 'Them';
-  return null;
+  const name = speaker?.trim();
+  if (!name) return null;
+  if (name === 'mic') return 'Me';
+  if (name === 'system') return 'Them';
+  return name;
 }
 
 function escapeRegExp(text: string): string {

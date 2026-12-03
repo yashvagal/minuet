@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { PageShell } from '@/components/workspace/PageShell';
 import { Markdown } from '@/components/workspace/Markdown';
 import { Switch } from '@/components/ui/switch';
-import { AGENTS, isAgentOn, runMeetingAgent, runWeekly } from '@/lib/workspace/agents';
+import { AGENTS, isAgentOn, runDaily, runMeetingAgent, runWeekly } from '@/lib/workspace/agents';
 import { listMeetings } from '@/lib/workspace/ai';
 import { updateWorkspace, useWorkspace } from '@/lib/workspace/store';
 import type { MeetingListItem } from '@/lib/workspace/types';
@@ -49,6 +49,7 @@ export default function AgentsPage() {
     setRunning(agentId);
     try {
       if (agentId === 'weekly') await runWeekly();
+      else if (agentId === 'daily') await runDaily();
       else if (latest) await runMeetingAgent(agentId, latest.id);
       setExpanded(agentId);
     } catch (error) {
@@ -71,7 +72,7 @@ export default function AgentsPage() {
             const on = settings[agent.id] ? settings[agent.id].auto : agent.autoByDefault;
             const agentRuns = Object.entries(runs[agent.id] ?? {}).sort((a, b) => b[1].at.localeCompare(a[1].at));
             const last = agentRuns[0];
-            const canRunNow = agent.id === 'weekly' || (agent.scope === 'meeting' && !!latest);
+            const canRunNow = agent.id === 'weekly' || agent.id === 'daily' || (agent.scope === 'meeting' && !!latest);
             return (
               <div key={agent.id} className="flex flex-col px-5 py-4">
                 <div className="flex items-start gap-4">
@@ -85,12 +86,12 @@ export default function AgentsPage() {
                   {agent.scope === 'event' ? (
                     <span>Run it from Coming up, on any meeting.</span>
                   ) : (
-                    <span className="flex-1">{on ? (agent.scope === 'week' ? 'Runs Fridays after 3 PM' : 'Runs after each meeting') : 'Off'}</span>
+                    <span className="flex-1">{on ? (agent.scope === 'week' ? 'Runs Fridays after 3 PM' : agent.scope === 'day' ? 'Runs each morning from 7 AM' : 'Runs after each meeting') : 'Off'}</span>
                   )}
                   {canRunNow && agent.scope !== 'event' && (
                     <button onClick={() => runNow(agent.id)} disabled={running !== null} className="inline-flex items-center gap-1 rounded-full border border-gray-200 px-3 py-1 font-sans text-xs normal-case tracking-normal text-gray-700 hover:border-gray-300 disabled:opacity-50">
                       {running === agent.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-                      {agent.id === 'weekly' ? 'Run now' : 'Run on latest meeting'}
+                      {agent.id === 'weekly' || agent.id === 'daily' ? 'Run now' : 'Run on latest meeting'}
                     </button>
                   )}
                 </div>

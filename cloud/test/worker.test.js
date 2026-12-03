@@ -84,7 +84,7 @@ test("account, sync, MCP tools, isolation and deletion", async () => {
 
   const init = await rpc(key, "initialize", { protocolVersion: "2025-06-18" });
   assert.equal(init.result.serverInfo.name, "minuet");
-  assert.equal((await rpc(key, "tools/list")).result.tools.length, 5);
+  assert.equal((await rpc(key, "tools/list")).result.tools.length, 6);
   assert.equal((await call("POST", "/mcp", { body: { jsonrpc: "2.0", id: 1, method: "tools/list" } })).status, 401);
 
   const found = (await tool(key, "search_meetings", { query: "budget" })).structuredContent.results;
@@ -116,6 +116,27 @@ test("account, sync, MCP tools, isolation and deletion", async () => {
   assert.equal((await tool(key, "search_meetings", { query: "budget" })).structuredContent.results.length, 0);
   assert.equal((await call("DELETE", "/v1/accounts", { key })).status, 200);
   assert.equal((await call("GET", "/v1/meetings", { key })).status, 401);
+});
+
+test("daily briefs: save, read latest or by day, isolation", async () => {
+  const key = (await (await call("POST", "/v1/accounts", { body: {}, ip: "5.5.5.5" })).json()).key;
+  const other = (await (await call("POST", "/v1/accounts", { body: {}, ip: "6.6.6.6" })).json()).key;
+  assert.equal((await call("PUT", "/v1/briefs/2026-12-02", { body: { text: "x" } })).status, 401);
+  assert.equal((await call("PUT", "/v1/briefs/2026-12-02", { key, body: { text: "  " } })).status, 400);
+  const empty = await tool(key, "get_daily_brief");
+  assert.equal(empty.structuredContent.day, null);
+  const today = new Date().toISOString().slice(0, 10);
+  assert.equal((await call("PUT", `/v1/briefs/${today}`, { key, body: { text: "## Today\n- 10:00 EMI pilot" } })).status, 200);
+  assert.equal((await call("PUT", `/v1/briefs/${today}`, { key, body: { text: "## Today\n- 11:00 EMI pilot" } })).status, 200);
+  const latest = await tool(key, "get_daily_brief");
+  assert.equal(latest.structuredContent.day, today);
+  assert.match(latest.structuredContent.text, /11:00/);
+  const byDay = await tool(key, "get_daily_brief", { day: today });
+  assert.equal(byDay.structuredContent.day, today);
+  const theirs = await tool(other, "get_daily_brief");
+  assert.equal(theirs.structuredContent.day, null);
+  const tools = (await rpc(key, "tools/list")).result.tools.map((t) => t.name);
+  assert.ok(tools.includes("get_daily_brief"));
 });
 
 test("bad input is refused cleanly", async () => {
