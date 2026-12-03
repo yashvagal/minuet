@@ -45,6 +45,8 @@ export interface WorkspaceData {
   decisionConflicts: import('./types').DecisionConflict[];
   /** Live coaching hints while a meeting records (off unless turned on). */
   coachNudges: boolean;
+  /** Offer to stop the recording when the meeting seems over (countdown card), and a hard limit in hours. */
+  autoStop: { enabled: boolean; maxHours: number };
 }
 
 export const DEFAULTS: WorkspaceData = {
@@ -73,6 +75,7 @@ export const DEFAULTS: WorkspaceData = {
   decisionIndex: {},
   decisionConflicts: [],
   coachNudges: false,
+  autoStop: { enabled: true, maxHours: 3 },
 };
 
 export type Snapshot = { id: string; at: string; /** Text read from a slide the slide catcher kept. */ text?: string };

@@ -31,6 +31,11 @@ pub struct PopupMeeting {
     /// Promise keeper: what is open with these people ("Open: you owe 1. Send the deck").
     #[serde(default)]
     pub open_line: Option<String>,
+    /// "ending": the "looks like your meeting ended" card, which stops the recording when its countdown runs out.
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub countdown_secs: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -126,7 +131,8 @@ pub async fn meeting_popup_hide<R: Runtime>(app: AppHandle<R>) -> Result<(), Str
     Ok(())
 }
 
-/// Called by the card's buttons. `action`: "join" | "start" | "dismiss" | "expire".
+/// Called by the card's buttons. `action`: "join" | "start" | "dismiss" | "expire", or on the ending card
+/// "stop" (button or countdown) | "keep".
 #[tauri::command]
 pub async fn meeting_popup_action<R: Runtime>(app: AppHandle<R>, action: String, key: String) -> Result<(), String> {
     let meeting = {
@@ -140,7 +146,8 @@ pub async fn meeting_popup_action<R: Runtime>(app: AppHandle<R>, action: String,
     let Some(meeting) = meeting else { return Ok(()) };
 
     let action = match action.as_str() {
-        "join" | "start" | "dismiss" | "expire" => action,
+        "join" | "start" | "dismiss" | "expire" | "keep" => action,
+        "stop" if meeting.kind.as_deref() == Some("ending") => action,
         _ => "dismiss".to_string(),
     };
     if action == "join" {
@@ -153,6 +160,10 @@ pub async fn meeting_popup_action<R: Runtime>(app: AppHandle<R>, action: String,
     // Join: the meeting opens in front and notes start quietly behind it. Start: Minuet comes forward.
     if action == "start" {
         crate::tray::focus_main_window(&app);
+    }
+    // Same path as the tray's Stop Recording, so the notes are saved and generated as usual.
+    if action == "stop" && crate::audio::recording_commands::is_recording_now() {
+        crate::tray::stop_recording_handler(&app);
     }
     app.emit_to("main", "meeting-popup-action", PopupAction { action, key: meeting.key })
         .map_err(|e| e.to_string())

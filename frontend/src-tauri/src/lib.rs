@@ -57,6 +57,7 @@ pub mod integrations;
 pub mod meeting_popup;
 pub mod import_meetings;
 pub mod report;
+pub mod meeting_end;
 pub mod autostart;
 pub mod summary;
 pub mod tray;
@@ -844,6 +845,7 @@ pub fn run() {
             import_meetings::import_pick_files,
             report::report_week,
             report::coach_meeting,
+            meeting_end::meeting_mic_use,
             integrations::integrations_send_brief,
             audio::speaker_names::speaker_names_get,
             audio::speaker_names::speaker_names_set,

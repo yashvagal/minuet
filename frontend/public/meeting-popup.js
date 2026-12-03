@@ -27,8 +27,19 @@
     return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   }
 
+  // "Looks like your meeting ended": counts down, then stops the recording unless you keep it going.
+  var endsAt = 0;
+  var countdownFrom = 30;
+  function updateEnding() {
+    var left = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+    $('whenText').textContent = 'Stopping in ' + left + ' s';
+    $('progress').style.width = ((1 - left / countdownFrom) * 100).toFixed(1) + '%';
+    if (left <= 0) send('stop');
+  }
+
   function update() {
     if (!meeting) return;
+    if (meeting.kind === 'ending') return updateEnding();
     var start = new Date(meeting.start).getTime();
     var now = Date.now();
     var mins = Math.round((start - now) / 60000);
@@ -51,6 +62,28 @@
     show: function (m) {
       meeting = m;
       shownAt = Date.now();
+      var ending = m.kind === 'ending';
+      card.classList.toggle('ending', ending);
+      if (ending) {
+        countdownFrom = Math.max(5, m.countdownSecs || 30);
+        endsAt = shownAt + countdownFrom * 1000;
+        $('title').textContent = m.title || 'Looks like your meeting ended';
+        $('meta').textContent = m.people || 'Minuet will stop and save your notes.';
+        $('open').classList.add('hidden');
+        $('join').classList.add('hidden');
+        $('start').classList.add('hidden');
+        $('startOnly').classList.add('hidden');
+        $('stopNow').classList.remove('hidden');
+        $('keep').classList.remove('hidden');
+        card.classList.remove('on');
+        update();
+        if (timer) clearInterval(timer);
+        timer = setInterval(update, 1000);
+        requestAnimationFrame(function () { card.classList.add('on'); });
+        return;
+      }
+      $('stopNow').classList.add('hidden');
+      $('keep').classList.add('hidden');
       $('title').textContent = m.title || 'Meeting';
       var bits = [clock(m.start) + ' - ' + clock(m.end)];
       if (m.people) bits.push(m.people);
@@ -77,9 +110,14 @@
     },
   };
 
-  $('close').addEventListener('click', function () { send('dismiss'); });
+  // On the ending card, closing it means "keep recording": nothing stops without the countdown or Stop now.
+  $('close').addEventListener('click', function () { send(meeting && meeting.kind === 'ending' ? 'keep' : 'dismiss'); });
+  $('stopNow').addEventListener('click', function () { send('stop'); });
+  $('keep').addEventListener('click', function () { send('keep'); });
   $('join').addEventListener('click', function () { send('join'); });
   $('start').addEventListener('click', function () { send('start'); });
   $('startOnly').addEventListener('click', function () { send('start'); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') send('dismiss'); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') send(meeting && meeting.kind === 'ending' ? 'keep' : 'dismiss');
+  });
 })();

@@ -4,6 +4,7 @@ import { StartWithWindows } from '@/components/StartWithWindows';
 import { ImportMeetings } from '@/components/ImportMeetings';
 import { SpeakerNamesSettings } from '@/components/SpeakerNamesSettings';
 import { SlideCatcherSettings } from '@/components/SlideCatcherSettings';
+import { AutoStopSettings } from '@/components/AutoStopSettings';
 import { CoachNudgesSettings } from '@/components/CoachNudgesSettings';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { startTour } from '@/components/workspace/AppTour';
@@ -160,6 +161,7 @@ export default function SettingsPage() {
             </TabsContent>
             <TabsContent value="recording">
               <RecordingSettings />
+              <AutoStopSettings />
               <SlideCatcherSettings />
               <CoachNudgesSettings />
             </TabsContent>

@@ -15,6 +15,7 @@ import { loadWorkspace, readWorkspace, updateWorkspace, writeWorkspace } from '@
 import type { CalendarEvent, DecisionConflict } from '@/lib/workspace/types';
 import type { Snapshot } from '@/lib/workspace/store';
 import { startNotesFor } from './UpcomingMeetings';
+import { endReason } from '@/lib/workspace/meetingEnd';
 
 const CALENDAR_EVERY_MS = 5 * 60_000;
 const TICK_MS = 20_000;
@@ -111,7 +112,7 @@ async function osNotify(title: string, body: string) {
  */
 export function WorkspaceRunner() {
   const router = useRouter();
-  const { isRecording } = useRecordingState();
+  const { isRecording, isPaused } = useRecordingState();
   const recordingRef = useRef(isRecording);
   recordingRef.current = isRecording;
   const popupKeyRef = useRef<string | null>(null);
@@ -257,6 +258,99 @@ export function WorkspaceRunner() {
       void stop.then((unlisten) => unlisten());
     };
   }, [isRecording]);
+
+  // Meeting seems over: show the countdown card, which stops and saves unless you keep recording.
+  useEffect(() => {
+    const settings = readWorkspace('autoStop');
+    if (!isRecording || isPaused || !settings.enabled) return;
+    const startedAt = Date.now();
+    const key = `ending:${startedAt}`;
+    let lastMic: number | null = null;
+    let lastOther: number | null = null;
+    let seenOtherApp = false;
+    let releasedAt: number | null = null;
+    let snoozeUntil = 0;
+    let cardShown = false;
+
+    const hideCard = () => {
+      if (!cardShown) return;
+      cardShown = false;
+      void invoke('meeting_popup_hide').catch(() => undefined);
+    };
+
+    const speech = listen<{ speaker: string; is_partial: boolean }>('transcript-update', ({ payload }) => {
+      if (payload.is_partial) return;
+      if (payload.speaker === 'mic') lastMic = Date.now();
+      else lastOther = Date.now();
+      // Someone is talking again: the meeting isn't over after all.
+      hideCard();
+    });
+
+    const actions = listen<{ action: string; key: string }>('meeting-popup-action', ({ payload }) => {
+      if (payload.key !== key) return;
+      cardShown = false;
+      if (payload.action !== 'stop') {
+        snoozeUntil = Date.now() + 10 * 60_000;
+        // The call app has to be seen on the mic again before its leaving counts a second time.
+        seenOtherApp = false;
+        releasedAt = null;
+      }
+    });
+
+    const check = async () => {
+      try {
+        const mic = await invoke<{ supported: boolean; in_use: boolean }>('meeting_mic_use');
+        if (mic.supported && mic.in_use) {
+          seenOtherApp = true;
+          releasedAt = null;
+        } else if (mic.supported && seenOtherApp && releasedAt === null) {
+          releasedAt = Date.now();
+        }
+      } catch {
+        // No mic signal on this computer; the other signs still work.
+      }
+      const now = Date.now();
+      if (cardShown || now < snoozeUntil) return;
+      const end = readWorkspace('pendingEvent')?.end;
+      const reason = endReason({
+        now,
+        startedAt,
+        lastMicSpeech: lastMic,
+        lastOtherSpeech: lastOther,
+        seenOtherApp,
+        otherAppReleasedAt: releasedAt,
+        calendarEnd: end ? new Date(end).getTime() : null,
+        maxHours: readWorkspace('autoStop').maxHours,
+      });
+      if (!reason) return;
+      cardShown = true;
+      try {
+        await invoke('meeting_popup_show', {
+          meeting: {
+            key,
+            kind: 'ending',
+            countdownSecs: 30,
+            title: 'Looks like your meeting ended',
+            people: reason,
+            start: new Date(now).toISOString(),
+            end: new Date(now).toISOString(),
+          },
+        });
+      } catch {
+        cardShown = false;
+        snoozeUntil = Date.now() + 10 * 60_000;
+        void osNotify('Is your meeting over?', `${reason} Minuet is still recording.`);
+      }
+    };
+    const timer = setInterval(() => void check(), 10_000);
+
+    return () => {
+      clearInterval(timer);
+      hideCard();
+      void speech.then((unlisten) => unlisten());
+      void actions.then((unlisten) => unlisten());
+    };
+  }, [isRecording, isPaused]);
 
   // A later meeting contradicted an earlier decision: say so right away, with a link to the meeting.
   useEffect(() => {

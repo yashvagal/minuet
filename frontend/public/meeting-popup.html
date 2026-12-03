@@ -87,6 +87,10 @@
     .primary { background: var(--ink); color: var(--paper); border: 1px solid var(--ink); }
     .primary:hover { background: #2B3A2F; }
     .primary .rec { width: 8px; height: 8px; border-radius: 50%; background: var(--honey); }
+    .primary .stop { width: 8px; height: 8px; border-radius: 2px; background: var(--paper); }
+    /* The ending card's bar runs down to the stop instead of filling toward a start. */
+    .card.ending .progress { transition: width 1s linear; }
+    .card.ending .when { color: var(--moss); font-weight: 600; }
     .secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); }
     .secondary:hover { background: var(--sage); }
     .hidden { display: none !important; }
@@ -122,6 +126,8 @@
         <button id="join" class="btn primary hidden" type="button"><span class="rec"></span>Join and take notes</button>
         <button id="start" class="btn primary" type="button"><span class="rec"></span>Take notes</button>
         <button id="startOnly" class="btn secondary hidden" type="button">Just take notes</button>
+        <button id="stopNow" class="btn primary hidden" type="button"><span class="stop"></span>Stop now</button>
+        <button id="keep" class="btn secondary hidden" type="button">Keep recording</button>
       </div>
     </div>
   </div>
