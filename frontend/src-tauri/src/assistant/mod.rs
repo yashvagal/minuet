@@ -4,6 +4,8 @@
 
 pub mod audit;
 pub mod commands;
+pub mod ocr;
+pub mod slides;
 pub mod snapshot;
 pub mod workspace_store;
 

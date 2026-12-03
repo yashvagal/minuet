@@ -66,7 +66,7 @@ export const DEFAULTS: WorkspaceData = {
   notesReadyNotified: [],
 };
 
-export type Snapshot = { id: string; at: string };
+export type Snapshot = { id: string; at: string; /** Text read from a slide the slide catcher kept. */ text?: string };
 
 type Key = keyof WorkspaceData;
 type Listener = () => void;

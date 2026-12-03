@@ -3,6 +3,7 @@
 import { StartWithWindows } from '@/components/StartWithWindows';
 import { ImportMeetings } from '@/components/ImportMeetings';
 import { SpeakerNamesSettings } from '@/components/SpeakerNamesSettings';
+import { SlideCatcherSettings } from '@/components/SlideCatcherSettings';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { startTour } from '@/components/workspace/AppTour';
 import { ArrowLeft, Settings2, Mic, Database as DatabaseIcon, SparkleIcon, FlaskConical, Keyboard, Plug, CalendarDays, UserRound, ShieldCheck } from 'lucide-react';
@@ -158,6 +159,7 @@ export default function SettingsPage() {
             </TabsContent>
             <TabsContent value="recording">
               <RecordingSettings />
+              <SlideCatcherSettings />
             </TabsContent>
             <TabsContent value="Transcriptionmodels">
               <TranscriptSettings

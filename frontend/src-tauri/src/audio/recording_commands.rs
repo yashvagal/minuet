@@ -426,6 +426,7 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
     // Flip recording live + reset per-session flags (speech-detected latch,
     // mic-recovery budget). Shared with the other start path — see helper.
     finalize_recording_start();
+    crate::assistant::slides::start(&app);
     drop(engine_lifecycle_guard);
 
     // Start optimized parallel transcription task and store handle
@@ -613,6 +614,7 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
     // Flip recording live + reset per-session flags (speech-detected latch,
     // mic-recovery budget). Shared with the other start path — see helper.
     finalize_recording_start();
+    crate::assistant::slides::start(&app);
     drop(engine_lifecycle_guard);
 
     // Start optimized parallel transcription task and store handle

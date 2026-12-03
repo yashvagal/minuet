@@ -9,10 +9,13 @@ use tauri::{AppHandle, Manager, Runtime};
 
 const MAX_WIDTH: u32 = 1920;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Snapshot {
     pub id: String,
     pub at: String,
+    /// Text read from a caught slide.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 fn dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
@@ -34,7 +37,7 @@ fn file_for<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<PathBuf, String>
 }
 
 #[cfg(target_os = "windows")]
-fn capture_main_screen() -> Result<(u32, u32, Vec<u8>), String> {
+pub(crate) fn capture_main_screen() -> Result<(u32, u32, Vec<u8>), String> {
     use windows_sys::Win32::Graphics::Gdi::{
         BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SelectObject,
         BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS, SRCCOPY,
@@ -86,7 +89,7 @@ fn capture_main_screen() -> Result<(u32, u32, Vec<u8>), String> {
 /// macOS: the built-in screencapture tool (the same Screen Recording permission Minuet already needs for call
 /// audio). The temporary file sits in the user's private temp folder for a moment and is deleted right away.
 #[cfg(target_os = "macos")]
-fn capture_main_screen() -> Result<(u32, u32, Vec<u8>), String> {
+pub(crate) fn capture_main_screen() -> Result<(u32, u32, Vec<u8>), String> {
     const NEEDS_PERMISSION: &str =
         "Couldn't capture the screen. Allow Minuet in System Settings > Privacy & Security > Screen Recording, then try again.";
     let path = std::env::temp_dir().join(format!("minuet-snapshot-{}-{:08x}.jpg", std::process::id(), rand::random::<u32>()));
@@ -109,11 +112,11 @@ fn capture_main_screen() -> Result<(u32, u32, Vec<u8>), String> {
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-fn capture_main_screen() -> Result<(u32, u32, Vec<u8>), String> {
+pub(crate) fn capture_main_screen() -> Result<(u32, u32, Vec<u8>), String> {
     Err("Screen snapshots are available on Windows and Mac for now.".into())
 }
 
-fn to_jpeg(width: u32, height: u32, rgb: Vec<u8>) -> Result<Vec<u8>, String> {
+pub(crate) fn to_jpeg(width: u32, height: u32, rgb: Vec<u8>) -> Result<Vec<u8>, String> {
     let image = image::RgbImage::from_raw(width, height, rgb).ok_or("Screen capture had the wrong size")?;
     let image = if width > MAX_WIDTH {
         let new_height = (height as u64 * MAX_WIDTH as u64 / width as u64) as u32;
@@ -145,16 +148,20 @@ pub async fn snapshot_capture<R: Runtime>(app: AppHandle<R>, window: tauri::Webv
     let jpeg = tauri::async_runtime::spawn_blocking(move || to_jpeg(width, height, rgb))
         .await
         .map_err(|e| e.to_string())??;
-    let sealed = crate::security::encrypt(&jpeg)?;
+    save(&app, &jpeg, None)
+}
 
+/// Seals and stores a JPEG, returning its new id.
+pub(crate) fn save<R: Runtime>(app: &AppHandle<R>, jpeg: &[u8], text: Option<String>) -> Result<Snapshot, String> {
+    let sealed = crate::security::encrypt(jpeg)?;
     let now = chrono::Utc::now();
     let id = format!("{}-{:08x}", now.format("%Y%m%d%H%M%S"), rand::random::<u32>());
-    let path = file_for(&app, &id)?;
+    let path = file_for(app, &id)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     std::fs::write(&path, sealed).map_err(|e| format!("Couldn't save the snapshot: {e}"))?;
-    Ok(Snapshot { id, at: now.to_rfc3339() })
+    Ok(Snapshot { id, at: now.to_rfc3339(), text })
 }
 
 /// The picture as a data URL for an <img>.

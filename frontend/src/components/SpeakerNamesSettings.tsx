@@ -55,7 +55,7 @@ export function SpeakerNamesSettings() {
   else state = `Needs a one-time ${status.model_mb} MB download.`;
 
   return (
-    <div className="mt-4 max-w-3xl rounded-xl border border-gray-200 bg-white p-5">
+    <div className="mt-4 rounded-xl border border-gray-200 bg-white p-5">
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-ink">Tell speakers apart</p>

@@ -13,6 +13,7 @@ import { duePromiseReminder, openLineFor } from '@/lib/workspace/promises';
 import { claimPendingEvent, hasCalendar, refreshCalendar } from '@/lib/workspace/calendar';
 import { loadWorkspace, readWorkspace, updateWorkspace, writeWorkspace } from '@/lib/workspace/store';
 import type { CalendarEvent } from '@/lib/workspace/types';
+import type { Snapshot } from '@/lib/workspace/store';
 import { startNotesFor } from './UpcomingMeetings';
 
 const CALENDAR_EVERY_MS = 5 * 60_000;
@@ -219,6 +220,20 @@ export function WorkspaceRunner() {
       void stopListening.then((stop) => stop());
     };
   }, [router]);
+
+  // The slide catcher (Rust) keeps a picture and its text; it joins the live notes like a manual snapshot.
+  useEffect(() => {
+    const stop = listen<{ snapshot: Snapshot; replaces: string | null }>('slide-caught', async ({ payload }) => {
+      await updateWorkspace('liveNotes', (live) => {
+        const base = live ?? { text: '', startedAt: new Date().toISOString() };
+        const kept = (base.snapshots ?? []).filter((s) => s.id !== payload.replaces);
+        return { ...base, snapshots: [...kept, payload.snapshot] };
+      });
+    });
+    return () => {
+      void stop.then((unlisten) => unlisten());
+    };
+  }, []);
 
   // Once notes are running, the card has done its job.
   useEffect(() => {

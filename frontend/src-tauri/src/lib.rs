@@ -673,6 +673,8 @@ pub fn run() {
             assistant::snapshot::snapshot_capture,
             assistant::snapshot::snapshot_image,
             assistant::snapshot::snapshot_delete,
+            assistant::slides::slides_get,
+            assistant::slides::slides_set,
             assistant::audit::audit_record,
             assistant::audit::audit_list,
             assistant::audit::audit_export_csv,

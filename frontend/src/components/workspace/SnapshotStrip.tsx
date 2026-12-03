@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { Trash2, X } from 'lucide-react';
+import { Copy, Trash2, X } from 'lucide-react';
 import type { Snapshot } from '@/lib/workspace/store';
 
 const images = new Map<string, string>();
@@ -37,7 +37,7 @@ function Thumb({ shot, onOpen }: { shot: Snapshot; onOpen: () => void }) {
       <div className="h-16 w-28 overflow-hidden rounded-md border border-gray-200 bg-gray-100">
         {src && <img src={src} alt="" className="h-full w-full object-cover transition-opacity group-hover:opacity-90" />}
       </div>
-      <p className="mt-1 font-mono text-[11px] text-gray-500">{time}</p>
+      <p className="mt-1 font-mono text-[11px] text-gray-500">{shot.text ? `Slide · ${time}` : time}</p>
     </button>
   );
 }
@@ -78,6 +78,17 @@ export function SnapshotStrip({ shots, onDelete, className = '' }: { shots: Snap
             <div className="flex min-h-0 flex-1 items-center justify-center" onClick={() => setOpen(null)}>
               {src && <img src={src} alt="Screen snapshot" onClick={(e) => e.stopPropagation()} className="max-h-full max-w-full rounded-lg object-contain shadow-2xl" />}
             </div>
+            {open?.text && (
+              <div className="mx-auto mt-3 flex w-full max-w-3xl items-start gap-3 rounded-lg bg-white/10 p-3 text-white">
+                <p className="max-h-28 min-w-0 flex-1 overflow-y-auto whitespace-pre-line text-sm leading-relaxed">{open.text}</p>
+                <button
+                  onClick={() => void navigator.clipboard.writeText(open.text ?? '')}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20"
+                >
+                  <Copy className="h-4 w-4" /> Copy text
+                </button>
+              </div>
+            )}
           </DialogPrimitive.Content>
         </DialogPrimitive.Portal>
       </DialogPrimitive.Root>

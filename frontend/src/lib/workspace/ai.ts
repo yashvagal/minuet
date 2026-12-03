@@ -70,6 +70,20 @@ export async function loadMeeting(meetingId: string): Promise<MeetingBundle | nu
 
 const TRANSCRIPT_LIMIT = 60_000;
 
+const SLIDES_LIMIT = 6_000;
+
+/**
+ * Text from the slides caught during a meeting. Right after a recording the slides may still be on the live
+ * notepad (they move to the meeting a moment later), so those count too.
+ */
+export function slidesText(meetingId: string): string {
+  let shots = readWorkspace('snapshots')[meetingId] ?? [];
+  if (!shots.some((s) => s.text)) shots = readWorkspace('liveNotes')?.snapshots ?? [];
+  const texts = shots.filter((s) => s.text?.trim()).map((s, i) => `Slide ${i + 1}:\n${s.text!.trim()}`);
+  const joined = texts.join('\n\n');
+  return joined.length > SLIDES_LIMIT ? `${joined.slice(0, SLIDES_LIMIT)}\n[slides cut for length]` : joined;
+}
+
 export function meetingAsText(meeting: MeetingBundle, link?: MeetingLink, options: { transcript?: boolean } = {}): string {
   const parts: string[] = [`# ${meeting.title}`, `Date: ${new Date(meeting.started_at).toLocaleString()}`];
   if (meeting.duration_minutes) parts.push(`Length: ${Math.round(meeting.duration_minutes)} minutes`);
@@ -78,6 +92,8 @@ export function meetingAsText(meeting: MeetingBundle, link?: MeetingLink, option
   }
   const myNotes = readWorkspace('myNotes')[meeting.id] || meeting.notes_markdown;
   if (myNotes) parts.push(`## My notes (written by me during the meeting)\n${myNotes}`);
+  const slides = slidesText(meeting.id);
+  if (slides) parts.push(`## Slides shown (text read from the screen)\n${slides}`);
   if (meeting.summary_markdown) parts.push(`## Summary\n${meeting.summary_markdown}`);
   if (options.transcript !== false && meeting.transcript.length) {
     let text = meeting.transcript.map((line) => `${line.speaker ? `${line.speaker}: ` : ''}${line.text}`).join('\n');
@@ -128,6 +144,8 @@ export async function summaryContext(meetingId: string, title: string): Promise<
     '- Lines marked "Speaker 1", "Speaker 2" and so on are different voices on the call, told apart by sound. Use a real name for one only when the transcript or the invite makes it clear who it is.',
     spellings.size && `- Spell these names and terms exactly as written: ${Array.from(spellings).slice(0, 120).join(', ')}.`,
     p.about && `- About ${p.name || 'the user'}: ${p.about}`,
+    slidesText(meetingId) &&
+      `- Slides shown during the meeting (text read from the screen; use it for names, numbers and terms, and note decisions only if the transcript confirms them):\n${slidesText(meetingId)}`,
   ];
   return lines.filter(Boolean).join('\n');
 }
