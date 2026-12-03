@@ -56,6 +56,7 @@ pub mod dictation;
 pub mod integrations;
 pub mod meeting_popup;
 pub mod import_meetings;
+pub mod report;
 pub mod autostart;
 pub mod summary;
 pub mod tray;
@@ -839,6 +840,7 @@ pub fn run() {
             summary::summary_engine::engine_commands::summary_engine_get,
             import_meetings::import_meeting,
             import_meetings::import_pick_files,
+            report::report_week,
             integrations::integrations_send_brief,
             audio::speaker_names::speaker_names_get,
             audio::speaker_names::speaker_names_set,
