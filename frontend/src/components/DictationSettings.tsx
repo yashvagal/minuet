@@ -30,6 +30,7 @@ interface DictationSettingsValue {
   edit_shortcut: string;
   auto_learn: boolean;
   allow_cloud_ai: boolean;
+  use_meeting_notes: boolean;
 }
 
 interface DictationStatus {
@@ -315,6 +316,15 @@ export function DictationSettings() {
                   disabled={saving}
                   onChange={(edit_shortcut) => save({ ...settings, edit_shortcut })}
                 />
+                <div className="mt-4">
+                  <Row
+                    title="Write from my meeting notes"
+                    text={<>Select an email, hold <b>{prettyShortcut(settings.edit_shortcut)}</b> and say &quot;reply with what we agreed&quot;. Minuet finds the meeting it&apos;s about and uses its real dates, numbers and promises. Notes stay on this computer unless cloud AI is allowed below.</>}
+                    checked={settings.use_meeting_notes ?? true}
+                    disabled={saving}
+                    onChange={(use_meeting_notes) => save({ ...settings, use_meeting_notes })}
+                  />
+                </div>
               </div>
             )}
           </div>

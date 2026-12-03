@@ -20,6 +20,7 @@
 mod capture;
 mod focus;
 pub mod history;
+pub mod meeting_context;
 mod overlay;
 mod paste;
 pub mod settings;
@@ -537,9 +538,21 @@ async fn edit_by_voice<R: Runtime>(app: &AppHandle<R>, settings: &DictationSetti
     let selection = tauri::async_runtime::spawn_blocking(paste::copy_selection)
         .await
         .map_err(|e| format!("Copy task failed: {e}"))??;
-    overlay::set(app, "transcribing", if selection.is_some() { "Editing" } else { "Writing" });
-    let system = text::edit_system_prompt(&settings.dictionary, selection.is_some());
-    let prompt = text::edit_user_prompt(&instruction, selection.as_deref());
+    let meetings = if settings.use_meeting_notes {
+        let candidates = meeting_context::load_candidates(&pool).await;
+        let query = format!("{instruction}\n{}", selection.as_deref().unwrap_or(""));
+        meeting_context::pick(&query, &candidates)
+    } else {
+        None
+    };
+    let label = match (meetings.is_some(), selection.is_some()) {
+        (true, _) => "Writing from your notes",
+        (false, true) => "Editing",
+        (false, false) => "Writing",
+    };
+    overlay::set(app, "transcribing", label);
+    let system = text::edit_system_prompt(&settings.dictionary, selection.is_some(), meetings.is_some());
+    let prompt = text::edit_user_prompt(&instruction, selection.as_deref(), meetings.as_deref());
     let reply = crate::assistant::complete_with_summary_model(app, &pool, &system, &prompt, Some(EDIT_TIMEOUT))
         .await
         .map_err(|e| {

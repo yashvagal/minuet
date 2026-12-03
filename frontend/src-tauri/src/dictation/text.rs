@@ -163,23 +163,32 @@ Rules:\n\
 }
 
 /// System prompt for edit by voice.
-pub fn edit_system_prompt(dictionary: &[DictionaryEntry], has_selection: bool) -> String {
+pub fn edit_system_prompt(dictionary: &[DictionaryEntry], has_selection: bool, has_meetings: bool) -> String {
     let task = if has_selection {
-        "You edit text. Apply the spoken instruction to the selected text and output only the full replacement text, with no quotes or notes."
+        "You edit text. Apply the spoken instruction to the selected text and output only the full replacement text, with no quotes or notes. If the instruction asks for a reply to the selected text, output only the reply."
     } else {
         "You write text on request. Write exactly what the spoken instruction asks for and output only that text, with no quotes or notes."
     };
+    let meetings = if has_meetings {
+        "\nNotes from the user's own meetings are included. Take dates, numbers, names, decisions and promises from them exactly. Use only what fits the instruction, don't mention the notes themselves, and if they don't cover something, leave it out rather than guess."
+    } else {
+        ""
+    };
     format!(
-        "{task}\nKeep the language of the original. Do not invent facts.{}",
+        "{task}{meetings}\nKeep the language of the original. Do not invent facts.{}",
         dictionary_line(dictionary)
     )
 }
 
-pub fn edit_user_prompt(instruction: &str, selection: Option<&str>) -> String {
-    match selection {
-        Some(selected) => format!("Instruction: {instruction}\n\nSelected text:\n<<<\n{selected}\n>>>"),
-        None => format!("Instruction: {instruction}"),
+pub fn edit_user_prompt(instruction: &str, selection: Option<&str>, meetings: Option<&str>) -> String {
+    let mut out = format!("Instruction: {instruction}");
+    if let Some(selected) = selection {
+        out.push_str(&format!("\n\nSelected text:\n<<<\n{selected}\n>>>"));
     }
+    if let Some(notes) = meetings {
+        out.push_str(&format!("\n\nFrom my meeting notes:\n<<<\n{notes}\n>>>"));
+    }
+    out
 }
 
 /// Drops wrappers some models add ("Here is the text:", surrounding quotes or code fences).

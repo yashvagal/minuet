@@ -92,6 +92,8 @@ pub struct DictationSettings {
     pub auto_learn: bool,
     /// Allows polish and edit by voice to use a cloud summary model. Off by default: dictation stays on this computer.
     pub allow_cloud_ai: bool,
+    /// Edit by voice can read your meeting notes, so replies and drafts use what was really said.
+    pub use_meeting_notes: bool,
 }
 
 impl Default for DictationSettings {
@@ -111,6 +113,7 @@ impl Default for DictationSettings {
             edit_shortcut: DEFAULT_EDIT_SHORTCUT.to_string(),
             auto_learn: true,
             allow_cloud_ai: false,
+            use_meeting_notes: true,
         }
     }
 }
