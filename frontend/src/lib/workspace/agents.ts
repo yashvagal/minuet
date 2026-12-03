@@ -6,6 +6,7 @@ import { autoDraftOverdue, openLineFor, promiseViews } from './promises';
 import { dueLabel, isoDay } from './promiseLogic';
 import { invoke } from '@tauri-apps/api/core';
 import { newId, readWorkspace, updateWorkspace } from './store';
+import { checkDecisionConflicts, openConflicts } from './decisions';
 
 export type AgentScope = 'meeting' | 'event' | 'week' | 'day';
 
@@ -46,6 +47,13 @@ export const AGENTS: AgentDefinition[] = [
     scope: 'meeting',
     description: 'Keeps a record of what was decided, by whom, and why.',
     autoByDefault: false,
+  },
+  {
+    id: 'conflicts',
+    name: 'Decision conflict alerts',
+    scope: 'meeting',
+    description: 'Warns you when a meeting decides something that contradicts an earlier decision, like a date, price or owner that changed, with both decisions side by side.',
+    autoByDefault: true,
   },
   {
     id: 'crm',
@@ -165,6 +173,14 @@ export async function runMeetingAgent(agentId: string, meetingId: string): Promi
     await runActions(meeting, context);
     return readWorkspace('agentRuns').actions?.[meetingId]?.output ?? '';
   }
+  if (agentId === 'conflicts') {
+    const { output, found, model } = await checkDecisionConflicts(meeting);
+    await saveRun('conflicts', meetingId, output, model);
+    if (found.length && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('minuet-decision-conflict', { detail: found }));
+    }
+    return output;
+  }
   if (agentId === 'enhance') {
     const mine = readWorkspace('myNotes')[meetingId] || meeting.notes_markdown;
     if (!mine?.trim()) {
@@ -222,6 +238,7 @@ const DAILY_PROMPT = [
   '## Since last time: 2-5 bullets on what happened in my recent meetings (decisions, numbers, names), most important first.',
   '## You owe: my promises that are due soon or late, with the person and the day.',
   "## Waiting on: what others owe me that is late.",
+  '## Decisions that changed: only if any are listed below, one line each; leave this section out when there are none.',
   'Use only the material below. Keep it short. If a section has nothing, write "Nothing."',
 ].join(' ');
 
@@ -272,6 +289,12 @@ export async function runDaily(now = new Date()): Promise<string> {
     `Recent meetings:\n${recentText.join('\n\n---\n\n') || 'No meetings since the last workday.'}`,
     `My promises due soon or late:\n${mine.map(promiseLine).join('\n') || 'None.'}`,
     `Others' late promises to me:\n${theirs.map(promiseLine).join('\n') || 'None.'}`,
+    `Decisions that changed (a later meeting contradicts an earlier one):\n${
+      openConflicts()
+        .slice(0, 6)
+        .map((c) => `- ${c.why} (${c.meetingTitle}; earlier in ${c.earlier.title})`)
+        .join('\n') || 'None.'
+    }`,
   ].join('\n\n');
 
   const reply = await complete(BASE_SYSTEM, `${material}\n\n${DAILY_PROMPT}`);

@@ -39,6 +39,10 @@ export interface WorkspaceData {
   sharing: import('./types').SharingSettings;
   /** Meetings already announced with a "notes ready" notification. */
   notesReadyNotified: string[];
+  /** Decisions found in each meeting's notes, for checking later meetings against them. */
+  decisionIndex: Record<string, import('./types').DecisionEntry>;
+  /** Later decisions that contradict earlier ones. */
+  decisionConflicts: import('./types').DecisionConflict[];
 }
 
 export const DEFAULTS: WorkspaceData = {
@@ -64,6 +68,8 @@ export const DEFAULTS: WorkspaceData = {
   profile: { name: '', role: '', company: '', about: '' },
   sharing: { slackWebhook: '', webhooks: [], notifiedMeetings: [] },
   notesReadyNotified: [],
+  decisionIndex: {},
+  decisionConflicts: [],
 };
 
 export type Snapshot = { id: string; at: string; /** Text read from a slide the slide catcher kept. */ text?: string };
@@ -194,5 +200,7 @@ export async function forgetMeetings(ids: string[]): Promise<void> {
   const keep = <T,>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([id]) => !gone.has(id)));
   await updateWorkspace('myNotes', keep);
   await updateWorkspace('snapshots', keep);
+  await updateWorkspace('decisionIndex', keep);
+  await updateWorkspace('decisionConflicts', (list) => list.filter((c) => !gone.has(c.meetingId) && !gone.has(c.earlier.meetingId)));
   await updateWorkspace('agentRuns', (runs) => Object.fromEntries(Object.entries(runs).map(([agent, perMeeting]) => [agent, keep(perMeeting)])));
 }

@@ -132,3 +132,16 @@ export type SharingSettings = {
   webhooks: string[];
   notifiedMeetings: string[];
 };
+
+export type DecisionEntry = { title: string; at: string; decisions: string[] };
+
+export type DecisionConflict = {
+  id: string;
+  meetingId: string;
+  meetingTitle: string;
+  at: string;
+  decision: string;
+  earlier: { meetingId: string; title: string; at: string; decision: string };
+  why: string;
+  dismissed: boolean;
+};

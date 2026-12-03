@@ -3,9 +3,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { invoke } from '@tauri-apps/api/core';
-import { ChevronLeft, ChevronRight, Copy, Loader2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageShell } from '@/components/workspace/PageShell';
+import { dismissConflict } from '@/lib/workspace/decisions';
+import { useWorkspace } from '@/lib/workspace/store';
 
 type MeetingStats = {
   id: string;
@@ -85,6 +87,8 @@ export default function ReportPage() {
   const [offset, setOffset] = useState(0);
   const [report, setReport] = useState<WeekReport | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [conflictList] = useWorkspace('decisionConflicts');
+  const conflicts = conflictList.filter((c) => !c.dismissed);
   const start = useMemo(() => weekStart(offset), [offset]);
   const label = offset === 0 ? 'this week' : offset === -1 ? 'last week' : rangeLabel(start);
 
@@ -169,6 +173,26 @@ export default function ReportPage() {
               ))}
             </div>
           </section>
+
+          {conflicts.length > 0 && (
+            <section>
+              <h2 className="mb-3 text-sm font-medium text-ink">Decisions that changed</h2>
+              <ul className="divide-y divide-gray-100 rounded-xl border border-honey bg-white">
+                {conflicts.map((c) => (
+                  <li key={c.id} className="flex items-start gap-3 px-4 py-3">
+                    <button type="button" onClick={() => router.push(`/meeting-details?id=${c.meetingId}`)} className="min-w-0 flex-1 text-left focus:outline-none focus-visible:underline">
+                      <p className="text-sm font-medium text-ink">{c.why}</p>
+                      <p className="mt-1 text-sm text-gray-700">Now: {c.decision} <span className="text-gray-500">({c.meetingTitle})</span></p>
+                      <p className="text-sm text-gray-700">Before: {c.earlier.decision} <span className="text-gray-500">({c.earlier.title}, {new Date(c.earlier.at).toLocaleDateString([], { month: 'short', day: 'numeric' })})</span></p>
+                    </button>
+                    <button type="button" onClick={() => void dismissConflict(c.id)} aria-label="Dismiss" title="Dismiss" className="shrink-0 rounded-md p-1.5 text-gray-500 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-moss">
+                      <X className="h-4 w-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {flagged.length > 0 && (
             <section>

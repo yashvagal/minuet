@@ -12,7 +12,7 @@ import { notifyWebhooks } from '@/lib/workspace/sharing';
 import { duePromiseReminder, openLineFor } from '@/lib/workspace/promises';
 import { claimPendingEvent, hasCalendar, refreshCalendar } from '@/lib/workspace/calendar';
 import { loadWorkspace, readWorkspace, updateWorkspace, writeWorkspace } from '@/lib/workspace/store';
-import type { CalendarEvent } from '@/lib/workspace/types';
+import type { CalendarEvent, DecisionConflict } from '@/lib/workspace/types';
 import type { Snapshot } from '@/lib/workspace/store';
 import { startNotesFor } from './UpcomingMeetings';
 
@@ -219,6 +219,24 @@ export function WorkspaceRunner() {
       clearInterval(timer);
       void stopListening.then((stop) => stop());
     };
+  }, [router]);
+
+  // A later meeting contradicted an earlier decision: say so right away, with a link to the meeting.
+  useEffect(() => {
+    const onConflict = (event: Event) => {
+      const found = (event as CustomEvent<DecisionConflict[]>).detail ?? [];
+      const first = found[0];
+      if (!first) return;
+      const more = found.length > 1 ? ` (+${found.length - 1} more)` : '';
+      toast.warning('A decision changed', {
+        description: `${first.why}${more}. Earlier: ${first.earlier.title}.`,
+        duration: 15_000,
+        action: { label: 'Open', onClick: () => router.push(`/meeting-details?id=${first.meetingId}`) },
+      });
+      void osNotify('A decision changed', `${first.why}${more}`);
+    };
+    window.addEventListener('minuet-decision-conflict', onConflict);
+    return () => window.removeEventListener('minuet-decision-conflict', onConflict);
   }, [router]);
 
   // The slide catcher (Rust) keeps a picture and its text; it joins the live notes like a manual snapshot.
