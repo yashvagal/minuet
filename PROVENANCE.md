@@ -49,3 +49,4 @@ The dictation module was type-checked with `cargo check` against Tauri 2.11.1 an
 - `frontend/src-tauri/src/import_meetings.rs` and `frontend/src/lib/workspace/importParse.ts`: written from scratch. They read the plain export files people save from other notetakers (Markdown, TXT, SRT, VTT); no other product's code or private format is used.
 - Daily brief (`agents.ts`, `cloud/src/index.ts`): written from scratch.
 - Dictation that knows your meetings (`dictation/meeting_context.rs`), the week report (`report.rs`, `app/report`) and the slide catcher (`assistant/slides.rs`, `assistant/ocr.rs`): written from scratch. Slide text is read with the operating system's own OCR (Windows.Media.Ocr through the `windows` crate, Apple's Vision framework through `objc2-vision`, MIT).
+- Meeting coach scorecard (`report.rs` coach metrics, `lib/workspace/coach.ts`) and decision conflict alerts (`lib/workspace/decisions.ts`): written from scratch.

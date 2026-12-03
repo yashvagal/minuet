@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { PageShell } from '@/components/workspace/PageShell';
 import { dismissConflict } from '@/lib/workspace/decisions';
 import { useWorkspace } from '@/lib/workspace/store';
+import { type CoachStats, type WeekCoach, weekCoach, weekFocus } from '@/lib/workspace/coach';
 
 type MeetingStats = {
   id: string;
@@ -20,6 +21,7 @@ type MeetingStats = {
   decisions: number;
   next_steps: number;
   could_be_async: string | null;
+  coach: CoachStats;
 };
 
 type WeekReport = { from: string; to: string; meetings: MeetingStats[]; total_minutes: number; my_talk_share: number | null };
@@ -82,10 +84,50 @@ function TalkBar({ value }: { value: number | null }) {
   );
 }
 
+function CoachSection({ now, before }: { now: WeekCoach | null; before: WeekCoach | null }) {
+  if (!now) return null;
+  const focus = weekFocus(now);
+  const rows: { label: string; value: string; was: string | null; better: boolean | null }[] = [
+    {
+      label: 'Your share of the talking, per call',
+      value: now.share !== null ? `${Math.round(now.share * 100)}%` : '-',
+      was: before?.share != null ? `${Math.round(before.share * 100)}%` : null,
+      better: null,
+    },
+    { label: 'Longest stretch talking', value: hours(now.monologue / 60), was: before ? hours(before.monologue / 60) : null, better: before ? now.monologue <= before.monologue : null },
+    { label: 'Questions per call', value: now.questions.toFixed(1), was: before ? before.questions.toFixed(1) : null, better: before ? now.questions >= before.questions : null },
+    { label: 'Times you cut in per call', value: now.interruptions.toFixed(1), was: before ? before.interruptions.toFixed(1) : null, better: before ? now.interruptions <= before.interruptions : null },
+    { label: 'Filler words per minute', value: now.fillers.toFixed(1), was: before ? before.fillers.toFixed(1) : null, better: before ? now.fillers <= before.fillers : null },
+  ];
+  return (
+    <section>
+      <h2 className="mb-3 text-sm font-medium text-ink">How you came across</h2>
+      <div className="rounded-xl border border-gray-200 bg-white">
+        {focus && <p className="border-b border-gray-100 bg-sage px-4 py-3 text-sm text-ink rounded-t-xl">Focus this week: {focus}</p>}
+        <dl className="divide-y divide-gray-100">
+          {rows.map((r) => (
+            <div key={r.label} className="flex items-center justify-between gap-4 px-4 py-2.5">
+              <dt className="text-sm text-gray-700">{r.label}</dt>
+              <dd className="text-sm tabular-nums text-ink">
+                {r.value}
+                {r.was !== null && r.was !== r.value && (
+                  <span className={`ml-2 text-xs ${r.better === null ? 'text-gray-500' : r.better ? 'text-moss' : 'text-gray-500'}`}>last week {r.was}</span>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="px-4 pb-3 text-xs text-gray-500">Averaged over {now.meetings} call{now.meetings === 1 ? '' : 's'} with your voice in them. Each meeting&apos;s scorecard is under its Agents tab.</p>
+      </div>
+    </section>
+  );
+}
+
 export default function ReportPage() {
   const router = useRouter();
   const [offset, setOffset] = useState(0);
   const [report, setReport] = useState<WeekReport | null>(null);
+  const [previous, setPrevious] = useState<WeekReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [conflictList] = useWorkspace('decisionConflicts');
   const conflicts = conflictList.filter((c) => !c.dismissed);
@@ -97,7 +139,13 @@ export default function ReportPage() {
     setError(null);
     try {
       const end = new Date(start.getTime() + 7 * DAY_MS);
-      setReport(await invoke<WeekReport>('report_week', { from: start.toISOString(), to: end.toISOString() }));
+      const before = new Date(start.getTime() - 7 * DAY_MS);
+      const [now, last] = await Promise.all([
+        invoke<WeekReport>('report_week', { from: start.toISOString(), to: end.toISOString() }),
+        invoke<WeekReport>('report_week', { from: before.toISOString(), to: start.toISOString() }).catch(() => null),
+      ]);
+      setReport(now);
+      setPrevious(last);
     } catch (e) {
       setError(typeof e === 'string' ? e : "Couldn't build the report.");
     }
@@ -173,6 +221,8 @@ export default function ReportPage() {
               ))}
             </div>
           </section>
+
+          <CoachSection now={weekCoach(report.meetings)} before={previous ? weekCoach(previous.meetings) : null} />
 
           {conflicts.length > 0 && (
             <section>

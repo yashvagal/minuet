@@ -221,6 +221,43 @@ export function WorkspaceRunner() {
     };
   }, [router]);
 
+  // Live coaching hints (opt-in): a long stretch of you talking, and a nudge to settle next steps near the end.
+  useEffect(() => {
+    if (!isRecording || !readWorkspace('coachNudges')) return;
+    let runStart: number | null = null;
+    let nudgedRun = false;
+    let heardNextSteps = false;
+    let endNudged = false;
+    const NEXT_STEPS = /\b(next steps?|action items?|follow[- ]up|i'?ll send|we'?ll send|by (monday|tuesday|wednesday|thursday|friday)|who owns|owner)\b/i;
+    const stop = listen<{ text: string; speaker: string; audio_start_time: number; audio_end_time: number; is_partial: boolean }>('transcript-update', ({ payload }) => {
+      if (payload.is_partial) return;
+      if (NEXT_STEPS.test(payload.text)) heardNextSteps = true;
+      if (payload.speaker !== 'mic') {
+        runStart = null;
+        nudgedRun = false;
+        return;
+      }
+      if (runStart === null) runStart = payload.audio_start_time;
+      if (!nudgedRun && payload.audio_end_time - runStart >= 180) {
+        nudgedRun = true;
+        void osNotify("You've talked for 3 minutes straight", 'A good moment to pause and ask a question.');
+      }
+    });
+    const endTimer = setInterval(() => {
+      const end = readWorkspace('pendingEvent')?.end;
+      if (!end || endNudged || heardNextSteps) return;
+      const left = new Date(end).getTime() - Date.now();
+      if (left > 0 && left <= 5 * 60_000) {
+        endNudged = true;
+        void osNotify('5 minutes left', 'No next steps yet. Agree on who does what by when.');
+      }
+    }, 30_000);
+    return () => {
+      clearInterval(endTimer);
+      void stop.then((unlisten) => unlisten());
+    };
+  }, [isRecording]);
+
   // A later meeting contradicted an earlier decision: say so right away, with a link to the meeting.
   useEffect(() => {
     const onConflict = (event: Event) => {

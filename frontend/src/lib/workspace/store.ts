@@ -43,6 +43,8 @@ export interface WorkspaceData {
   decisionIndex: Record<string, import('./types').DecisionEntry>;
   /** Later decisions that contradict earlier ones. */
   decisionConflicts: import('./types').DecisionConflict[];
+  /** Live coaching hints while a meeting records (off unless turned on). */
+  coachNudges: boolean;
 }
 
 export const DEFAULTS: WorkspaceData = {
@@ -70,6 +72,7 @@ export const DEFAULTS: WorkspaceData = {
   notesReadyNotified: [],
   decisionIndex: {},
   decisionConflicts: [],
+  coachNudges: false,
 };
 
 export type Snapshot = { id: string; at: string; /** Text read from a slide the slide catcher kept. */ text?: string };

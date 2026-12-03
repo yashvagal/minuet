@@ -843,6 +843,7 @@ pub fn run() {
             import_meetings::import_meeting,
             import_meetings::import_pick_files,
             report::report_week,
+            report::coach_meeting,
             integrations::integrations_send_brief,
             audio::speaker_names::speaker_names_get,
             audio::speaker_names::speaker_names_set,

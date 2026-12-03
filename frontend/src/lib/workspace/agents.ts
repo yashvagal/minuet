@@ -7,6 +7,7 @@ import { dueLabel, isoDay } from './promiseLogic';
 import { invoke } from '@tauri-apps/api/core';
 import { newId, readWorkspace, updateWorkspace } from './store';
 import { checkDecisionConflicts, openConflicts } from './decisions';
+import { COACH_PROMPT, coachChecks, coachStats, scorecardMarkdown } from './coach';
 
 export type AgentScope = 'meeting' | 'event' | 'week' | 'day';
 
@@ -66,8 +67,8 @@ export const AGENTS: AgentDefinition[] = [
     id: 'coach',
     name: 'Meeting coach',
     scope: 'meeting',
-    description: 'Candid feedback on how you ran the conversation, with moments quoted.',
-    autoByDefault: false,
+    description: 'After each call, a scorecard measured from the transcript (talk share, longest stretch, questions, cutting in, filler words, next steps), two quoted moments and one thing to try next time.',
+    autoByDefault: true,
   },
   {
     id: 'brief',
@@ -179,6 +180,19 @@ export async function runMeetingAgent(agentId: string, meetingId: string): Promi
     if (found.length && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('minuet-decision-conflict', { detail: found }));
     }
+    return output;
+  }
+  if (agentId === 'coach') {
+    const stats = await coachStats(meetingId);
+    if (!stats || (stats.my_talk_share === null && stats.questions === 0)) {
+      const output = 'Not enough of your own speech in this meeting to coach on.';
+      await saveRun('coach', meetingId, output);
+      return output;
+    }
+    const scorecard = scorecardMarkdown(coachChecks(stats, meeting.action_items.length));
+    const reply = await complete(BASE_SYSTEM, `${context}\n\nScorecard for Me:\n${scorecard}\n\n${COACH_PROMPT}`);
+    const output = `${scorecard}\n\n${reply.text.trim()}`;
+    await saveRun('coach', meetingId, output, reply.model);
     return output;
   }
   if (agentId === 'enhance') {
