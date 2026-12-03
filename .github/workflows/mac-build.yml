@@ -39,6 +39,20 @@ jobs:
           cargo build --release --manifest-path llama-helper/Cargo.toml --features metal
           mkdir -p frontend/src-tauri/binaries
           cp target/release/llama-helper "frontend/src-tauri/binaries/llama-helper-$triple"
+      # A static Apple Silicon ffmpeg (OSXExperts build) for importing audio files; the build script uses this copy.
+      - name: Fetch ffmpeg
+        run: |
+          set -euo pipefail
+          triple=$(rustc -vV | sed -n 's/^host: //p')
+          curl -fL --retry 5 --retry-delay 15 --retry-all-errors -o ffmpeg.zip https://www.osxexperts.net/ffmpeg91arm.zip
+          mkdir -p ffmpeg-x && unzip -o -q ffmpeg.zip -d ffmpeg-x
+          bin=$(find ffmpeg-x -type f -name ffmpeg -perm -u+x | head -1)
+          [ -n "$bin" ] || bin=$(find ffmpeg-x -type f -name ffmpeg | head -1)
+          cp "$bin" "frontend/src-tauri/binaries/ffmpeg-$triple"
+          chmod +x "frontend/src-tauri/binaries/ffmpeg-$triple"
+          xattr -c "frontend/src-tauri/binaries/ffmpeg-$triple" || true
+          "frontend/src-tauri/binaries/ffmpeg-$triple" -version | head -1
+          rm -rf ffmpeg.zip ffmpeg-x
       - name: Install frontend packages
         working-directory: frontend
         run: pnpm install --frozen-lockfile

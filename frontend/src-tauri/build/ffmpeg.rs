@@ -131,7 +131,7 @@ fn get_ffmpeg_url_for_target(target: &str) -> Result<String, String> {
     } else if target.contains("apple") {
         if target.contains("aarch64") {
             // Apple Silicon (M1/M2/M3)
-            "https://www.osxexperts.net/ffmpeg80arm.zip"
+            "https://www.osxexperts.net/ffmpeg91arm.zip"
         } else {
             // Intel Mac
             "https://evermeet.cx/ffmpeg/ffmpeg-8.0.1.zip"
