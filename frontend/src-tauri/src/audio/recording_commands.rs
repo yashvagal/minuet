@@ -97,6 +97,7 @@ fn finalize_recording_start() {
     IS_RECORDING.store(true, Ordering::SeqCst);
     MIC_FALLBACK_FAILED_ATTEMPTS.store(0, Ordering::SeqCst); // fresh mic-recovery budget per session
     reset_speech_detected_flag(); // reset speech-detected emit latch for the new session
+    crate::audio::speaker_names::reset_session(); // a new call: tell its voices apart from scratch
 }
 
 // Global recording manager and transcription task to keep them alive during recording

@@ -42,7 +42,7 @@ pub struct TranscriptUpdate {
     pub audio_start_time: f64, // Seconds from recording start (e.g., 125.3)
     pub audio_end_time: f64,   // Seconds from recording start (e.g., 128.6)
     pub duration: f64,          // Segment duration in seconds (e.g., 3.3)
-    /// "mic" (Me) or "system" (Them): which side was louder during this speech segment.
+    /// "mic" (Me), or the call audio: "system", or "system:N" when speaker names tell the voices apart.
     pub speaker: String,
 }
 
@@ -150,11 +150,20 @@ pub fn start_transcription_task<R: Runtime>(
                             }
 
                             let chunk_timestamp = chunk.timestamp;
-                            let chunk_speaker = match chunk.device_type {
-                                crate::audio::recording_state::DeviceType::System => "system",
-                                crate::audio::recording_state::DeviceType::Microphone => "mic",
-                            };
                             let chunk_duration = chunk.data.len() as f64 / chunk.sample_rate as f64;
+                            let chunk_speaker = match chunk.device_type {
+                                // Call audio: which voice on the call (system:1, system:2 ...) when speaker names are on.
+                                crate::audio::recording_state::DeviceType::System => {
+                                    crate::audio::speaker_names::label_for_call_audio(
+                                        &app_clone,
+                                        &chunk.data,
+                                        chunk_timestamp,
+                                        chunk_timestamp + chunk_duration,
+                                    )
+                                    .await
+                                }
+                                crate::audio::recording_state::DeviceType::Microphone => "mic".to_string(),
+                            };
 
                             // Transcribe with provider-agnostic approach
                             match transcribe_chunk_with_provider(
@@ -221,7 +230,7 @@ pub fn start_transcription_task<R: Runtime>(
                                             audio_start_time,
                                             audio_end_time,
                                             duration: chunk_duration,
-                                            speaker: chunk_speaker.to_string(),
+                                            speaker: chunk_speaker.clone(),
                                         };
 
                                         if let Err(e) = app_clone.emit("transcript-update", &update)

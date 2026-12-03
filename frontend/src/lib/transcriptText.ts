@@ -1,4 +1,5 @@
 import type { Transcript } from '@/types';
+import { speakerDisplay, unnamedVoices } from './speakers';
 
 export type SpellingEntry = { term: string; sounds_like: string[] };
 
@@ -8,12 +9,8 @@ function clock(seconds: number | undefined, fallback: string): string {
   return `[${Math.floor(total / 60).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}]`;
 }
 
-function speakerLabel(speaker: string | undefined): string | null {
-  const name = speaker?.trim();
-  if (!name) return null;
-  if (name === 'mic') return 'Me';
-  if (name === 'system') return 'Them';
-  return name;
+function speakerLabel(speaker: string | undefined, voiceCount: number): string | null {
+  return speakerDisplay(speaker, voiceCount);
 }
 
 function escapeRegExp(text: string): string {
@@ -46,8 +43,9 @@ export function transcriptTurns(transcripts: Transcript[], dictionary: SpellingE
     const text = applySpellings(current.parts.join(' ').replace(/\s+/g, ' ').trim(), dictionary);
     if (text) lines.push(`${current.start} ${current.label ? `${current.label}: ` : ''}${text}`);
   };
+  const voiceCount = unnamedVoices(transcripts.map((t) => t.speaker)).length;
   for (const t of transcripts) {
-    const label = speakerLabel(t.speaker);
+    const label = speakerLabel(t.speaker, voiceCount);
     if (current && label !== null && label === current.label) {
       current.parts.push(t.text);
       continue;

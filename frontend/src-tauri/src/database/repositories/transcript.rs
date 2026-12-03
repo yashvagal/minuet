@@ -6,6 +6,11 @@ use uuid::Uuid;
 
 pub struct TranscriptsRepository;
 
+/// Labels the live pipeline produces: "mic", "system", or "system:N" (a voice told apart by speaker names).
+fn valid_live_speaker(s: &str) -> bool {
+    s == "mic" || s == "system" || s.strip_prefix("system:").map(|n| !n.is_empty() && n.len() <= 2 && n.bytes().all(|b| b.is_ascii_digit())).unwrap_or(false)
+}
+
 impl TranscriptsRepository {
     /// Saves a new meeting and its associated transcript segments.
     /// This function uses a transaction to ensure that either both the meeting
@@ -57,7 +62,7 @@ impl TranscriptsRepository {
             .bind(segment.audio_start_time)
             .bind(segment.audio_end_time)
             .bind(segment.duration)
-            .bind(segment.speaker.as_deref().filter(|s| *s == "mic" || *s == "system"))
+            .bind(segment.speaker.as_deref().filter(|s| valid_live_speaker(s)))
             .execute(&mut *transaction)
             .await;
 

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { CalendarEvent, MeetingLink } from '../types';
 import { readWorkspace, updateWorkspace, useWorkspace, writeWorkspace } from '../store';
 import { fetchCallaEvents, fetchIcalEvents } from './sources';
+import { autoNameSpeakers } from '../speakerNames';
 
 const PAST_DAYS = 1;
 const NEXT_DAYS = 14;
@@ -137,6 +138,7 @@ export async function claimPendingEvent(meetings: { id: string; title: string; s
   const { startedAt: _ignored, ...link } = pending;
   await updateWorkspace('meetingLinks', (links) => ({ ...links, [match.id]: link }));
   await writeWorkspace('pendingEvent', null);
+  void autoNameSpeakers(match.id, link);
 }
 
 export function formatTimeRange(event: { start: string; end: string; allDay?: boolean }): string {

@@ -43,3 +43,8 @@ The dictation module was type-checked with `cargo check` against Tauri 2.11.1 an
 - Every in-app and repo mention of the original project was removed (About page, privacy link, version strings, Cargo authors, docs, update scripts). The original copyright and MIT notice stay in LICENSE.md and THIRD_PARTY_NOTICES.md, as the license requires, and the app shows them under About > Open-source licenses.
 - The archived `backend/` folder and its stale submodule entry were deleted.
 - ffmpeg downloads at build time now come straight from each build's publisher (Gyan's codexffmpeg release for Windows, the same file byte for byte).
+
+## Dec 2, 2026: speaker names, meeting import, daily brief
+- `frontend/src-tauri/src/audio/diarization.rs` and `speaker_names.rs`: written from scratch for Minuet. The filterbank follows the published Kaldi fbank recipe the WeSpeaker models expect; the model file (CC-BY-4.0) is downloaded at runtime and checked against its SHA-256. No voice fingerprints are stored.
+- `frontend/src-tauri/src/import_meetings.rs` and `frontend/src/lib/workspace/importParse.ts`: written from scratch. They read the plain export files people save from other notetakers (Markdown, TXT, SRT, VTT); no other product's code or private format is used.
+- Daily brief (`agents.ts`, `cloud/src/index.ts`): written from scratch.

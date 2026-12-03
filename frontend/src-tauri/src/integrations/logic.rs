@@ -176,6 +176,12 @@ pub async fn load_meeting(pool: &SqlitePool, meeting_id: &str) -> Result<Option<
     .await?;
     let mut transcript = Vec::with_capacity(rows.len());
     let mut last_end: Option<f64> = None;
+    let voices: std::collections::HashSet<String> = rows
+        .iter()
+        .filter_map(|r| r.try_get::<Option<String>, _>("speaker").ok().flatten())
+        .filter(|s| s.starts_with("system:"))
+        .collect();
+    let one_voice = voices.len() <= 1;
     for r in rows {
         let text: String = r.try_get("transcript").unwrap_or_default();
         if text.trim().is_empty() {
@@ -186,7 +192,7 @@ pub async fn load_meeting(pool: &SqlitePool, meeting_id: &str) -> Result<Option<
         }
         transcript.push(TranscriptLine {
             at: r.try_get("timestamp").unwrap_or_default(),
-            speaker: r.try_get::<Option<String>, _>("speaker").ok().flatten().map(|s| speaker_label(&s)),
+            speaker: r.try_get::<Option<String>, _>("speaker").ok().flatten().map(|s| if one_voice && s.starts_with("system:") { "Them".to_string() } else { speaker_label(&s) }),
             text: text.trim().to_string(),
         });
     }
@@ -210,7 +216,10 @@ fn speaker_label(raw: &str) -> String {
     match raw {
         "mic" => "Me".into(),
         "system" => "Them".into(),
-        other => other.to_string(),
+        other => match other.strip_prefix("system:") {
+            Some(n) => format!("Speaker {n}"),
+            None => other.to_string(),
+        },
     }
 }
 

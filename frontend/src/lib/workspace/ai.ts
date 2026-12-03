@@ -125,6 +125,7 @@ export async function summaryContext(meetingId: string, title: string): Promise<
     me && `- "Me" in the transcript is ${me}. Write their name, not "Me" or a company, as the owner of their tasks.`,
     others.length &&
       `- Invited from the calendar: ${others.map((a) => (a.name ? `${a.name} <${a.email}>` : a.email)).join('; ')}. "Them" lines are these people; speaker labels are approximate.`,
+    '- Lines marked "Speaker 1", "Speaker 2" and so on are different voices on the call, told apart by sound. Use a real name for one only when the transcript or the invite makes it clear who it is.',
     spellings.size && `- Spell these names and terms exactly as written: ${Array.from(spellings).slice(0, 120).join(', ')}.`,
     p.about && `- About ${p.name || 'the user'}: ${p.about}`,
   ];

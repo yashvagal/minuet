@@ -52,6 +52,7 @@ Models are not bundled. Minuet downloads the one the user picks, and each keeps 
 | Parakeet TDT 0.6B v2/v3 (ONNX) | huggingface.co/istupakov, converted from NVIDIA | CC-BY-4.0 (attribute NVIDIA) |
 | Qwen 3.5 2B/4B (GGUF) | huggingface.co/unsloth | See the model card |
 | Gemma 3 1B/4B (GGUF) | huggingface.co/bartowski | Gemma Terms of Use |
+| WeSpeaker ResNet34 speaker model, VoxCeleb (ONNX), for telling speakers apart | github.com/k2-fsa/sherpa-onnx releases, from github.com/wenet-e2e/wespeaker | CC-BY-4.0 (attribute the WeSpeaker authors) |
 
 ## Packages
 

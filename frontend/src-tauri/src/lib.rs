@@ -623,6 +623,7 @@ pub fn run() {
 
             // Start with Windows in the tray (on by default once); login launches stay hidden
             autostart::init(_app.handle());
+            audio::speaker_names::prefetch(_app.handle());
 
             Ok(())
         })
@@ -839,6 +840,10 @@ pub fn run() {
             import_meetings::import_meeting,
             import_meetings::import_pick_files,
             integrations::integrations_send_brief,
+            audio::speaker_names::speaker_names_get,
+            audio::speaker_names::speaker_names_set,
+            audio::speaker_names::speaker_names_download,
+            audio::speaker_names::transcripts_rename_speaker,
             summary::summary_engine::engine_commands::summary_engine_set,
             summary::summary_engine::engine_commands::summary_engine_test,
             openrouter::get_openrouter_models,

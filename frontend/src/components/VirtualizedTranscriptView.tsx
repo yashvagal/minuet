@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useReducer, startTransition, useEffect, useState, memo } from "react";
+import { useCallback, useMemo, useRef, useReducer, startTransition, useEffect, useState, memo } from "react";
 import { UpcomingMeetings } from '@/components/workspace/UpcomingMeetings';
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useAutoScroll } from "@/hooks/useAutoScroll";
@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { RecordingStatusBar } from "./RecordingStatusBar";
 import { motion, AnimatePresence } from "framer-motion";
 import { TranscriptSegmentData } from "@/types";
+import { speakerDisplay, unnamedVoices } from '@/lib/speakers';
 
 export interface VirtualizedTranscriptViewProps {
     /** Transcript segments to display */
@@ -65,13 +66,11 @@ function cleanStopWords(text: string): string {
 }
 
 /** "Me", "Them" or the speaker's name at each change of speaker; nothing for older meetings without labels. */
-function speakerLabelFor(segments: TranscriptSegmentData[], index: number): string | null {
+function speakerLabelFor(segments: TranscriptSegmentData[], index: number, voiceCount: number): string | null {
     const speaker = segments[index]?.speaker?.trim();
     if (!speaker) return null;
     if (index > 0 && segments[index - 1]?.speaker?.trim() === speaker) return null;
-    if (speaker === 'mic') return 'Me';
-    if (speaker === 'system') return 'Them';
-    return speaker;
+    return speakerDisplay(speaker, voiceCount);
 }
 
 // Memoized transcript segment component
@@ -148,6 +147,8 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
     const scrollRef = useRef<HTMLDivElement>(null);
     // Ref for infinite scroll trigger element
     const loadMoreTriggerRef = useRef<HTMLDivElement>(null);
+
+    const voiceCount = useMemo(() => unnamedVoices(segments.map((s) => s.speaker)).length, [segments]);
 
     // Force re-render without flushSync (avoids React warning)
     const [, rerender] = useReducer((x: number) => x + 1, 0);
@@ -295,7 +296,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                         {virtualizer.getVirtualItems().map((virtualRow) => {
                             const segment = segments[virtualRow.index];
                             const isStreaming = streamingSegmentId === segment.id;
-                            const label = speakerLabelFor(segments, virtualRow.index);
+                            const label = speakerLabelFor(segments, virtualRow.index, voiceCount);
 
                             return (
                                 <div
@@ -359,7 +360,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                     <div className="space-y-1">
                         {segments.map((segment, index) => {
                             const isStreaming = streamingSegmentId === segment.id;
-                            const label = speakerLabelFor(segments, index);
+                            const label = speakerLabelFor(segments, index, voiceCount);
 
                             return (
                                 <motion.div

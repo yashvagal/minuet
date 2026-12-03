@@ -4,6 +4,7 @@ import { Transcript, TranscriptSegmentData } from '@/types';
 import { TranscriptView } from '@/components/TranscriptView';
 import { VirtualizedTranscriptView } from '@/components/VirtualizedTranscriptView';
 import { TranscriptButtonGroup } from './TranscriptButtonGroup';
+import { SpeakerNamesBar } from './SpeakerNamesBar';
 import { useMemo } from 'react';
 
 interface TranscriptPanelProps {
@@ -78,6 +79,10 @@ export function TranscriptPanel({
           onRefetchTranscripts={onRefetchTranscripts}
         />
       </div>
+
+      {meetingId && !isRecording && (
+        <SpeakerNamesBar meetingId={meetingId} segments={convertedSegments} onRenamed={onRefetchTranscripts} />
+      )}
 
       {/* Transcript content - use virtualized view for better performance */}
       <div className="flex-1 overflow-hidden pb-4">
