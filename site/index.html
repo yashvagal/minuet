@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <title>Minuet: meeting notes, in step with you</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Minuet is an AI notepad for meetings. Jot a few words; Minuet listens to your laptop's audio and finishes your notes. No bot joins your call. Private beta on Windows.">
+<meta name="description" content="Minuet is an AI notepad for meetings. Jot a few words; Minuet listens to your laptop's audio and finishes your notes. No bot joins your call. Free beta for Windows and Mac.">
 <meta property="og:title" content="Minuet: meeting notes, in step with you">
-<meta property="og:description" content="An AI notepad for meetings. No bot joins your call. Private beta on Windows.">
+<meta property="og:description" content="An AI notepad for meetings. No bot joins your call. Free beta for Windows and Mac.">
 <meta name="theme-color" content="#1E2A21">
 <link rel="canonical" href="https://minuet.studiko.app/">
 <meta property="og:url" content="https://minuet.studiko.app/">
@@ -27,6 +27,7 @@ a{color:#1E2A21}a:hover{color:#3D5A3A}
 @keyframes mn-marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 @keyframes mn-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes mn-pulse{0%{box-shadow:0 0 0 0 rgba(243,201,105,.7)}70%{box-shadow:0 0 0 10px rgba(243,201,105,0)}100%{box-shadow:0 0 0 0 rgba(243,201,105,0)}}
+.mn-dl{transition:transform .2s ease,box-shadow .2s ease}.mn-dl:hover{transform:translateY(-2px)}.mn-dl:focus-visible{outline:3px solid #F3C969;outline-offset:3px}
 .mn-lift{transition:transform .25s ease,box-shadow .25s ease}
 .mn-lift:hover{transform:translateY(-4px);box-shadow:0 18px 36px rgba(30,42,33,.10)}
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
@@ -46,29 +47,21 @@ a{color:#1E2A21}a:hover{color:#3D5A3A}
 <a href="#privacy" style="text-decoration: none;">Privacy</a>
 <a href="#pricing" style="text-decoration: none;">Pricing</a>
 <a href="#faq" style="text-decoration: none;">FAQ</a>
-<a href="#beta" style="text-decoration: none; background: #1E2A21; color: #FFFFFF; padding: 11px 18px; border-radius: 999px; font-weight: 600; min-height: 44px; box-sizing: border-box; display: inline-flex; align-items: center;">Request an invite</a>
+<a href="#download" style="text-decoration: none; background: #1E2A21; color: #FFFFFF; padding: 11px 18px; border-radius: 999px; font-weight: 600; min-height: 44px; box-sizing: border-box; display: inline-flex; align-items: center;">Download</a>
 </div>
 </nav>
 </header>
 
 <section id="top" style="position: relative; overflow: hidden;">
 <div style="max-width: 940px; margin: 0 auto; padding: 44px 24px 36px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 20px;">
-<p style="margin: 0; display: inline-flex; align-items: center; gap: 10px; font-size: 14px; color: #4E5448; background: #FFFFFF; border: 1px solid #E4DFD3; padding: 7px 14px 7px 8px; border-radius: 999px; animation: mn-rise .6s ease both;"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; background: #F3C969; color: #1E2A21; padding: 3px 9px; border-radius: 999px; font-weight: 500;">Private beta</span>Windows now, Mac next</p>
+<p style="margin: 0; display: inline-flex; align-items: center; gap: 10px; font-size: 14px; color: #4E5448; background: #FFFFFF; border: 1px solid #E4DFD3; padding: 7px 14px 7px 8px; border-radius: 999px; animation: mn-rise .6s ease both;"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; background: #F3C969; color: #1E2A21; padding: 3px 9px; border-radius: 999px; font-weight: 500;">Free beta</span>For Windows and Mac</p>
 <h1 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(44px, 6.4vw, 86px); line-height: 0.95; letter-spacing: -0.045em; animation: mn-rise .7s .08s ease both;">Meeting notes, <span style="background-image: linear-gradient(#F3C969, #F3C969); background-repeat: no-repeat; background-position: 0 86%; background-size: 100% 40%; animation: mn-sweep .9s .7s cubic-bezier(.2,.7,.2,1) both; padding: 0 4px; white-space: nowrap;">in step</span> with you.</h1>
 <p style="margin: 0; font-size: 20px; line-height: 1.5; color: #4E5448; max-width: 36em; animation: mn-rise .7s .16s ease both;">Jot a few words while you talk. Minuet listens to your laptop's audio and turns your shorthand into complete notes the moment the call ends. No bot joins your call.</p>
-<div style="width: 100%; display: flex; justify-content: center; animation: mn-rise .7s .24s ease both;">
-<div data-if="notSubmitted">
-<form aria-label="Request an invite" data-submit="submit" style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; width: 100%; max-width: 520px; background: #FFFFFF; border: 1px solid #D9D3C6; border-radius: 999px; padding: 6px; box-sizing: border-box; box-shadow: 0 10px 30px rgba(30,42,33,0.08);">
-<label for="email-hero" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">Work email</label>
-<input id="email-hero" name="email" type="email" required placeholder="you@company.com" style="flex: 1 1 220px; min-width: 0; height: 46px; box-sizing: border-box; padding: 0 16px; border: none; border-radius: 999px; background: transparent; font: inherit; font-size: 16px; color: #1E2A21;">
-<button type="submit" style="height: 46px; padding: 0 22px; border: none; border-radius: 999px; background: #3D5A3A; color: #FFFFFF; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer;">Request an invite</button>
-</form>
+<div id="download" style="width: 100%; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; scroll-margin-top: 24px; animation: mn-rise .7s .24s ease both;">
+<a href="/download/windows" class="mn-dl" style="text-decoration: none; background: #1E2A21; color: #F6F3EC; padding: 0 24px; border-radius: 999px; font-weight: 600; font-size: 17px; min-height: 54px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 10px; box-shadow: 0 10px 30px rgba(30,42,33,0.16);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"></path><path d="M7 10l5 5 5-5"></path><path d="M5 20h14"></path></svg>Download for Windows</a>
+<a href="/download/mac" class="mn-dl" style="text-decoration: none; background: #FFFFFF; color: #1E2A21; border: 1.5px solid #1E2A21; padding: 0 24px; border-radius: 999px; font-weight: 600; font-size: 17px; min-height: 54px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 10px;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"></path><path d="M7 10l5 5 5-5"></path><path d="M5 20h14"></path></svg>Download for Mac</a>
 </div>
-<div data-if="submitted">
-<p role="status" style="margin: 0; display: inline-flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #D9D3C6; border-radius: 999px; padding: 14px 22px; font-weight: 500; animation: mn-rise .4s ease both;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3D5A3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg>You're on the list. We'll email you when your invite is ready.</p>
-</div>
-</div>
-<p style="margin: 0; font-size: 14px; color: #5A6054; animation: mn-rise .7s .32s ease both;">Invites go out in small batches. Works with Zoom, Google Meet, Teams and any call your computer plays.</p>
+<p style="margin: 0; font-size: 14px; color: #5A6054; animation: mn-rise .7s .32s ease both;">Free during the beta. Windows 10 or 11, or a Mac with Apple silicon (M1 or newer) on macOS 13 or later. Works with Zoom, Google Meet, Teams and any call your computer plays. <a href="#install" style="color: #3D5A3A; text-underline-offset: 3px;">How to install</a></p>
 </div>
 
 <div style="position: relative; max-width: 1140px; margin: 0 auto; padding: 0 24px 64px; box-sizing: border-box;">
@@ -302,16 +295,16 @@ a{color:#1E2A21}a:hover{color:#3D5A3A}
 <div style="max-width: 1200px; margin: 0 auto; padding: 72px 24px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start;">
 <div style="flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 18px;">
 <h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(38px, 5vw, 62px); line-height: 0.95; letter-spacing: -0.04em;">Get in early.</h2>
-<p style="margin: 0; color: #4E5448; font-size: 18px;">Minuet is opening to a small group first. Beta members get:</p>
+<p style="margin: 0; color: #4E5448; font-size: 18px;">Minuet is free while it's in beta. Leave your email and you'll get:</p>
 <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px;">
-<li style="display: flex; gap: 12px; align-items: center;"><span aria-hidden="true" style="flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; background: #F3C969; display: inline-flex; align-items: center; justify-content: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1E2A21" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg></span>The Windows app before anyone else</li>
+<li style="display: flex; gap: 12px; align-items: center;"><span aria-hidden="true" style="flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; background: #F3C969; display: inline-flex; align-items: center; justify-content: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1E2A21" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg></span>New features as soon as they ship</li>
 <li style="display: flex; gap: 12px; align-items: center;"><span aria-hidden="true" style="flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; background: #F3C969; display: inline-flex; align-items: center; justify-content: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1E2A21" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg></span>A direct line to the person building it</li>
 <li style="display: flex; gap: 12px; align-items: center;"><span aria-hidden="true" style="flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; background: #F3C969; display: inline-flex; align-items: center; justify-content: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1E2A21" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg></span>A real say in what gets built next</li>
 </ul>
 </div>
 <div style="flex: 1 1 440px; min-width: 0; background: #FFFFFF; border: 1px solid #E4DFD3; border-radius: 20px; padding: 32px; box-sizing: border-box; box-shadow: 0 24px 50px rgba(30,42,33,0.08);">
 <div data-if="notSubmitted">
-<form aria-label="Join the private beta" data-submit="submit" style="display: flex; flex-direction: column; gap: 14px;">
+<form aria-label="Get beta updates" data-submit="submit" style="display: flex; flex-direction: column; gap: 14px;">
 <div style="display: flex; flex-direction: column; gap: 6px;">
 <label for="beta-name" style="font-size: 14px; font-weight: 500; color: #4E5448;">Name</label>
 <input id="beta-name" name="name" type="text" autocomplete="name" style="height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D3CDBF; border-radius: 10px; background: #FFFFFF; font: inherit; font-size: 16px; color: #1E2A21;">
@@ -335,18 +328,19 @@ a{color:#1E2A21}a:hover{color:#3D5A3A}
 <legend style="font-size: 14px; font-weight: 500; color: #4E5448; margin-bottom: 6px;">Your computer</legend>
 <div style="display: flex; gap: 20px; flex-wrap: wrap;">
 <label style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px;"><input type="radio" name="os" value="windows" checked style="width: 18px; height: 18px; accent-color: #3D5A3A;">Windows</label>
-<label style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px;"><input type="radio" name="os" value="mac" style="width: 18px; height: 18px; accent-color: #3D5A3A;">Mac (waitlist)</label>
+<label style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px;"><input type="radio" name="os" value="mac" style="width: 18px; height: 18px; accent-color: #3D5A3A;">Mac</label>
+<label style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px;"><input type="radio" name="os" value="intel-mac" style="width: 18px; height: 18px; accent-color: #3D5A3A;">Intel Mac (waitlist)</label>
 </div>
 </fieldset>
-<button type="submit" style="height: 52px; border: none; border-radius: 12px; background: #3D5A3A; color: #FFFFFF; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer;">Request an invite</button>
-<p style="margin: 0; font-size: 13px; color: #666B5E;">We'll only use your email to send your invite and beta updates.</p>
+<button type="submit" style="height: 52px; border: none; border-radius: 12px; background: #3D5A3A; color: #FFFFFF; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer;">Send me updates</button>
+<p style="margin: 0; font-size: 13px; color: #666B5E;">We'll only use your email for Minuet updates.</p>
 </form>
 </div>
 <div data-if="submitted">
 <div role="status" style="display: flex; flex-direction: column; gap: 12px; padding: 24px 0; animation: mn-rise .45s ease both;">
 <span aria-hidden="true" style="width: 52px; height: 52px; border-radius: 50%; background: #F3C969; display: inline-flex; align-items: center; justify-content: center; animation: mn-pulse 1.6s ease-out 2;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1E2A21" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg></span>
 <h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 30px; letter-spacing: -0.025em;">You're on the list.</h3>
-<p style="margin: 0; color: #4E5448;">Invites go out in small batches. We'll email you when yours is ready.</p>
+<p style="margin: 0; color: #4E5448;">We'll email you when there's news. In the meantime, <a href="#download" style="color: #3D5A3A;">download Minuet</a>.</p>
 </div>
 </div>
 </div>
@@ -361,10 +355,10 @@ a{color:#1E2A21}a:hover{color:#3D5A3A}
 </div>
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; max-width: 900px;">
 <div style="background: #F6F3EC; border: 1px solid #E4DFD3; border-radius: 20px; padding: 26px; display: flex; flex-direction: column; gap: 16px;">
-<div><h3 style="margin: 0; font-size: 20px; font-weight: 600;">Private beta</h3><p style="margin: 6px 0 0; color: #5A6054; font-size: 15px;">While we're in beta</p></div>
+<div><h3 style="margin: 0; font-size: 20px; font-weight: 600;">Beta</h3><p style="margin: 6px 0 0; color: #5A6054; font-size: 15px;">While we're in beta</p></div>
 <p style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 44px; line-height: 1; letter-spacing: -0.03em;">Free</p>
 <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 16px;"><li style="display: flex; gap: 10px; align-items: flex-start;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3D5A3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 3px;"><path d="M5 12l5 5L20 7"></path></svg><span>Unlimited meetings, transcribed on your laptop</span></li><li style="display: flex; gap: 10px; align-items: flex-start;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3D5A3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 3px;"><path d="M5 12l5 5L20 7"></path></svg><span>Summaries, action items and meeting templates</span></li><li style="display: flex; gap: 10px; align-items: flex-start;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3D5A3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 3px;"><path d="M5 12l5 5L20 7"></path></svg><span>Every meeting stays searchable</span></li><li style="display: flex; gap: 10px; align-items: flex-start;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3D5A3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 3px;"><path d="M5 12l5 5L20 7"></path></svg><span>Dictation into any app</span></li><li style="display: flex; gap: 10px; align-items: flex-start;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3D5A3A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 3px;"><path d="M5 12l5 5L20 7"></path></svg><span>Markdown export, plus Claude and Cairn connections</span></li></ul>
-<a href="#beta" style="margin-top: auto; text-decoration: none; background: #1E2A21; color: #FFFFFF; padding: 12px 20px; border-radius: 999px; font-weight: 600; min-height: 46px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;">Request an invite</a>
+<a href="#download" style="margin-top: auto; text-decoration: none; background: #1E2A21; color: #FFFFFF; padding: 12px 20px; border-radius: 999px; font-weight: 600; min-height: 46px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;">Download free</a>
 </div>
 <div style="background: #1E2A21; color: #F6F3EC; border-radius: 20px; padding: 26px; display: flex; flex-direction: column; gap: 16px; position: relative;">
 <span style="position: absolute; top: 18px; right: 18px; background: #F3C969; color: #1E2A21; font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px;">After the beta</span>
@@ -384,12 +378,12 @@ a{color:#1E2A21}a:hover{color:#3D5A3A}
 </div>
 <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column;">
 <div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Does a bot join my calls?</h3><p style="margin: 0; color: #4E5448;">No. Minuet runs on your laptop and hears what your computer hears, so nothing extra shows up in the call.</p></div>
-<div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Who's in the private beta?</h3><p style="margin: 0; color: #4E5448;">People with a calendar full of calls: founders, investors, sales, advisors and recruiters. Invites go out in small batches.</p></div>
+<div id="install" style="border-top: 1px solid #E4DFD3; padding: 16px 0; scroll-margin-top: 24px;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">My computer warns me when I open it. Is that normal?</h3><p style="margin: 0; color: #4E5448;">Yes. The beta isn't signed with a paid developer certificate yet, so your computer asks once. On Windows, click More info, then Run anyway. On a Mac, open the download, drag Minuet into Applications and open it, then go to System Settings &gt; Privacy &amp; Security and click Open Anyway. After that, allow the microphone and Screen Recording (that's how a Mac lets Minuet hear the call audio).</p></div>
 <div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Which meeting apps does it work with?</h3><p style="margin: 0; color: #4E5448;">Any app that plays audio on your computer, including Zoom, Google Meet, Microsoft Teams and Slack huddles.</p></div>
-<div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">What does it cost?</h3><p style="margin: 0; color: #4E5448;">Free during the private beta. After that, $10 a month or $96 a year. Transcription runs on your computer, so there are no per-minute fees.</p></div>
+<div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">What does it cost?</h3><p style="margin: 0; color: #4E5448;">Free during the beta. After that, $10 a month or $96 a year. Transcription runs on your computer, so there are no per-minute fees.</p></div>
 <div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Where is my data stored?</h3><p style="margin: 0; color: #4E5448;">On your computer. Audio is discarded after transcription. Only the text you choose to enhance is sent to the AI provider you pick, and your notes go online only if you turn on a connection.</p></div>
 <div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Does it work with Claude?</h3><p style="margin: 0; color: #4E5448;">Yes. Turn on Minuet Sync in Settings and add Minuet as a connector in Claude, and Claude can search your meetings, read the notes and pull action items on any device. Notes can also go to a Cairn workspace. Audio is never sent.</p></div>
-<div style="border-top: 1px solid #E4DFD3; border-bottom: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Is there a Mac version?</h3><p style="margin: 0; color: #4E5448;">Windows comes first and Mac follows. Pick Mac on the invite form to join that waitlist.</p></div>
+<div style="border-top: 1px solid #E4DFD3; border-bottom: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Is there a Mac version?</h3><p style="margin: 0; color: #4E5448;">Yes, for Macs with Apple silicon (M1 or newer) on macOS 13 or later. On an older Intel Mac? Pick Intel Mac on the updates form and we'll tell you when it's ready.</p></div>
 </div>
 </div>
 </section>
@@ -400,7 +394,7 @@ a{color:#1E2A21}a:hover{color:#3D5A3A}
 <div aria-hidden="true" style="position: absolute; right: 9%; top: 50%; margin-top: 22px; width: 24px; height: 24px; border-radius: 50%; background: #F6F3EC; animation: mn-bob 3s .8s ease-in-out infinite;"></div>
 <div style="position: relative; max-width: 900px; margin: 0 auto; padding: 72px 24px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 28px;">
 <h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: clamp(36px, 5.2vw, 70px); line-height: 0.95; letter-spacing: -0.045em;">Be in the meeting. Leave with the notes.</h2>
-<a href="#beta" style="text-decoration: none; background: #F3C969; color: #1E2A21; padding: 14px 28px; border-radius: 999px; font-weight: 600; font-size: 17px; min-height: 50px; box-sizing: border-box; display: inline-flex; align-items: center;">Request an invite</a>
+<a href="#download" style="text-decoration: none; background: #F3C969; color: #1E2A21; padding: 14px 28px; border-radius: 999px; font-weight: 600; font-size: 17px; min-height: 50px; box-sizing: border-box; display: inline-flex; align-items: center;">Download Minuet</a>
 </div>
 </section>
 
@@ -423,7 +417,7 @@ a{color:#1E2A21}a:hover{color:#3D5A3A}
 
 <script>
 (function () {
-  // Where invite requests go. See SETUP.md: set this to a Formspree (or similar)
+  // Where update sign-ups go. See SETUP.md: set this to a Formspree (or similar)
   // form endpoint before launch. While it is empty, a submit opens the visitor's
   // email app with the request addressed to CONTACT_EMAIL, so nothing is lost.
   var FORM_ENDPOINT = '';
@@ -477,12 +471,12 @@ a{color:#1E2A21}a:hover{color:#3D5A3A}
       new FormData(form).forEach(function (value, key) { data[key] = value; });
       if (FORM_ENDPOINT) {
         fetch(FORM_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(data) })
-          .catch(function (err) { console.error('Invite request failed', err); });
+          .catch(function (err) { console.error('Sign-up failed', err); });
       } else {
         var lines = Object.keys(data).map(function (k) { return k + ': ' + data[k]; });
         window.location.href = 'mailto:' + CONTACT_EMAIL +
-          '?subject=' + encodeURIComponent('Minuet private beta request') +
-          '&body=' + encodeURIComponent('Please add me to the Minuet private beta.\n\n' + lines.join('\n'));
+          '?subject=' + encodeURIComponent('Minuet beta updates') +
+          '&body=' + encodeURIComponent('Please send me Minuet beta updates.\n\n' + lines.join('\n'));
       }
       set({ submitted: true });
     });
