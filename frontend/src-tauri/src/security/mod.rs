@@ -223,7 +223,7 @@ pub struct UnlockResult {
     pub message: Option<String>,
 }
 
-/// Asks Windows Hello (PIN, face or fingerprint) to confirm it's the signed-in user.
+/// Asks Windows Hello (PIN, face or fingerprint) or, on a Mac, Touch ID or the Mac's password to confirm it's the signed-in user.
 #[tauri::command]
 pub async fn security_unlock<R: Runtime>(window: tauri::WebviewWindow<R>) -> Result<UnlockResult, String> {
     #[cfg(target_os = "windows")]
@@ -233,10 +233,50 @@ pub async fn security_unlock<R: Runtime>(window: tauri::WebviewWindow<R>) -> Res
             .await
             .map_err(|e| e.to_string())?;
     }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = window;
+        return tauri::async_runtime::spawn_blocking(|| touch_id("unlock Minuet"))
+            .await
+            .map_err(|e| e.to_string())?;
+    }
     #[allow(unreachable_code)]
     {
         let _ = window;
-        Ok(UnlockResult { unlocked: false, message: Some("App lock needs Windows Hello, which this computer doesn't have.".into()) })
+        Ok(UnlockResult { unlocked: false, message: Some("App lock needs Windows Hello or Touch ID, which this computer doesn't have.".into()) })
+    }
+}
+
+/// Touch ID, or the Mac's login password when Touch ID isn't available. Blocks until answered, so it runs off the main thread.
+#[cfg(target_os = "macos")]
+fn touch_id(reason: &str) -> Result<UnlockResult, String> {
+    use block2::RcBlock;
+    use objc2::runtime::Bool;
+    use objc2_foundation::{NSError, NSString};
+    use objc2_local_authentication::{LAContext, LAPolicy};
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    // SAFETY: the context lives for this call; the reply block only sends on a channel it owns.
+    unsafe {
+        let context = LAContext::new();
+        if context.canEvaluatePolicy_error(LAPolicy::DeviceOwnerAuthentication).is_err() {
+            return Ok(UnlockResult {
+                unlocked: false,
+                message: Some("This Mac has no login password or Touch ID set up. Add one in System Settings > Touch ID & Password.".into()),
+            });
+        }
+        let (tx, rx) = mpsc::channel::<bool>();
+        let reply = RcBlock::new(move |ok: Bool, _error: *mut NSError| {
+            let _ = tx.send(ok.as_bool());
+        });
+        context.evaluatePolicy_localizedReason_reply(LAPolicy::DeviceOwnerAuthentication, &NSString::from_str(reason), &reply);
+        let verified = rx.recv_timeout(Duration::from_secs(180)).unwrap_or(false);
+        Ok(if verified {
+            UnlockResult { unlocked: true, message: None }
+        } else {
+            UnlockResult { unlocked: false, message: Some("Not verified. Try again.".into()) }
+        })
     }
 }
 

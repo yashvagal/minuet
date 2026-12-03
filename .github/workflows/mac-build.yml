@@ -1,0 +1,68 @@
+# Mac build of Minuet for Apple Silicon (M1 and newer), ad-hoc signed (no paid Apple account), so macOS asks
+# people to allow it once in System Settings > Privacy & Security. Summaries use the Mac's built-in graphics
+# (Metal). Started by hand or by Claude; no schedule. macOS minutes cost more than Windows ones against the free
+# Actions allowance, and runs stop at the $0 limit instead of billing.
+name: mac-build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-build
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          key: mac-arm64
+      - name: Build the llama-helper summary engine (Metal)
+        run: |
+          set -euo pipefail
+          triple=$(rustc -vV | sed -n 's/^host: //p')
+          cargo build --release --manifest-path llama-helper/Cargo.toml --features metal
+          mkdir -p frontend/src-tauri/binaries
+          cp target/release/llama-helper "frontend/src-tauri/binaries/llama-helper-$triple"
+      - name: Install frontend packages
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      # ort-sys copies its runtime libraries into these folders and fails when they are missing.
+      - name: Make the folders ort-sys copies into
+        run: mkdir -p target/release/build/examples target/release/build/deps
+      - name: Build the app
+        working-directory: frontend
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            pnpm tauri build --bundles app,dmg --config src-tauri/tauri.updater.json
+          else
+            pnpm tauri build --bundles app,dmg
+          fi
+      - name: Zip the app as a fallback download
+        run: |
+          set -euo pipefail
+          cd target/release/bundle/macos
+          ditto -c -k --keepParent Minuet.app Minuet-mac-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minuet-mac-arm64
+          retention-days: 14
+          path: |
+            target/release/bundle/dmg/*.dmg
+            target/release/bundle/macos/Minuet-mac-arm64.zip

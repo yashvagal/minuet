@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Lock } from 'lucide-react';
 import { loadWorkspace, readWorkspace, subscribeWorkspace } from '@/lib/workspace/store';
+import { lockMethods, lockName } from '@/lib/platform';
 
 type UnlockResult = { unlocked: boolean; message: string | null };
 
@@ -15,7 +16,7 @@ export async function verifyUser(): Promise<UnlockResult> {
   }
 }
 
-/** Covers the app until Windows Hello confirms it's you, at launch and after idle time. Off unless turned on in Privacy. */
+/** Covers the app until Windows Hello (or Touch ID on a Mac) confirms it's you, at launch and after idle time. Off unless turned on in Privacy. */
 export function AppLock() {
   // Starts covered so nothing shows before the setting has loaded.
   const [state, setState] = useState<'checking' | 'locked' | 'open'>('checking');
@@ -91,7 +92,7 @@ export function AppLock() {
           </div>
           <div>
             <h1 className="font-display text-2xl font-bold tracking-[-0.02em] text-ink">Minuet is locked</h1>
-            <p className="mt-2 text-sm text-gray-600">Confirm it&apos;s you with your PIN, face or fingerprint. Recording keeps going while locked.</p>
+            <p className="mt-2 text-sm text-gray-600">Confirm it&apos;s you with {lockMethods()}. Recording keeps going while locked.</p>
           </div>
           <button
             onClick={() => void unlock()}
@@ -99,7 +100,7 @@ export function AppLock() {
             autoFocus
             className="rounded-full bg-ink px-6 py-2.5 text-sm font-medium text-paper transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 disabled:opacity-60"
           >
-            {busy ? 'Waiting for Windows Hello...' : 'Unlock'}
+            {busy ? `Waiting for ${lockName()}...` : 'Unlock'}
           </button>
           {message && <p className="text-sm text-red-700" role="alert">{message}</p>}
         </div>

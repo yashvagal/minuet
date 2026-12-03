@@ -3,12 +3,12 @@
 <plist version="1.0">
 <dict>
     <key>NSMicrophoneUsageDescription</key>
-    <string>This application needs access to your microphone to record meeting audio.</string>
+    <string>Minuet records your side of the meeting with the microphone so it can write your notes. Audio stays on this Mac.</string>
     <key>NSScreenCaptureUsageDescription</key>
-    <string>This application needs screen recording permission to capture system audio during meetings.</string>
+    <string>Minuet uses Screen Recording to hear the call audio from Zoom, Meet or Teams, and for the screen snapshots you take. Nothing leaves this Mac.</string>
     <key>NSAudioCaptureUsageDescription</key>
-    <string>This application needs permission to capture system audio output for meeting transcription and recording.</string>
-    <key>com.apple.security.device.audio-input</key>
-    <true/>
+    <string>Minuet captures the call audio your Mac plays so it can transcribe the other side of the meeting. Audio stays on this Mac.</string>
+    <key>NSFaceIDUsageDescription</key>
+    <string>Minuet uses Touch ID to unlock when you turn on the app lock in Settings.</string>
 </dict>
 </plist>

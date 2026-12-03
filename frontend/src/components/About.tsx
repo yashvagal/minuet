@@ -9,7 +9,7 @@ const POINTS = [
     { title: 'Stays on your computer', text: 'Audio, transcripts and notes are stored here. Nothing goes to a server unless you turn on a cloud model or Sync.' },
     { title: 'Any model you like', text: 'Use a free local model, or plug in your own key for Claude, OpenAI, Groq or OpenRouter.' },
     { title: 'No bot in your calls', text: 'Minuet listens to your computer audio, so it works with Zoom, Meet, Teams and phone apps.' },
-    { title: 'Dictation everywhere', text: 'Hold Ctrl+Space in any app to talk instead of type.' },
+    { title: 'Dictation everywhere', text: 'Hold the dictation shortcut (Ctrl+Space, or Option+Space on a Mac) in any app to talk instead of type.' },
 ];
 
 export function About() {

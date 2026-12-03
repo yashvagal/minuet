@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { audit, getModelLocation, type ModelLocation } from '@/lib/workspace/privacy';
 import { useWorkspace } from '@/lib/workspace/store';
 import { exportAllMeetings } from '@/lib/workspace/sharing';
+import { keyStoreName, lockMethods, lockName } from '@/lib/platform';
 
 type AuditEntry = { at: string; event: string; detail: string; hash: string };
 type AuditView = { entries: AuditEntry[]; total: number; intact: boolean; restored: number; note: string | null };
@@ -97,8 +98,8 @@ export function PrivacySettings() {
         )}
         <div className="flex items-start justify-between gap-4 border-t border-gray-100 pt-4">
           <div>
-            <p className="flex items-center gap-2 text-sm font-medium text-ink"><Lock className="h-4 w-4 text-moss" /> Lock Minuet with Windows Hello</p>
-            <p className="text-sm text-gray-600">Asks for your PIN, face or fingerprint when Minuet opens and after it sits unused.</p>
+            <p className="flex items-center gap-2 text-sm font-medium text-ink"><Lock className="h-4 w-4 text-moss" /> Lock Minuet with {lockName()}</p>
+            <p className="text-sm text-gray-600">Asks for {lockMethods()} when Minuet opens and after it sits unused.</p>
           </div>
           <Switch
             checked={Boolean(privacy.appLock)}
@@ -106,7 +107,7 @@ export function PrivacySettings() {
               if (v) {
                 const result = await verifyUser();
                 if (!result.unlocked) {
-                  toast.error(result.message ?? 'Windows Hello did not confirm it was you.');
+                  toast.error(result.message ?? `${lockName()} did not confirm it was you.`);
                   return;
                 }
               }
@@ -209,8 +210,8 @@ export function PrivacySettings() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-gray-600">
             An append-only record of exports, deletions, setting changes and anything sent off this computer. It is kept in three
-            places: the encrypted log file, a copy in the encrypted database that can only be added to, and a marker in Windows
-            Credential Manager. If anything is changed or removed outside Minuet, it is caught here and the log is rebuilt.
+            places: the encrypted log file, a copy in the encrypted database that can only be added to, and a marker in{' '}
+            {keyStoreName()}. If anything is changed or removed outside Minuet, it is caught here and the log is rebuilt.
           </p>
           <button
             onClick={async () => {

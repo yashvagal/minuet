@@ -1,5 +1,5 @@
 //! Which program has keyboard focus, so dictation can pick that app's tone.
-//! Only the executable name is read (for example "slack.exe"); window titles and contents are never read.
+//! Only the app's name is read ("slack.exe" on Windows, "slack" on a Mac); window titles and contents are never read.
 
 #[cfg(target_os = "windows")]
 pub fn focused_app_name() -> Option<String> {
@@ -36,7 +36,20 @@ pub fn focused_app_name() -> Option<String> {
     }
 }
 
-#[cfg(not(target_os = "windows"))]
+/// The frontmost app's name as shown in the Dock ("slack", "microsoft outlook"); needs no permission.
+#[cfg(target_os = "macos")]
+pub fn focused_app_name() -> Option<String> {
+    use objc2_app_kit::NSWorkspace;
+    let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
+    let name = app
+        .localizedName()
+        .map(|n| n.to_string())
+        .filter(|n| !n.trim().is_empty())
+        .or_else(|| app.bundleIdentifier().map(|b| b.to_string()))?;
+    Some(name.to_lowercase())
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 pub fn focused_app_name() -> Option<String> {
     None
 }

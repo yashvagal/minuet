@@ -83,9 +83,34 @@ fn capture_main_screen() -> Result<(u32, u32, Vec<u8>), String> {
     }
 }
 
-#[cfg(not(target_os = "windows"))]
+/// macOS: the built-in screencapture tool (the same Screen Recording permission Minuet already needs for call
+/// audio). The temporary file sits in the user's private temp folder for a moment and is deleted right away.
+#[cfg(target_os = "macos")]
 fn capture_main_screen() -> Result<(u32, u32, Vec<u8>), String> {
-    Err("Screen snapshots are available on Windows for now.".into())
+    const NEEDS_PERMISSION: &str =
+        "Couldn't capture the screen. Allow Minuet in System Settings > Privacy & Security > Screen Recording, then try again.";
+    let path = std::env::temp_dir().join(format!("minuet-snapshot-{}-{:08x}.jpg", std::process::id(), rand::random::<u32>()));
+    let status = std::process::Command::new("/usr/sbin/screencapture")
+        .args(["-x", "-m", "-t", "jpg"])
+        .arg(&path)
+        .status()
+        .map_err(|e| format!("Couldn't run the screen capture: {e}"))?;
+    let bytes = std::fs::read(&path);
+    let _ = std::fs::remove_file(&path);
+    let bytes = match (status.success(), bytes) {
+        (true, Ok(bytes)) if !bytes.is_empty() => bytes,
+        _ => return Err(NEEDS_PERMISSION.into()),
+    };
+    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Jpeg)
+        .map_err(|e| format!("Couldn't read the screen capture: {e}"))?
+        .to_rgb8();
+    let (width, height) = image.dimensions();
+    Ok((width, height, image.into_raw()))
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn capture_main_screen() -> Result<(u32, u32, Vec<u8>), String> {
+    Err("Screen snapshots are available on Windows and Mac for now.".into())
 }
 
 fn to_jpeg(width: u32, height: u32, rgb: Vec<u8>) -> Result<Vec<u8>, String> {

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { loadWorkspace, readWorkspace, useWorkspace } from '@/lib/workspace/store';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
+import { dictationKeys } from '@/lib/platform';
 
 /** Start the tour from anywhere (Settings > General has a button). */
 export function startTour() {
@@ -19,6 +20,17 @@ type Step = {
 
 const Key = ({ children }: { children: React.ReactNode }) => (
   <kbd className="rounded border border-gray-200 bg-paper px-1.5 py-0.5 font-mono text-[11px] text-ink">{children}</kbd>
+);
+
+const Keys = ({ keys }: { keys: string[] }) => (
+  <>
+    {keys.map((k, i) => (
+      <React.Fragment key={k}>
+        {i > 0 && ' + '}
+        <Key>{k}</Key>
+      </React.Fragment>
+    ))}
+  </>
 );
 
 const STEPS: Step[] = [
@@ -84,8 +96,8 @@ const STEPS: Step[] = [
     title: 'Dictate anywhere',
     body: (
       <>
-        Hold <Key>Ctrl</Key> + <Key>Space</Key> in any app and speak; Minuet types it in, cleaned up. Select text and hold{' '}
-        <Key>Ctrl</Key> + <Key>Shift</Key> + <Key>Space</Key> to rewrite it by voice. Settings &gt; Dictation has your dictionary,
+        Hold <Keys keys={dictationKeys().hold} /> in any app and speak; Minuet types it in, cleaned up. Select text and hold{' '}
+        <Keys keys={dictationKeys().edit} /> to rewrite it by voice. Settings &gt; Dictation has your dictionary,
         snippets and tone per app.
       </>
     ),
@@ -98,7 +110,7 @@ const STEPS: Step[] = [
   {
     target: 'settings',
     title: 'Privacy and settings',
-    body: 'Everything stays on this computer and is encrypted. In Settings > Privacy you can lock Minuet with Windows Hello, choose local or cloud AI, and see the activity log.',
+    body: 'Everything stays on this computer and is encrypted. In Settings > Privacy you can lock Minuet with Windows Hello or Touch ID, choose local or cloud AI, and see the activity log.',
   },
   {
     title: "You're set",
