@@ -3,7 +3,34 @@ mod ffmpeg;
 #[path = "build/onnxruntime.rs"]
 mod onnxruntime;
 
+/// Stamps the build with its commit and time, shown in Settings > About so testers can tell builds apart
+/// (every build is version 0.1.0).
+fn stamp_build() {
+    let commit = std::env::var("GITHUB_SHA")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            std::process::Command::new("git")
+                .args(["rev-parse", "HEAD"])
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        })
+        .map(|s| s.chars().take(7).collect::<String>())
+        .unwrap_or_else(|| "local".into());
+    let built_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    println!("cargo:rustc-env=MINUET_BUILD_COMMIT={commit}");
+    println!("cargo:rustc-env=MINUET_BUILD_TIME={built_at}");
+    println!("cargo:rerun-if-env-changed=GITHUB_SHA");
+    println!("cargo:rerun-if-changed=../../.git/HEAD");
+}
+
 fn main() {
+    stamp_build();
     // GPU Acceleration Detection and Build Guidance
     detect_and_report_gpu_capabilities();
 

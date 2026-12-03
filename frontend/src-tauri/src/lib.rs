@@ -626,6 +626,7 @@ pub fn run() {
             // Start with Windows in the tray (on by default once); login launches stay hidden
             autostart::init(_app.handle());
             audio::speaker_names::prefetch(_app.handle());
+            std::thread::spawn(summary::summary_engine::sidecar::kill_leftover_helpers);
 
             Ok(())
         })
@@ -848,6 +849,7 @@ pub fn run() {
             meeting_end::meeting_mic_use,
             summary::run_info::summary_run_info,
             summary::run_info::summary_engine_busy,
+            summary::run_info::app_build_info,
             integrations::integrations_send_brief,
             audio::speaker_names::speaker_names_get,
             audio::speaker_names::speaker_names_set,

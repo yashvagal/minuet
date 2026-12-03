@@ -314,7 +314,9 @@ impl SidecarManager {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit()) // Log stderr to main process
-            .env("LLAMA_IDLE_TIMEOUT", self.idle_timeout_secs.to_string());
+            .env("LLAMA_IDLE_TIMEOUT", self.idle_timeout_secs.to_string())
+            // If the handle is dropped without a shutdown (a reset, a cancelled job), take the process with it.
+            .kill_on_drop(true);
 
         #[cfg(target_os = "windows")]
         {
@@ -687,5 +689,25 @@ impl Drop for SidecarManager {
         // Note: Actual cleanup happens in shutdown() method
         // We can't do async work in Drop, so this is best-effort
         log::debug!("SidecarManager dropped");
+    }
+}
+
+/// At startup: end summary engine copies left running by an earlier Minuet that crashed or was killed. They hold
+/// memory and lock their files, which makes the next upgrade fail with "Error opening file for writing".
+pub fn kill_leftover_helpers() {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let _ = std::process::Command::new("taskkill")
+            .args(["/F", "/T", "/IM", "llama-helper.exe", "/IM", "llama-helper-gpu.exe"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("/usr/bin/pkill")
+            .args(["-f", "Minuet.app/Contents/MacOS/llama-helper"])
+            .output();
     }
 }

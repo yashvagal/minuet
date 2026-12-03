@@ -14,11 +14,13 @@ const POINTS = [
 
 export function About() {
     const [currentVersion, setCurrentVersion] = useState<string>('');
+    const [build, setBuild] = useState<{ commit: string; built_at: number } | null>(null);
     const [licenses, setLicenses] = useState<string | null>(null);
     const [showLicenses, setShowLicenses] = useState(false);
 
     useEffect(() => {
         getVersion().then(setCurrentVersion).catch(console.error);
+        invoke<{ commit: string; built_at: number }>('app_build_info').then(setBuild).catch(() => setBuild(null));
     }, []);
 
     const openSite = async () => {
@@ -46,7 +48,14 @@ export function About() {
                 <Image src="/minuet-mark.svg" alt="" width={48} height={48} />
                 <div>
                     <p className="font-display text-[28px] font-bold leading-none tracking-[-0.03em] text-ink">minuet</p>
-                    {currentVersion && <p className="mt-1 font-mono text-xs text-gray-500">Version {currentVersion}</p>}
+                    {currentVersion && (
+                        <p className="mt-1 font-mono text-xs text-gray-500">
+                            Version {currentVersion}
+                            {build && build.built_at > 0 && (
+                                <> · Built {new Date(build.built_at * 1000).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })} ({build.commit})</>
+                            )}
+                        </p>
+                    )}
                 </div>
             </div>
             <p className="text-[15px] leading-relaxed text-gray-700">

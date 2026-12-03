@@ -74,6 +74,22 @@ pub async fn summary_run_info(state: tauri::State<'_, crate::state::AppState>, m
     }))
 }
 
+#[derive(Serialize)]
+pub struct BuildInfo {
+    pub commit: &'static str,
+    /// Seconds since 1970 (UTC) when this copy was built.
+    pub built_at: u64,
+}
+
+/// Which build this is, for Settings > About.
+#[tauri::command]
+pub fn app_build_info() -> BuildInfo {
+    BuildInfo {
+        commit: env!("MINUET_BUILD_COMMIT"),
+        built_at: env!("MINUET_BUILD_TIME").parse().unwrap_or(0),
+    }
+}
+
 /// Agents wait while a meeting is recording or its notes are being written, so the notes always go first.
 #[tauri::command]
 pub async fn summary_engine_busy() -> Result<bool, String> {
