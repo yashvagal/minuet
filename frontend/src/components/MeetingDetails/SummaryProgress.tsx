@@ -67,20 +67,20 @@ export function SummaryProgress({ meetingId }: { meetingId: string }) {
 
   return (
     <div className="flex flex-1 items-center justify-center px-6" role="status" aria-live="polite">
-      <div className="w-full max-w-sm text-center">
-        <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-2 border-indigo-100 border-t-indigo-500 motion-reduce:animate-none" aria-hidden />
-        <p className="font-medium text-gray-900">Writing your notes</p>
-        <p className="mt-1 text-sm text-gray-600">{progress ? progressLine(progress) : 'Getting started'}</p>
+      <div className="w-full max-w-md text-center">
+        <div className="mx-auto mb-5 h-14 w-14 animate-spin rounded-full border-[3px] border-sage border-t-moss motion-reduce:animate-none" aria-hidden />
+        <p className="font-display text-3xl font-bold tracking-[-0.03em] text-ink">Writing your notes</p>
+        <p className="mt-2 text-base text-gray-600">{progress ? progressLine(progress) : 'Getting started'}</p>
         {progress && progress.steps > 1 && (
           <p className="mt-1 text-xs text-gray-500">
             Step {Math.max(1, progress.step)} of {progress.steps}
           </p>
         )}
-        <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
+        <div className="mt-5 h-2 w-full overflow-hidden rounded-full bg-gray-100">
           {pct !== null ? (
-            <div className="h-full rounded-full bg-indigo-500 transition-[width] duration-500" style={{ width: `${pct}%` }} />
+            <div className="h-full rounded-full bg-moss transition-[width] duration-500" style={{ width: `${pct}%` }} />
           ) : (
-            <div className="h-full w-1/3 animate-pulse rounded-full bg-indigo-300 motion-reduce:animate-none" />
+            <div className="h-full w-1/3 animate-pulse rounded-full bg-moss/40 motion-reduce:animate-none" />
           )}
         </div>
         {progress && progress.seconds > 0 && (

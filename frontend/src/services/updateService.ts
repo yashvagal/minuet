@@ -63,7 +63,7 @@ export class UpdateService {
       const currentVersion = await getVersion();
       const update = await check();
 
-      if (update?.available) {
+      if (update?.available && update.version) {
         return {
           available: true,
           currentVersion,

@@ -30,11 +30,11 @@ export function EmptyStateSummary({
       transition={{ duration: 0.3, ease: 'easeOut' }}
       className="flex flex-col items-center justify-center h-full p-8 text-center"
     >
-      <FileText className="mb-4 h-10 w-10 text-gray-400" aria-hidden="true" />
-      <h3 className="mb-1.5 font-display text-xl font-bold tracking-[-0.02em] text-ink">
+      <span className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-sage" aria-hidden="true"><FileText className="h-8 w-8 text-moss" /></span>
+      <h3 className="mb-2 font-display text-3xl font-bold tracking-[-0.03em] text-ink">
         No notes yet
       </h3>
-      <p className="mb-6 max-w-sm text-sm leading-6 text-gray-600">
+      <p className="mb-8 max-w-md text-base leading-7 text-gray-600">
         Write notes from this transcript: what was discussed, what was decided, and who does what next.
       </p>
 
@@ -51,9 +51,9 @@ export function EmptyStateSummary({
               <Button
                 onClick={onGenerate}
                 disabled={!hasModel || isGenerating}
-                className="h-9 gap-2 rounded-full bg-ink px-4 text-paper hover:bg-moss"
+                className="h-12 gap-2 rounded-full bg-ink px-7 text-base font-semibold text-paper hover:bg-moss"
               >
-                <Sparkles className="w-4 h-4" />
+                <Sparkles className="h-5 w-5" />
                 {isGenerating ? 'Writing...' : error ? 'Try again' : 'Write notes'}
               </Button>
             </div>
@@ -67,7 +67,7 @@ export function EmptyStateSummary({
       </TooltipProvider>
 
       {!hasModel && (
-        <p className="mt-3 text-xs text-gray-600">
+        <p className="mt-4 text-sm text-gray-600">
           Pick a summary model in Settings &gt; Summary first.
         </p>
       )}

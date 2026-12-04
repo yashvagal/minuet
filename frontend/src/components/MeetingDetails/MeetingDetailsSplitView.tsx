@@ -3,14 +3,15 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { FileText, Sparkles } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-const STORAGE_KEY = 'minuet.meetingDetails.transcriptPaneRatio';
+// The notes take the main space on the left; the transcript sits in a narrower pane on the right.
+const STORAGE_KEY = 'minuet.meetingDetails.transcriptRightRatio';
 const DEFAULT_RATIO = 0.3;
-const MIN_RATIO = 0.3;
-const MAX_RATIO = 0.5;
+const MIN_RATIO = 0.22;
+const MAX_RATIO = 0.45;
 
 const TABS = [
+  { value: 'summary' as const, label: 'Notes', icon: Sparkles },
   { value: 'transcript' as const, label: 'Transcript', icon: FileText },
-  { value: 'summary' as const, label: 'Summary', icon: Sparkles },
 ];
 
 function readStoredRatio(): number {
@@ -74,7 +75,7 @@ export function MeetingDetailsSplitView({
   const onPointerMove = useCallback((event: React.PointerEvent) => {
     if (!dragging.current || !containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
-    setRatio(clampRatio((event.clientX - rect.left) / rect.width));
+    setRatio(clampRatio((rect.right - event.clientX) / rect.width));
   }, []);
 
   const onPointerUp = useCallback(() => {
@@ -89,10 +90,10 @@ export function MeetingDetailsSplitView({
   const onSeparatorKeyDown = useCallback((event: React.KeyboardEvent) => {
     const current = ratio;
     const next =
-      event.key === 'ArrowLeft' ? clampRatio(current - 0.05) :
-      event.key === 'ArrowRight' ? clampRatio(current + 0.05) :
-      event.key === 'Home' ? MIN_RATIO :
-      event.key === 'End' ? MAX_RATIO :
+      event.key === 'ArrowLeft' ? clampRatio(current + 0.05) :
+      event.key === 'ArrowRight' ? clampRatio(current - 0.05) :
+      event.key === 'Home' ? MAX_RATIO :
+      event.key === 'End' ? MIN_RATIO :
       null;
     if (next === null) return;
     event.preventDefault();
@@ -104,7 +105,7 @@ export function MeetingDetailsSplitView({
     ? { role: 'region' as const, 'aria-label': 'Transcript', tabIndex: -1 }
     : {};
   const summaryPanelProps = isDesktop
-    ? { role: 'region' as const, 'aria-label': 'Summary', tabIndex: -1 }
+    ? { role: 'region' as const, 'aria-label': 'Notes', tabIndex: -1 }
     : {};
 
   return (
@@ -121,7 +122,7 @@ export function MeetingDetailsSplitView({
               <TabsTrigger
                 key={tab.value}
                 value={tab.value}
-                className="relative z-10 flex items-center gap-2 rounded-none border-0 bg-transparent px-6 py-4 text-gray-600 data-[state=active]:bg-transparent data-[state=active]:text-indigo-600 data-[state=active]:shadow-none hover:text-gray-900"
+                className="relative z-10 flex items-center gap-2 rounded-none border-0 bg-transparent px-6 py-4 text-gray-600 data-[state=active]:bg-transparent data-[state=active]:text-moss data-[state=active]:shadow-none hover:text-gray-900"
               >
                 <Icon className="h-4 w-4" />
                 {tab.label}
@@ -139,12 +140,12 @@ export function MeetingDetailsSplitView({
         onPointerCancel={onPointerUp}
       >
         <TabsContent
-          value="transcript"
+          value="summary"
           forceMount
-          className="mt-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden data-[state=inactive]:hidden md:w-[var(--transcript-pane-width)] md:flex-none md:data-[state=inactive]:flex"
-          {...transcriptPanelProps}
+          className="mt-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden data-[state=inactive]:hidden md:data-[state=inactive]:flex"
+          {...summaryPanelProps}
         >
-          {transcript}
+          {summary}
         </TabsContent>
         <div
           role="separator"
@@ -153,21 +154,21 @@ export function MeetingDetailsSplitView({
           aria-valuemin={Math.round(MIN_RATIO * 100)}
           aria-valuemax={Math.round(MAX_RATIO * 100)}
           aria-valuetext={`Transcript panel ${Math.round(ratio * 100)} percent`}
-          aria-label="Resize transcript and summary"
+          aria-label="Resize notes and transcript"
           tabIndex={0}
-          className="group relative z-10 hidden w-2 flex-shrink-0 cursor-col-resize items-stretch justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset md:flex"
+          className="group relative z-10 hidden w-2 flex-shrink-0 cursor-col-resize items-stretch justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-inset md:flex"
           onPointerDown={onPointerDown}
           onKeyDown={onSeparatorKeyDown}
         >
-          <div className="h-full w-px bg-gray-200 transition-[width,background-color] duration-150 ease-out group-hover:w-1 group-hover:bg-indigo-400 group-active:w-1 group-active:bg-indigo-500" />
+          <div className="h-full w-px bg-gray-200 transition-[width,background-color] duration-150 ease-out group-hover:w-1 group-hover:bg-moss/60 group-active:w-1 group-active:bg-moss" />
         </div>
         <TabsContent
-          value="summary"
+          value="transcript"
           forceMount
-          className="mt-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden data-[state=inactive]:hidden md:data-[state=inactive]:flex"
-          {...summaryPanelProps}
+          className="mt-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden data-[state=inactive]:hidden md:w-[var(--transcript-pane-width)] md:flex-none md:border-l md:border-gray-100 md:bg-paper/40 md:data-[state=inactive]:flex"
+          {...transcriptPanelProps}
         >
-          {summary}
+          {transcript}
         </TabsContent>
       </div>
     </Tabs>
