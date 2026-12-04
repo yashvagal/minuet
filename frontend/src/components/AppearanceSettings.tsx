@@ -19,7 +19,11 @@ export function AppearanceSettings() {
 
   return (
     <SettingsCard title="Appearance" description="Dark mode uses Minuet's own greens, with paper-colored text.">
-      <div role="radiogroup" aria-label="Appearance" className="inline-flex flex-wrap gap-1 rounded-full border border-gray-200 bg-gray-50 p-1">
+      <div
+        role="radiogroup"
+        aria-label="Appearance"
+        className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-gray-100 p-1 dark:bg-paper"
+      >
         {OPTIONS.map(({ value, label, icon: Icon }) => {
           const on = pref === value;
           return (
@@ -32,8 +36,10 @@ export function AppearanceSettings() {
                 setPref(value);
                 setThemePref(value);
               }}
-              className={`inline-flex h-9 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss ${
-                on ? 'bg-white text-ink shadow-sm' : 'text-gray-600 hover:text-ink'
+              className={`inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-moss ${
+                on
+                  ? 'bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)] dark:bg-sage dark:shadow-none'
+                  : 'text-gray-600 hover:text-ink'
               }`}
             >
               <Icon className="h-4 w-4" aria-hidden="true" />
