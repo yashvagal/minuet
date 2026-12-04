@@ -92,7 +92,7 @@ export function SummaryGeneratorButtonGroup({
             Analytics.trackButtonClick('stop_summary_generation', 'meeting_details');
             onStopGeneration();
           }}
-          title="Stop summary generation"
+          title="Stop writing the notes"
         >
           <Square size={18} fill="currentColor" />
           <span className="hidden @[24rem]:inline">Stop</span>
@@ -110,7 +110,7 @@ export function SummaryGeneratorButtonGroup({
           title={
             isModelConfigLoading
               ? 'Loading model configuration...'
-              : hasSummary ? 'Regenerate AI Summary' : 'Generate AI Summary'
+              : hasSummary ? 'Rewrite the notes' : 'Write notes from the transcript'
           }
         >
           {isModelConfigLoading ? (
@@ -121,7 +121,7 @@ export function SummaryGeneratorButtonGroup({
           ) : (
             <>
               <Sparkles size={18} />
-              <span className="hidden @[24rem]:inline">{hasSummary ? 'Regenerate Summary' : 'Generate Summary'}</span>
+              <span className="hidden @[24rem]:inline">{hasSummary ? 'Rewrite notes' : 'Write notes'}</span>
             </>
           )}
         </Button>
@@ -138,7 +138,7 @@ export function SummaryGeneratorButtonGroup({
             title="Summary Settings"
           >
             <Settings />
-            <span className="hidden @[40rem]:inline">AI Model</span>
+            <span className="hidden @[40rem]:inline">Model</span>
           </Button>
         </DialogTrigger>
         <DialogContent

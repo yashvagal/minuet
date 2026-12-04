@@ -5,6 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
+import { SettingCard, secondaryButtonClass } from '@/components/settings/SettingsUI';
 
 type Status = { enabled: boolean; model_ready: boolean; downloading: boolean; model_mb: number };
 
@@ -55,39 +56,28 @@ export function SpeakerNamesSettings() {
   else state = `Needs a one-time ${status.model_mb} MB download.`;
 
   return (
-    <div className="mt-4 rounded-xl border border-gray-200 bg-white p-5">
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-ink">Tell speakers apart</p>
-          <p className="text-sm text-gray-600">
-            Labels the people on the call as Speaker 1, Speaker 2 and so on, and lets you name them from the invite.
-            One-on-ones get the other person&apos;s name on their own. It all runs on this computer, and no voice
-            fingerprints are kept after a recording ends.
-          </p>
-        </div>
+    <SettingCard
+      title="Tell speakers apart"
+      description="Labels the people on the call as Speaker 1, Speaker 2 and so on, and lets you name them from the invite. One-on-ones get the other person's name on their own. It all runs on this computer, and no voice fingerprints are kept after a recording ends."
+      control={
         <Switch
           checked={status?.enabled ?? false}
           disabled={!status || busy}
           onCheckedChange={change}
           aria-label="Tell speakers apart"
-          className="shrink-0"
         />
-      </div>
+      }
+    >
       {status && (
-        <div className="mt-3 flex items-center justify-between gap-4">
-          <p className="text-sm text-gray-600" aria-live="polite">{state}</p>
+        <div className="flex items-center justify-between gap-4 rounded-lg bg-gray-50 px-3 py-2.5">
+          <p className="text-sm text-gray-700" aria-live="polite">{state}</p>
           {status.enabled && !status.model_ready && (
-            <button
-              type="button"
-              onClick={download}
-              disabled={busy || downloading}
-              className="shrink-0 rounded-md border border-gray-200 px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            >
+            <button type="button" onClick={download} disabled={busy || downloading} className={secondaryButtonClass}>
               {downloading ? 'Downloading' : 'Download now'}
             </button>
           )}
         </div>
       )}
-    </div>
+    </SettingCard>
   );
 }

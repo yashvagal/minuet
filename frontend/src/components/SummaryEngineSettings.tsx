@@ -75,14 +75,11 @@ export function SummaryEngineSettings() {
       : null;
 
   return (
-    <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
+    <div className="rounded-xl border border-gray-200 bg-white p-5">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h3 className="mb-1 flex items-center gap-2 text-lg font-semibold text-ink">
-            <MonitorCog className="h-5 w-5 text-moss" aria-hidden="true" />
-            Where summaries run
-          </h3>
-          <p className="text-sm text-gray-600">
+          <h3 className="text-[15px] font-semibold leading-6 text-ink">Where summaries run</h3>
+          <p className="mt-0.5 text-sm leading-6 text-gray-600">
             {status.pending_test
               ? 'Minuet runs a short speed test with your first summary, then keeps the faster option.'
               : `Summaries run on ${engineLabel(status.active, status.gpu_name)}.`}
@@ -127,7 +124,7 @@ export function SummaryEngineSettings() {
         type="button"
         onClick={test}
         disabled={busy !== null}
-        className="mt-4 inline-flex h-9 items-center gap-2 rounded-full border border-gray-200 px-4 text-sm font-medium text-ink hover:bg-sage focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss disabled:cursor-not-allowed disabled:opacity-60"
+        className="mt-4 inline-flex h-9 items-center gap-2 rounded-full border border-gray-300 px-4 text-sm font-medium text-ink hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss disabled:cursor-not-allowed disabled:opacity-60"
       >
         {busy === 'test' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
         {busy === 'test' ? 'Testing, about a minute...' : status.pending_test ? 'Run the speed test now' : 'Test again'}

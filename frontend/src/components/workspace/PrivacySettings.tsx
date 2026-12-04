@@ -7,6 +7,7 @@ import { AlertTriangle, Download, Lock, ShieldCheck } from 'lucide-react';
 import { verifyUser } from '@/components/workspace/AppLock';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
+import { SettingsPanel } from '@/components/settings/SettingsUI';
 import { audit, getModelLocation, type ModelLocation } from '@/lib/workspace/privacy';
 import { useWorkspace } from '@/lib/workspace/store';
 import { exportAllMeetings } from '@/lib/workspace/sharing';
@@ -37,7 +38,7 @@ const EVENT_LABELS: Record<string, string> = {
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
-      <h4 className="font-display text-lg font-bold tracking-[-0.02em] text-ink">{title}</h4>
+      <h3 className="text-[15px] font-semibold leading-6 text-ink">{title}</h3>
       {children}
     </section>
   );
@@ -58,7 +59,7 @@ export function PrivacySettings() {
   }, []);
 
   useEffect(() => {
-    getModelLocation(true).then(setLocation).catch(() => setLocation(null));
+    getModelLocation(true).then((l) => setLocation(l?.provider ? l : null)).catch(() => setLocation(null));
     loadLog();
     invoke<SecurityStatus>('security_status').then(setSecurity).catch(() => setSecurity(null));
   }, [loadLog]);
@@ -70,14 +71,10 @@ export function PrivacySettings() {
   };
 
   return (
-    <div className="max-w-3xl space-y-5 py-6">
-      <div>
-        <h3 className="font-display text-2xl font-bold tracking-[-0.02em] text-ink">Privacy and security</h3>
-        <p className="mt-1 text-sm text-gray-600">
-          Recordings, transcripts, notes and dictation are stored on this computer. Minuet sends no analytics. Data leaves only
-          when you turn on a cloud model, Sync, Slack or a webhook, and each send is written to the activity log below.
-        </p>
-      </div>
+    <SettingsPanel
+      title="Privacy and security"
+      description="Recordings, transcripts, notes and dictation are stored on this computer. Minuet sends no analytics. Data leaves only when you turn on a cloud model, Sync, Slack or a webhook, and each send is written to the activity log below."
+    >
 
       <Card title="On this computer">
         <ul className="space-y-2 text-sm">
@@ -124,7 +121,7 @@ export function PrivacySettings() {
                 const minutes = Number(e.target.value);
                 change({ ...privacy, lockAfterMinutes: minutes }, minutes ? `app locks after ${minutes} idle minutes` : 'app locks only at launch');
               }}
-              className="h-9 rounded-lg border border-gray-200 bg-white px-2 text-sm"
+              className="h-9 rounded-lg border border-gray-300 bg-white px-2.5 text-sm"
             >
               {[5, 15, 30, 60].map((m) => <option key={m} value={m}>{m} minutes idle</option>)}
               <option value={0}>Only when Minuet opens</option>
@@ -137,7 +134,7 @@ export function PrivacySettings() {
         <div className="flex items-start gap-3 rounded-lg bg-paper p-3 text-sm">
           {location?.local ? <ShieldCheck className="mt-0.5 h-4 w-4 text-moss" /> : <AlertTriangle className="mt-0.5 h-4 w-4 text-[#B7791F]" />}
           <p className="text-gray-700">
-            {location
+            {location?.provider
               ? location.local
                 ? `Your summary model (${location.model}) runs on this computer. Notes never leave it for AI.`
                 : `Your summary model is ${location.provider} (${location.model}), a cloud service. Meeting summaries you generate go there.`
@@ -175,7 +172,7 @@ export function PrivacySettings() {
               const days = Number(e.target.value);
               change({ ...privacy, transcriptRetentionDays: days, lastPurgeAt: null }, days ? `transcripts deleted after ${days} days` : 'transcripts kept');
             }}
-            className="h-9 rounded-lg border border-gray-200 bg-white px-2 text-sm"
+            className="h-9 rounded-lg border border-gray-300 bg-white px-2.5 text-sm"
           >
             <option value={0}>Keep them</option>
             {[7, 30, 90, 180, 365].map((d) => <option key={d} value={d}>{d} days</option>)}
@@ -260,6 +257,6 @@ export function PrivacySettings() {
           <p className="text-sm text-gray-600">Nothing recorded yet.</p>
         )}
       </Card>
-    </div>
+    </SettingsPanel>
   );
 }

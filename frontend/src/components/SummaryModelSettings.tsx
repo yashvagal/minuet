@@ -7,6 +7,7 @@ import { ModelConfig, ModelSettingsModal } from '@/components/ModelSettingsModal
 import { SummaryLanguageSettings } from '@/components/SummaryLanguageSettings';
 import { SummaryEngineSettings } from '@/components/SummaryEngineSettings';
 import { Switch } from './ui/switch';
+import { SettingCard, SettingsCard, SettingsPanel } from '@/components/settings/SettingsUI';
 import { useConfig } from '@/contexts/ConfigContext';
 
 interface SummaryModelSettingsProps {
@@ -124,34 +125,26 @@ export function SummaryModelSettings({ refetchTrigger }: SummaryModelSettingsPro
   };
 
   return (
-    <div className='flex flex-col gap-4'>
-      <div className="bg-white rounded-lg border border-gray-200 p-6 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">Auto Summary</h3>
-            <p className="text-sm text-gray-600">Write the notes automatically when you stop recording.</p>
-          </div>
-          <Switch checked={isAutoSummary} onCheckedChange={toggleIsAutoSummary} />
-        </div>
-      </div>
+    <SettingsPanel title="Summary" description="How and when Minuet writes your notes, in which language, and with which model.">
+      <SettingCard
+        title="Write the notes when a recording stops"
+        description="Minuet starts the notes as soon as the transcript is saved, so they're ready when you open the meeting."
+        control={<Switch checked={isAutoSummary} onCheckedChange={toggleIsAutoSummary} aria-label="Write the notes when a recording stops" />}
+      />
 
       <SummaryLanguageSettings />
 
       <SummaryEngineSettings />
 
-      <div className="bg-white rounded-lg border border-gray-200 p-6 shadow-sm">
-        <h3 className="text-lg font-semibold mb-4">Summary Model Configuration</h3>
-        <p className="text-sm text-gray-600 mb-6">
-          Configure the AI model used for generating meeting summaries.
-        </p>
-
+      <SettingsCard title="Summary model" description="The AI model that writes meeting notes, Ask answers and agent results.">
         <ModelSettingsModal
           modelConfig={modelConfig}
           setModelConfig={setModelConfig}
           onSave={handleSaveModelConfig}
           skipInitialFetch={true}
+          showTitle={false}
         />
-      </div>
-    </div>
+      </SettingsCard>
+    </SettingsPanel>
   );
 }

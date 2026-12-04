@@ -145,26 +145,21 @@ export function ConnectionsSettings() {
   const anyOn = cairn.enabled || sync.enabled;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h3 className="text-lg font-semibold mb-1">Connections</h3>
-        <p className="text-sm text-gray-600">
-          Send each meeting's notes somewhere else once its summary is ready. Audio never leaves this computer: only the title, date, summary, your notes, action items
-          and (if you choose) the transcript text.
-        </p>
-      </div>
+    <>
 
       {/* Cairn */}
-      <div className="p-4 border rounded-lg space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="pr-4">
-            <div className="flex items-center gap-2 font-medium">
+      <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
+        <div className="flex items-start justify-between gap-6">
+          <div>
+            <div className="flex items-center gap-2 text-[15px] font-semibold leading-6 text-ink">
               <Layers className="h-4 w-4" />
               Send to Cairn
             </div>
-            <div className="text-sm text-gray-600">Each meeting becomes a row in a "Minuet meetings" database, with the summary and to-dos on its page.</div>
+            <div className="mt-0.5 text-sm leading-6 text-gray-600">Each meeting becomes a row in a "Minuet meetings" database, with the summary and to-dos on its page.</div>
           </div>
           <Switch
+            className="mt-0.5"
+            aria-label="Send to Cairn"
             checked={cairn.enabled}
             disabled={busy !== null || (!cairn.token_hint && !tokenDraft)}
             onCheckedChange={(on) => saveCairn({ enabled: on }, tokenDraft ? tokenDraft : undefined)}
@@ -172,7 +167,7 @@ export function ConnectionsSettings() {
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium" htmlFor="cairn-token">
+          <label className="text-sm font-medium text-ink" htmlFor="cairn-token">
             Cairn API key
           </label>
           <form
@@ -191,7 +186,7 @@ export function ConnectionsSettings() {
               value={tokenDraft}
               onChange={(e) => setTokenDraft(e.target.value)}
             />
-            <button type="submit" disabled={!tokenDraft.trim() || busy !== null} className="px-3 rounded-md border text-sm bg-white hover:bg-indigo-50 border-gray-200 disabled:opacity-50">
+            <button type="submit" disabled={!tokenDraft.trim() || busy !== null} className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-gray-300 bg-white px-4 text-sm font-medium text-ink hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss disabled:opacity-50">
               Save
             </button>
           </form>
@@ -199,7 +194,7 @@ export function ConnectionsSettings() {
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium" htmlFor="cairn-workspace">
+          <label className="text-sm font-medium text-ink" htmlFor="cairn-workspace">
             Workspace (only for an "all my workspaces" key)
           </label>
           <Input
@@ -213,50 +208,50 @@ export function ConnectionsSettings() {
           />
         </div>
 
-        <div className="flex items-center justify-between">
-          <div className="pr-4">
-            <div className="text-sm font-medium">Include the transcript</div>
-            <div className="text-xs text-gray-500">Off: summary, notes and action items only. Turn it off for meetings that must not leave this computer word for word.</div>
+        <div className="flex items-start justify-between gap-6">
+          <div>
+            <div className="text-sm font-medium leading-6 text-ink">Include the transcript</div>
+            <div className="text-sm leading-6 text-gray-600">Off: summary, notes and action items only. Turn it off for meetings that must not leave this computer word for word.</div>
           </div>
-          <Switch checked={cairn.include_transcript} disabled={busy !== null || !cairn.token_hint} onCheckedChange={(on) => saveCairn({ include_transcript: on })} />
+          <Switch className="mt-0.5" aria-label="Include the transcript in Cairn" checked={cairn.include_transcript} disabled={busy !== null || !cairn.token_hint} onCheckedChange={(on) => saveCairn({ include_transcript: on })} />
         </div>
 
         <button
           type="button"
           onClick={testCairn}
           disabled={!cairn.token_hint || busy !== null}
-          className="px-3 py-1.5 rounded-md border text-sm bg-white hover:bg-indigo-50 border-gray-200 disabled:opacity-50"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-gray-300 bg-white px-4 text-sm font-medium text-ink hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss disabled:opacity-50"
         >
           {busy === 'test' ? 'Checking...' : 'Test the key'}
         </button>
       </div>
 
       {/* Minuet Sync + Claude */}
-      <div className="p-4 border rounded-lg space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="pr-4">
-            <div className="flex items-center gap-2 font-medium">
+      <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
+        <div className="flex items-start justify-between gap-6">
+          <div>
+            <div className="flex items-center gap-2 text-[15px] font-semibold leading-6 text-ink">
               <Sparkles className="h-4 w-4" />
               Use your meetings in Claude
             </div>
-            <div className="text-sm text-gray-600">
+            <div className="mt-0.5 text-sm leading-6 text-gray-600">
               Minuet Sync keeps a copy of your notes online so Claude can search them on any device, including your phone. No email or password: your sync key is the account.
             </div>
           </div>
-          <Switch checked={sync.enabled} disabled={busy !== null} onCheckedChange={(on) => setSync(on, sync.include_transcript)} />
+          <Switch className="mt-0.5" aria-label="Use your meetings in Claude" checked={sync.enabled} disabled={busy !== null} onCheckedChange={(on) => setSync(on, sync.include_transcript)} />
         </div>
 
-        <div className="flex items-center justify-between">
-          <div className="pr-4">
-            <div className="text-sm font-medium">Include the transcript</div>
-            <div className="text-xs text-gray-500">Lets Claude quote exactly what was said. Off: summary, notes and action items only.</div>
+        <div className="flex items-start justify-between gap-6">
+          <div>
+            <div className="text-sm font-medium leading-6 text-ink">Include the transcript</div>
+            <div className="text-sm leading-6 text-gray-600">Lets Claude quote exactly what was said. Off: summary, notes and action items only.</div>
           </div>
-          <Switch checked={sync.include_transcript} disabled={busy !== null || !sync.key_hint} onCheckedChange={(on) => setSync(sync.enabled, on)} />
+          <Switch className="mt-0.5" aria-label="Include the transcript in Minuet Sync" checked={sync.include_transcript} disabled={busy !== null || !sync.key_hint} onCheckedChange={(on) => setSync(sync.enabled, on)} />
         </div>
 
         {sync.key_hint && (
-          <div className="space-y-3 rounded-md bg-gray-50 p-3 text-sm">
-            <div className="font-medium">Connect Minuet to your Claude account (once)</div>
+          <div className="space-y-3 rounded-lg bg-gray-50 p-4 text-sm">
+            <div className="font-medium text-ink">Connect Minuet to your Claude account (once)</div>
             <ol className="list-decimal pl-5 space-y-1 text-gray-700">
               <li>
                 <button type="button" className="underline decoration-dotted" onClick={() => openExternal('https://claude.ai/settings/connectors')}>
@@ -276,7 +271,7 @@ export function ConnectionsSettings() {
               <button
                 type="button"
                 onClick={() => openExternal('https://claude.ai/settings/connectors')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-sm bg-white hover:bg-indigo-50 border-gray-200"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-gray-300 bg-white px-4 text-sm font-medium text-ink hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss disabled:opacity-50"
               >
                 <ExternalLink className="h-3.5 w-3.5" /> Open Claude connectors
               </button>
@@ -284,7 +279,7 @@ export function ConnectionsSettings() {
                 type="button"
                 onClick={copyHeader}
                 disabled={busy !== null}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-sm bg-white hover:bg-indigo-50 border-gray-200 disabled:opacity-50"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-gray-300 bg-white px-4 text-sm font-medium text-ink hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss disabled:opacity-50"
               >
                 <Copy className="h-3.5 w-3.5" /> Copy header value
               </button>
@@ -292,14 +287,14 @@ export function ConnectionsSettings() {
                 type="button"
                 onClick={copyKey}
                 disabled={busy !== null}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-sm bg-white hover:bg-indigo-50 border-gray-200 disabled:opacity-50"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-gray-300 bg-white px-4 text-sm font-medium text-ink hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss disabled:opacity-50"
               >
                 <Copy className="h-3.5 w-3.5" /> Copy sync key ({sync.key_hint})
               </button>
               <button
                 type="button"
                 onClick={() => copy(sync.connector_url, 'Address')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-sm bg-white hover:bg-indigo-50 border-gray-200"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-gray-300 bg-white px-4 text-sm font-medium text-ink hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss disabled:opacity-50"
               >
                 <Copy className="h-3.5 w-3.5" /> Copy address
               </button>
@@ -327,20 +322,20 @@ export function ConnectionsSettings() {
       </div>
 
       {/* Past meetings */}
-      <div className="flex items-center justify-between p-4 border rounded-lg">
+      <div className="flex items-start justify-between gap-6 rounded-xl border border-gray-200 bg-white p-5">
         <div className="pr-4">
           <div className="font-medium">Send past meetings</div>
-          <div className="text-sm text-gray-600">New meetings go automatically. This sends the ones you already have; meetings sent before are updated, not doubled.</div>
+          <div className="mt-0.5 text-sm leading-6 text-gray-600">New meetings go automatically. This sends the ones you already have; meetings sent before are updated, not doubled.</div>
         </div>
         <button
           type="button"
           onClick={sendAll}
           disabled={!anyOn || busy !== null}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-sm bg-white hover:bg-indigo-50 border-gray-200 disabled:opacity-50 whitespace-nowrap"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-gray-300 bg-white px-4 text-sm font-medium text-ink hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss disabled:opacity-50"
         >
           <Send className="h-3.5 w-3.5" /> {busy === 'all' ? 'Sending...' : 'Send all'}
         </button>
       </div>
-    </div>
+    </>
   );
 }

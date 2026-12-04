@@ -453,9 +453,9 @@ export function ParakeetModelManager({
         <motion.div
           initial={{ opacity: 0, y: -5 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-xs text-gray-500 text-center pt-2"
+          className="pt-1 text-xs text-gray-500"
         >
-          Using {getModelDisplayName(selectedModel)} for transcription
+          In use: {getModelDisplayName(selectedModel)}
         </motion.div>
       )}
     </div>

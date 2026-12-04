@@ -7,6 +7,7 @@ import { FileUp, Loader2 } from 'lucide-react';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { parseImport } from '@/lib/workspace/importParse';
 import { readWorkspace } from '@/lib/workspace/store';
+import { SettingCard, primaryButtonClass } from '@/components/settings/SettingsUI';
 
 type PickedFile = { name: string; text: string };
 
@@ -47,28 +48,18 @@ export function ImportMeetings() {
   };
 
   return (
-    <div className="mt-4 max-w-3xl rounded-xl border border-gray-200 bg-white p-5">
-      <div className="flex flex-wrap items-start justify-between gap-4 sm:flex-nowrap">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-ink">Bring your meetings over</p>
-          <p className="mt-1 text-sm text-gray-600">
-            Import notes and transcripts from Granola (copy or export a note as Markdown), Otter (Export, then TXT with speaker
-            names and timestamps), or any SRT, VTT, Markdown or text file. Each file becomes a meeting with its original date,
-            so Ask, People and Promises can use it.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void run()}
-          disabled={busy !== null}
-          className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-ink px-4 text-sm font-semibold text-paper hover:bg-[#2B3A2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 disabled:opacity-60"
-        >
+    <SettingCard
+      title="Bring your meetings over"
+      description="Import notes and transcripts from Granola (copy or export a note as Markdown), Otter (Export, then TXT with speaker names and timestamps), or any SRT, VTT, Markdown or text file. Each file becomes a meeting with its original date, so Ask, People and Promises can use it."
+      control={
+        <button type="button" onClick={() => void run()} disabled={busy !== null} className={primaryButtonClass}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileUp className="h-4 w-4" aria-hidden="true" />}
           {busy ?? 'Choose files'}
         </button>
-      </div>
+      }
+    >
       {result && (
-        <div className="mt-3 text-sm text-gray-700" role="status">
+        <div className="text-sm text-gray-700" role="status">
           <p>
             {result.imported ? `Imported ${result.imported} meeting${result.imported === 1 ? '' : 's'}.` : 'Nothing was imported.'}
           </p>
@@ -82,6 +73,6 @@ export function ImportMeetings() {
           )}
         </div>
       )}
-    </div>
+    </SettingCard>
   );
 }

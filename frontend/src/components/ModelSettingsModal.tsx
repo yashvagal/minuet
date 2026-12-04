@@ -106,6 +106,8 @@ interface ModelSettingsModalProps {
   setModelConfig: (config: ModelConfig | ((prev: ModelConfig) => ModelConfig)) => void;
   onSave: (config: ModelConfig) => void;
   skipInitialFetch?: boolean; // Optional: skip fetching config from backend if parent manages it
+  /** False when a surrounding card already has a title (Settings > Summary). */
+  showTitle?: boolean;
   layout?: 'inline' | 'dialog';
 }
 
@@ -114,6 +116,7 @@ export function ModelSettingsModal({
   setModelConfig: propsSetModelConfig,
   onSave,
   skipInitialFetch = false,
+  showTitle = true,
   layout = 'inline',
 }: ModelSettingsModalProps) {
   // Use ConfigContext if available, fallback to props for backward compatibility
@@ -803,13 +806,15 @@ export function ModelSettingsModal({
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-4">
-        <h3 className="text-lg font-semibold">Model Settings</h3>
-      </div>
+      {showTitle && (
+        <div className="flex justify-between items-center mb-4">
+          <h3 className="text-lg font-semibold">Model settings</h3>
+        </div>
+      )}
 
       <div className="space-y-4">
         <div>
-          <Label>Summarization Model</Label>
+          <Label>Provider</Label>
           <div className="flex space-x-2 mt-1">
             <Select
               value={modelConfig.provider}
@@ -1394,8 +1399,8 @@ export function ModelSettingsModal({
       <div className="mt-6 flex justify-end">
         <Button
           className={cn(
-            'px-4 text-sm font-medium text-white rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500',
-            isDoneDisabled ? 'bg-gray-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-700'
+            'h-9 rounded-full px-5 text-sm font-semibold text-paper focus:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2',
+            isDoneDisabled ? 'cursor-not-allowed bg-gray-400' : 'bg-ink hover:bg-moss'
           )}
           onClick={handleSave}
           disabled={isDoneDisabled}

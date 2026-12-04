@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Globe, Pin } from 'lucide-react';
+import { Pin, Plus } from 'lucide-react';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { LanguagePickerPopover } from '@/components/LanguagePickerPopover';
 import { useRecentLanguages } from '@/hooks/useRecentLanguages';
@@ -16,14 +16,11 @@ export function SummaryLanguageSettings() {
   };
 
   return (
-    <div className="bg-white rounded-lg border border-gray-200 p-6 shadow-sm relative">
-      <div className="flex items-center gap-2 mb-2">
-        <Globe size={18} className="text-gray-500" />
-        <h3 className="text-lg font-semibold text-gray-900">Summary Language</h3>
-      </div>
-      <p className="text-sm text-gray-600 mb-4">
-        Pin one language as the default for new meetings. Unpinned languages remain as
-        quick-switch options in the summary generator. Auto uses the dominant transcript language.
+    <div className="relative rounded-xl border border-gray-200 bg-white p-5">
+      <h3 className="text-[15px] font-semibold leading-6 text-ink">Notes language</h3>
+      <p className="mb-4 mt-0.5 text-sm leading-6 text-gray-600">
+        Pin one language as the default for new meetings. The others stay as quick picks next to Generate. Auto
+        writes in the language most of the meeting was in.
       </p>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -45,12 +42,12 @@ export function SummaryLanguageSettings() {
                 title={isPinned ? 'Click to unset as default' : 'Click to set as default'}
                 onClick={() => togglePin(code)}
                 className={`flex items-center gap-1.5 pl-3 pr-2 py-1 hover:brightness-95 active:brightness-90 ${
-                  isPinned ? 'text-indigo-800' : 'text-gray-800'
+                  isPinned ? 'text-ink' : 'text-gray-800'
                 }`}
               >
                 <Pin
                   size={14}
-                  className={isPinned ? 'text-indigo-600' : 'text-gray-400'}
+                  className={isPinned ? 'text-moss' : 'text-gray-500'}
                   fill={isPinned ? 'currentColor' : 'none'}
                 />
                 {labelForCode(code)}
@@ -59,7 +56,7 @@ export function SummaryLanguageSettings() {
                 type="button"
                 aria-label={`Remove ${labelForCode(code)}`}
                 onClick={() => removeRecent(code)}
-                className={`pr-2.5 pl-0.5 py-1 leading-none ${isPinned ? 'text-indigo-400 hover:text-indigo-700' : 'text-gray-400 hover:text-gray-700'}`}
+                className={`pr-2.5 pl-0.5 py-1 leading-none ${isPinned ? 'text-gray-500 hover:text-ink' : 'text-gray-500 hover:text-ink'}`}
               >
                 ×
               </button>
@@ -74,7 +71,7 @@ export function SummaryLanguageSettings() {
               disabled={recents.length >= 5}
               className="inline-flex items-center gap-1 rounded-full border border-dashed border-gray-300 px-3 py-1 text-sm text-gray-600 hover:border-gray-400 hover:text-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              ＋ Add language
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add language
             </button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-auto p-0 border-0 shadow-none bg-transparent">
@@ -91,10 +88,10 @@ export function SummaryLanguageSettings() {
         </Popover>
       </div>
 
-      <p className="text-xs text-gray-400 mt-3">
+      <p className="mt-3 text-xs text-gray-500">
         {pinned
-          ? `Default: ${labelForCode(pinned)} - click it again to unset. Max 5 quick-switch options.`
-          : 'Click any language to set it as your default. Max 5 quick-switch options.'}
+          ? `Default: ${labelForCode(pinned)}. Click it again to unset. Up to 5 quick picks.`
+          : 'Click a language to make it the default. Up to 5 quick picks.'}
       </p>
     </div>
   );

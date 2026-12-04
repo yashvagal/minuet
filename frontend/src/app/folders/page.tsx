@@ -53,7 +53,7 @@ export default function FoldersPage() {
                 setSelected(f.id);
                 setAsking(false);
               }}
-              className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ${selected === f.id ? 'bg-gray-900 text-white' : 'bg-white text-gray-800 hover:bg-gray-100'}`}
+              className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ${selected === f.id ? 'bg-ink text-paper' : 'bg-white text-gray-800 hover:bg-gray-100'}`}
             >
               <FolderIcon className="h-4 w-4 shrink-0" />
               <span className="flex-1 truncate">{f.name}</span>
@@ -62,8 +62,13 @@ export default function FoldersPage() {
           ))}
           <div className="flex gap-2 pt-2">
             <Input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && create()} placeholder="New folder" aria-label="New folder name" />
-            <button onClick={create} disabled={!name.trim()} className="rounded-md bg-gray-900 px-2.5 text-white disabled:opacity-40" aria-label="Create folder">
-              <Plus className="h-4 w-4" />
+            <button
+              onClick={create}
+              disabled={!name.trim()}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-ink px-3.5 text-sm font-semibold text-paper hover:bg-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add
             </button>
           </div>
         </div>

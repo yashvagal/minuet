@@ -163,7 +163,7 @@ export function CalendarConnect({ compact = false }: { compact?: boolean }) {
   return (
     <div className="space-y-4">
       {connectedCount > 0 && (
-        <div className="rounded-lg border border-gray-200 bg-white">
+        <div className="rounded-xl border border-gray-200 bg-white">
           {settings.calla && (
             <div className="flex items-center gap-3 border-b border-gray-100 px-4 py-3 last:border-b-0">
               <ProviderIcon provider="google" />
@@ -215,12 +215,12 @@ export function CalendarConnect({ compact = false }: { compact?: boolean }) {
           if (provider.id === 'google' && settings.calla) return null;
           const isOpen = open === provider.id;
           return (
-            <div key={provider.id} className="rounded-lg border border-gray-200 bg-white">
+            <div key={provider.id} className="rounded-xl border border-gray-200 bg-white">
               <button
                 type="button"
                 disabled={busy && !isOpen}
                 onClick={() => (provider.id === 'google' ? startGoogle() : setOpen(isOpen ? null : provider.id))}
-                className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left transition-colors hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-900 disabled:opacity-60"
+                className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left transition-colors hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-900 disabled:opacity-60"
               >
                 <ProviderIcon provider={provider.id} />
                 <span className="min-w-0 flex-1">

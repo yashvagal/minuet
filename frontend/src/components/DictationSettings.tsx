@@ -6,6 +6,7 @@ import { listen } from '@tauri-apps/api/event';
 import { Check, Copy, Keyboard, Pencil, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
+import { SettingRow, SettingsPanel } from '@/components/settings/SettingsUI';
 import { Input } from '@/components/ui/input';
 import { getModelLocation, type ModelLocation } from '@/lib/workspace/privacy';
 
@@ -108,22 +109,20 @@ function timeAgo(iso: string): string {
 function Section({ title, description, children, dim }: { title: string; description?: React.ReactNode; children: React.ReactNode; dim?: boolean }) {
   return (
     <section className={`rounded-xl border border-gray-200 bg-white p-5 ${dim ? 'opacity-50 pointer-events-none' : ''}`}>
-      <h4 className="font-display text-lg font-bold tracking-[-0.02em] text-ink">{title}</h4>
-      {description && <p className="mt-1 text-sm text-gray-600">{description}</p>}
-      <div className="mt-4 space-y-3">{children}</div>
+      <h3 className="text-[15px] font-semibold leading-6 text-ink">{title}</h3>
+      {description && <p className="mt-0.5 text-sm leading-6 text-gray-600">{description}</p>}
+      <div className="mt-4 space-y-4">{children}</div>
     </section>
   );
 }
 
 function Row({ title, text, checked, onChange, disabled }: { title: string; text: React.ReactNode; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
-    <div className="flex items-start justify-between gap-4">
-      <div>
-        <p className="text-sm font-medium text-ink">{title}</p>
-        <p className="text-sm text-gray-600">{text}</p>
-      </div>
-      <Switch checked={checked} disabled={disabled} onCheckedChange={onChange} />
-    </div>
+    <SettingRow
+      title={title}
+      description={text}
+      control={<Switch checked={checked} disabled={disabled} onCheckedChange={onChange} aria-label={title} />}
+    />
   );
 }
 
@@ -201,7 +200,7 @@ export function DictationSettings() {
         console.error('Failed to load dictation settings', e);
       }
       refreshHistory();
-      getModelLocation().then(setLocation).catch(() => setLocation(null));
+      getModelLocation().then((l) => setLocation(l?.provider ? l : null)).catch(() => setLocation(null));
       unlisten = await listen<DictationEntry>('dictation-completed', () => refreshHistory());
     })();
     return () => unlisten?.();
@@ -262,14 +261,15 @@ export function DictationSettings() {
   const cloudBlocked = location && !location.local && !settings.allow_cloud_ai;
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h3 className="font-display text-2xl font-bold tracking-[-0.02em] text-ink">Dictation</h3>
-        <p className="mt-1 text-sm text-gray-600">
-          Type with your voice in any app. Hold <b>{prettyShortcut(settings.shortcut)}</b>, speak, and let go, or tap it
+    <SettingsPanel
+      title="Dictation"
+      description={
+        <>
+          Type with your voice in any app. Hold <b className="font-semibold text-ink">{prettyShortcut(settings.shortcut)}</b>, speak, and let go, or tap it
           once and tap again when you are done. Speech is turned into text on this computer.
-        </p>
-      </div>
+        </>
+      }
+    >
 
       {stats && stats.sessions > 0 && (
         <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-gray-200 bg-gray-200 sm:grid-cols-4">
@@ -367,7 +367,7 @@ export function DictationSettings() {
           <select
             value={settings.default_style}
             onChange={(e) => save({ ...settings, default_style: e.target.value as Style })}
-            className="h-9 rounded-lg border border-gray-200 bg-white px-2 text-sm"
+            className="h-9 rounded-lg border border-gray-300 bg-white px-2.5 text-sm"
           >
             {(Object.keys(STYLE_LABELS) as Style[]).map((s) => <option key={s} value={s}>{STYLE_LABELS[s]}</option>)}
           </select>
@@ -403,7 +403,7 @@ export function DictationSettings() {
           }}
         >
           <Input value={newApp.app} onChange={(e) => setNewApp({ ...newApp, app: e.target.value })} placeholder="App name, for example notion" />
-          <select value={newApp.style} onChange={(e) => setNewApp({ ...newApp, style: e.target.value as Style })} className="h-9 rounded-lg border border-gray-200 bg-white px-2 text-sm">
+          <select value={newApp.style} onChange={(e) => setNewApp({ ...newApp, style: e.target.value as Style })} className="h-9 rounded-lg border border-gray-300 bg-white px-2.5 text-sm">
             {(Object.keys(STYLE_LABELS) as Style[]).map((s) => <option key={s} value={s}>{STYLE_LABELS[s]}</option>)}
           </select>
           <button type="submit" className="rounded-full border border-gray-200 px-3 hover:border-gray-300" aria-label="Add app"><Plus className="h-4 w-4" /></button>
@@ -551,6 +551,6 @@ export function DictationSettings() {
           </ul>
         )}
       </Section>
-    </div>
+    </SettingsPanel>
   );
 }

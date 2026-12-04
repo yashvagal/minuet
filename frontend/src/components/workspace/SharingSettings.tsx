@@ -17,13 +17,15 @@ export function SharingSettings() {
   useEffect(() => setSlack(sharing.slackWebhook), [sharing.slackWebhook]);
 
   return (
-    <div className="mt-6 max-w-3xl space-y-5">
-      <section className="space-y-3 rounded-xl border border-gray-200 bg-white p-5">
-        <h4 className="font-display text-lg font-bold tracking-[-0.02em] text-ink">Slack</h4>
-        <p className="text-sm text-gray-600">
+    <>
+      <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
+        <div>
+        <h3 className="text-[15px] font-semibold leading-6 text-ink">Slack</h3>
+        <p className="mt-0.5 text-sm leading-6 text-gray-600">
           Paste an incoming webhook for the channel notes should go to (Slack: Apps, Incoming Webhooks, Add to Slack). Then use
           Share to Slack on any meeting or Ask answer. Nothing posts on its own.
         </p>
+        </div>
         <form
           className="flex gap-2"
           onSubmit={async (e) => {
@@ -39,16 +41,18 @@ export function SharingSettings() {
           }}
         >
           <Input type="password" autoComplete="off" value={slack} onChange={(e) => setSlack(e.target.value)} placeholder="https://hooks.slack.com/services/..." />
-          <button type="submit" className="rounded-full bg-ink px-4 text-sm font-semibold text-white hover:bg-moss">Save</button>
+          <button type="submit" className="inline-flex h-9 shrink-0 items-center rounded-full bg-ink px-4 text-sm font-semibold text-paper hover:bg-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss">Save</button>
         </form>
       </section>
 
-      <section className="space-y-3 rounded-xl border border-gray-200 bg-white p-5">
-        <h4 className="font-display text-lg font-bold tracking-[-0.02em] text-ink">Webhooks</h4>
-        <p className="text-sm text-gray-600">
+      <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
+        <div>
+        <h3 className="text-[15px] font-semibold leading-6 text-ink">Webhooks</h3>
+        <p className="mt-0.5 text-sm leading-6 text-gray-600">
           When a meeting&apos;s notes are ready, Minuet posts the title, summary and action items as JSON to these addresses (for
           Zapier, Make, n8n or your own CRM). https only. Only add services you trust with your notes.
         </p>
+        </div>
         {sharing.webhooks.length > 0 && (
           <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
             {sharing.webhooks.map((url, i) => (
@@ -85,9 +89,9 @@ export function SharingSettings() {
           }}
         >
           <Input value={hook} onChange={(e) => setHook(e.target.value)} placeholder="https://hooks.zapier.com/..." />
-          <button type="submit" aria-label="Add webhook" className="rounded-full border border-gray-200 px-3 hover:border-gray-300"><Plus className="h-4 w-4" /></button>
+          <button type="submit" aria-label="Add webhook" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gray-300 bg-white text-ink hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"><Plus className="h-4 w-4" /></button>
         </form>
       </section>
-    </div>
+    </>
   );
 }

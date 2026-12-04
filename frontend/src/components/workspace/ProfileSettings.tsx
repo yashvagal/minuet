@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { SettingsCard, SettingsPanel, primaryButtonClass } from '@/components/settings/SettingsUI';
 import { Input } from '@/components/ui/input';
 import { useWorkspace } from '@/lib/workspace/store';
 import type { Profile } from '@/lib/workspace/types';
@@ -21,41 +22,41 @@ export function ProfileSettings() {
   );
 
   return (
-    <div className="max-w-2xl space-y-5 py-6">
-      <div>
-        <h3 className="font-display text-2xl font-bold tracking-[-0.02em] text-ink">Profile</h3>
-        <p className="mt-1 text-sm text-gray-600">
-          Helps Minuet write notes from your point of view and spell your world correctly. Added to every AI request; kept on this computer.
-        </p>
-      </div>
-      <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
-        <div className="grid gap-4 sm:grid-cols-2">
-          {field('name', 'Name', 'Yash Vagal')}
-          {field('role', 'Role', 'Founder and CEO')}
+    <SettingsPanel
+      title="Profile"
+      description="Helps Minuet write notes from your point of view and spell your world correctly. Added to every AI request; kept on this computer."
+    >
+      <SettingsCard>
+        <div className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            {field('name', 'Name', 'Yash Vagal')}
+            {field('role', 'Role', 'Founder and CEO')}
+          </div>
+          {field('company', 'Company', 'Studiko')}
+          <label className="block">
+            <span className="text-sm font-medium text-ink">About you and your work</span>
+            <textarea
+              value={draft.about}
+              onChange={(e) => setDraft({ ...draft, about: e.target.value })}
+              rows={5}
+              maxLength={2000}
+              placeholder="What you work on, the people and projects that come up, and how you like notes written (short bullets, owners on every task)."
+              className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm leading-6 focus:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+            />
+          </label>
+          <div className="flex justify-end">
+            <button
+              onClick={async () => {
+                await setProfile({ ...draft, about: draft.about.slice(0, 2000) });
+                toast.success('Profile saved');
+              }}
+              className={primaryButtonClass}
+            >
+              Save
+            </button>
+          </div>
         </div>
-        {field('company', 'Company', 'Studiko')}
-        <label className="block">
-          <span className="text-sm font-medium text-ink">About you and your work</span>
-          <textarea
-            value={draft.about}
-            onChange={(e) => setDraft({ ...draft, about: e.target.value })}
-            rows={5}
-            placeholder="What you work on, the people and projects that come up, and how you like notes written (short bullets, owners on every task)."
-            className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
-          />
-        </label>
-        <div className="flex justify-end">
-          <button
-            onClick={async () => {
-              await setProfile({ ...draft, about: draft.about.slice(0, 2000) });
-              toast.success('Profile saved');
-            }}
-            className="rounded-full bg-ink px-5 py-2 text-sm font-semibold text-white hover:bg-moss"
-          >
-            Save
-          </button>
-        </div>
-      </div>
-    </div>
+      </SettingsCard>
+    </SettingsPanel>
   );
 }

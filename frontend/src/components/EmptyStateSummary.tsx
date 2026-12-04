@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { FileQuestion, Sparkles } from 'lucide-react';
+import { FileText, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Tooltip,
@@ -30,12 +30,12 @@ export function EmptyStateSummary({
       transition={{ duration: 0.3, ease: 'easeOut' }}
       className="flex flex-col items-center justify-center h-full p-8 text-center"
     >
-      <FileQuestion className="w-16 h-16 text-gray-300 mb-4" />
-      <h3 className="text-lg font-semibold text-gray-900 mb-2">
-        No Summary Generated Yet
+      <FileText className="mb-4 h-10 w-10 text-gray-400" aria-hidden="true" />
+      <h3 className="mb-1.5 font-display text-xl font-bold tracking-[-0.02em] text-ink">
+        No notes yet
       </h3>
-      <p className="text-sm text-gray-500 mb-6 max-w-md">
-        Generate an AI-powered summary of your meeting transcript to get key points, action items, and decisions.
+      <p className="mb-6 max-w-sm text-sm leading-6 text-gray-600">
+        Write notes from this transcript: what was discussed, what was decided, and who does what next.
       </p>
 
       {error && (
@@ -51,24 +51,24 @@ export function EmptyStateSummary({
               <Button
                 onClick={onGenerate}
                 disabled={!hasModel || isGenerating}
-                className="gap-2"
+                className="h-9 gap-2 rounded-full bg-ink px-4 text-paper hover:bg-moss"
               >
                 <Sparkles className="w-4 h-4" />
-                {isGenerating ? 'Generating...' : error ? 'Retry summary' : 'Generate Summary'}
+                {isGenerating ? 'Writing...' : error ? 'Try again' : 'Write notes'}
               </Button>
             </div>
           </TooltipTrigger>
           {!hasModel && (
             <TooltipContent>
-              <p>Please select a model in Settings first</p>
+              <p>Pick a summary model in Settings first</p>
             </TooltipContent>
           )}
         </Tooltip>
       </TooltipProvider>
 
       {!hasModel && (
-        <p className="text-xs text-amber-600 mt-3">
-          Please select a model in Settings first
+        <p className="mt-3 text-xs text-gray-600">
+          Pick a summary model in Settings &gt; Summary first.
         </p>
       )}
     </motion.div>

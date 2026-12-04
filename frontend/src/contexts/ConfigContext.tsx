@@ -158,12 +158,21 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   });
 
   // Summary configs
+  // Notes are written as soon as a recording stops, unless the user turned that off after this default changed
+  // (autoSummaryDefaultV2 marks installs that have already been switched on once).
   const [isAutoSummary, setisAutoSummary] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
+    if (typeof window === 'undefined') return true;
+    try {
+      if (localStorage.getItem('autoSummaryDefaultV2') !== '1') {
+        localStorage.setItem('autoSummaryDefaultV2', '1');
+        localStorage.setItem('isAutoSummary', 'true');
+        return true;
+      }
       const saved = localStorage.getItem('isAutoSummary');
-      return saved !== null ? saved === 'true' : false
+      return saved !== null ? saved === 'true' : true;
+    } catch {
+      return true;
     }
-    return false;
   });
 
   // Beta features state (localStorage)

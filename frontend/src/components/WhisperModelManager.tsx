@@ -551,7 +551,7 @@ export function ModelManager({
         <motion.div
           initial={{ opacity: 0, y: -5 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-xs text-gray-500 text-center pt-2"
+          className="pt-1 text-xs text-gray-500"
         >
           Using {getDisplayName(selectedModel)} for transcription
         </motion.div>
