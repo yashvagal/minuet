@@ -334,7 +334,7 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
   return (
     <TooltipProvider>
       <div className="flex flex-col space-y-2">
-        <div className="flex items-center space-x-2 bg-ink text-[#EEECE4] rounded-full shadow-[0_12px_32px_rgba(30,42,33,0.28)] px-3 py-2">
+        <div className="flex items-center space-x-2 bg-night text-[#EEECE4] rounded-full shadow-[0_12px_32px_rgba(30,42,33,0.28)] px-3 py-2">
           {isProcessing && !isParentProcessing ? (
             <div className="flex items-center space-x-2">
               <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-honey"></div>
@@ -429,7 +429,7 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
                           >
                             {isPaused ? <Play size={16} /> : <Pause size={16} />}
                             {(isPausing || isResuming) && (
-                              <div className="absolute -top-8 whitespace-nowrap rounded bg-ink px-1.5 py-0.5 text-[#EEECE4] font-medium text-xs">
+                              <div className="absolute -top-8 whitespace-nowrap rounded bg-night px-1.5 py-0.5 text-[#EEECE4] font-medium text-xs">
                                 {isPausing ? 'Pausing...' : 'Resuming...'}
                               </div>
                             )}
@@ -454,7 +454,7 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
                           >
                             <Square size={16} />
                             {isStopping && (
-                              <div className="absolute -top-8 whitespace-nowrap rounded bg-ink px-1.5 py-0.5 text-[#EEECE4] font-medium text-xs">
+                              <div className="absolute -top-8 whitespace-nowrap rounded bg-night px-1.5 py-0.5 text-[#EEECE4] font-medium text-xs">
                                 Stopping...
                               </div>
                             )}

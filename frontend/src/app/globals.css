@@ -104,33 +104,92 @@
     --chart-3: 135 17% 14%;
     --chart-4: 82 30% 70%;
     --chart-5: 24 60% 55%;
+    --c-white: 255 255 255;
+    --c-paper: 246 243 236;
+    --c-ink: 30 42 33;
+    --c-moss: 61 90 58;
+    --c-sage: 232 238 221;
+    --c-honey-soft: 251 239 203;
+    --c-gray-50: 250 248 243;
+    --c-gray-100: 242 238 229;
+    --c-gray-200: 228 223 211;
+    --c-gray-300: 211 205 191;
+    --c-gray-400: 163 165 151;
+    --c-gray-500: 107 112 98;
+    --c-gray-600: 90 96 84;
+    --c-gray-700: 70 76 65;
+    --c-gray-800: 47 54 47;
+    --c-gray-900: 30 42 33;
+    --c-gray-950: 19 26 21;
+    --c-indigo-50: 241 245 238;
+    --c-indigo-100: 225 234 217;
+    --c-indigo-200: 198 214 184;
+    --c-indigo-300: 163 189 143;
+    --c-indigo-400: 126 159 106;
+    --c-indigo-500: 95 130 80;
+    --c-indigo-600: 61 90 58;
+    --c-indigo-700: 50 74 48;
+    --c-indigo-800: 40 60 39;
+    --c-indigo-900: 30 45 30;
+    --c-indigo-950: 20 30 20;
+    color-scheme: light;
   }
 
   .dark {
-    --background: 0 0% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 0 0% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 0 0% 3.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 0 0% 9%;
-    --secondary: 0 0% 14.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 14.9%;
-    --muted-foreground: 0 0% 63.9%;
-    --accent: 0 0% 14.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 14.9%;
-    --input: 0 0% 14.9%;
-    --ring: 0 0% 83.1%;
-    --chart-1: 220 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
+    /* Dark mode is the brand inverted, using only Minuet's own colors: ink and moss surfaces, paper text, light moss accents. */
+    --background: 135 17% 14%;
+    --foreground: 42 36% 95%;
+    --card: 117 21% 19%;
+    --card-foreground: 42 36% 95%;
+    --popover: 117 21% 19%;
+    --popover-foreground: 42 36% 95%;
+    --primary: 42 36% 95%;
+    --primary-foreground: 135 17% 14%;
+    --secondary: 115 21% 24%;
+    --secondary-foreground: 42 36% 95%;
+    --muted: 115 21% 24%;
+    --muted-foreground: 69 7% 62%;
+    --accent: 115 21% 24%;
+    --accent-foreground: 42 36% 95%;
+    --destructive: 6 68% 62%;
+    --destructive-foreground: 135 17% 14%;
+    --border: 115 21% 24%;
+    --input: 114 22% 29%;
+    --ring: 94 26% 65%;
+    --chart-1: 94 26% 65%;
+    --chart-2: 42 85% 68%;
+    --chart-3: 42 36% 95%;
+    --chart-4: 102 24% 41%;
+    --chart-5: 24 60% 60%;
+    --c-white: 40 60 39;
+    --c-paper: 30 42 33;
+    --c-ink: 246 243 236;
+    --c-moss: 163 189 143;
+    --c-sage: 50 74 48;
+    --c-honey-soft: 61 90 58;
+    --c-gray-50: 30 42 33;
+    --c-gray-100: 40 60 39;
+    --c-gray-200: 50 74 48;
+    --c-gray-300: 70 76 65;
+    --c-gray-400: 107 112 98;
+    --c-gray-500: 163 165 151;
+    --c-gray-600: 211 205 191;
+    --c-gray-700: 228 223 211;
+    --c-gray-800: 242 238 229;
+    --c-gray-900: 246 243 236;
+    --c-gray-950: 250 248 243;
+    --c-indigo-50: 20 30 20;
+    --c-indigo-100: 30 45 30;
+    --c-indigo-200: 40 60 39;
+    --c-indigo-300: 50 74 48;
+    --c-indigo-400: 61 90 58;
+    --c-indigo-500: 95 130 80;
+    --c-indigo-600: 163 189 143;
+    --c-indigo-700: 198 214 184;
+    --c-indigo-800: 225 234 217;
+    --c-indigo-900: 241 245 238;
+    --c-indigo-950: 241 245 238;
+    color-scheme: dark;
   }
 }
 
@@ -299,3 +358,16 @@
 .bn-container [data-content-type="heading"][data-level="3"] {
   --level: 1.1em;
 }
+
+/* Dark mode: soften Tailwind's light status tints (errors, warnings, success) so they sit on the green. */
+.dark .bg-red-50, .dark .bg-red-100 { background-color: rgb(120 40 34 / 0.35); }
+.dark .text-red-700, .dark .text-red-800, .dark .text-red-600 { color: #F2A196; }
+.dark .border-red-200 { border-color: rgb(242 161 150 / 0.35); }
+.dark .bg-amber-50, .dark .bg-amber-100, .dark .bg-yellow-50, .dark .bg-yellow-100 { background-color: rgb(243 201 105 / 0.14); }
+.dark .text-amber-700, .dark .text-amber-800, .dark .text-yellow-800, .dark .text-amber-600 { color: #F3C969; }
+.dark .border-amber-200, .dark .border-yellow-200 { border-color: rgb(243 201 105 / 0.3); }
+.dark .bg-green-50, .dark .bg-green-100, .dark .bg-emerald-50 { background-color: rgb(168 199 155 / 0.14); }
+.dark .text-green-700, .dark .text-green-800, .dark .text-emerald-700 { color: #BFD7B2; }
+.dark .bg-blue-50, .dark .bg-blue-100 { background-color: rgb(140 170 220 / 0.14); }
+.dark .text-blue-700, .dark .text-blue-800 { color: #B8CCF0; }
+.dark .mn-highlight { background-image: linear-gradient(rgb(243 201 105 / 0.45), rgb(243 201 105 / 0.45)); }

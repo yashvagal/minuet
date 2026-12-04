@@ -3,6 +3,7 @@
 import { StartWithWindows } from '@/components/StartWithWindows';
 import { ImportMeetings } from '@/components/ImportMeetings';
 import { PlanSettings } from '@/components/PlanSettings';
+import { AppearanceSettings } from '@/components/AppearanceSettings';
 import { SpeakerNamesSettings } from '@/components/SpeakerNamesSettings';
 import { SlideCatcherSettings } from '@/components/SlideCatcherSettings';
 import { AutoStopSettings } from '@/components/AutoStopSettings';
@@ -120,7 +121,7 @@ export default function SettingsPage() {
 
             <div className="min-w-0 max-w-3xl flex-1">
             <TabsContent value="general" className="mt-0">
-              <SettingsPanel title="General" description="Your plan, how Minuet starts, bringing past meetings in, and where your files live.">
+              <SettingsPanel title="General" description="Your plan, how Minuet looks and starts, bringing past meetings in, and where your files live.">
                 <SettingCard
                   title="Tour of Minuet"
                   description="A one-minute walk through recording, notes, Ask Minuet, agents, dictation and privacy."
@@ -137,6 +138,7 @@ export default function SettingsPage() {
                   }
                 />
                 <PlanSettings />
+                <AppearanceSettings />
                 <StartWithWindows />
                 <ImportMeetings />
                 <PreferenceSettings />
