@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { ChevronDown, ChevronRight, Settings, ChevronLeft, Calendar, StickyNote, Home, Trash2, Mic, Square, Search, Pencil, NotebookPen, SearchIcon, X, Upload, CalendarDays, MessageSquare, Bot, Users, FolderClosed, Handshake, ChartColumn } from 'lucide-react';
+import { ArrowDownCircle, ChevronDown, ChevronRight, Settings, ChevronLeft, Calendar, StickyNote, Home, Trash2, Mic, Square, Search, Pencil, NotebookPen, SearchIcon, X, Upload, CalendarDays, MessageSquare, Bot, Users, FolderClosed, Handshake, ChartColumn } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useSidebar } from './SidebarProvider';
 import type { CurrentMeeting } from '@/components/Sidebar/SidebarProvider';
@@ -31,6 +31,7 @@ import Info from '../Info';
 import { ComplianceNotification } from '../ComplianceNotification';
 import { Input } from '../ui/input';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '../ui/input-group';
+import { useUpdateCheckContext } from '@/components/UpdateCheckProvider';
 
 interface SidebarItem {
   id: string;
@@ -52,6 +53,7 @@ const WORKSPACE_NAV = [
 
 const Sidebar: React.FC = () => {
   const router = useRouter();
+  const { readyVersion, showUpdateDialog } = useUpdateCheckContext();
   const pathname = usePathname();
   const {
     currentMeeting,
@@ -855,6 +857,16 @@ const Sidebar: React.FC = () => {
               >
                 <Upload className="w-4 h-4 mr-2 text-gray-500" />
                 <span>Import audio</span>
+              </button>
+            )}
+
+            {readyVersion && (
+              <button
+                onClick={showUpdateDialog}
+                className="mt-2 flex w-full min-h-[36px] items-center justify-center gap-2 rounded-full border border-moss/30 bg-sage px-3 text-sm font-medium text-ink hover:border-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+              >
+                <ArrowDownCircle className="h-4 w-4 text-moss" aria-hidden="true" />
+                Update to {readyVersion}
               </button>
             )}
 

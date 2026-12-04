@@ -29,7 +29,7 @@ In Claude: Settings, Connectors, add a custom connector.
 
 - Name: Minuet
 - Address: `https://minuet-sync.studiko.app/mcp`
-- Sign-in: none, with an Authorization header `Bearer mk_...` (copy the key from Minuet: Settings, Connections, "Copy sync key")
+- Sign-in method: API key. Paste the sync key (`mk_...`, from Minuet: Settings, Connections, "Copy sync key") and keep Send as on Authorization: Bearer. Don't paste "Bearer " yourself; Claude adds it.
 
 Claude Code: `claude mcp add --transport http minuet https://minuet-sync.studiko.app/mcp --header "Authorization: Bearer mk_..."`
 

@@ -265,7 +265,7 @@ export function ConnectionsSettings() {
                   {sync.connector_url}
                 </button>
               </li>
-              <li>Authentication: No sign-in. Then Add header with the name Authorization and paste the header value below.</li>
+              <li>Sign-in method: API key. Press Copy sync key below and paste it as the API key (just the key, starting mk_). Leave Send as on Authorization: Bearer, then Add.</li>
             </ol>
             <div className="flex flex-wrap gap-2">
               <button
@@ -281,7 +281,7 @@ export function ConnectionsSettings() {
                 disabled={busy !== null}
                 className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-gray-300 bg-white px-4 text-sm font-medium text-ink hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss disabled:opacity-50"
               >
-                <Copy className="h-3.5 w-3.5" /> Copy header value
+                <Copy className="h-3.5 w-3.5" /> Copy as a header
               </button>
               <button
                 type="button"

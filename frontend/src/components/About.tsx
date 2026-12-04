@@ -22,16 +22,16 @@ export function About() {
     const [licenses, setLicenses] = useState<string | null>(null);
     const [showLicenses, setShowLicenses] = useState(false);
     const [checking, setChecking] = useState(false);
-    const { showUpdateDialog } = useUpdateCheckContext();
+    const { showUpdateDialog, checkForUpdates } = useUpdateCheckContext();
 
     const checkNow = async () => {
         setChecking(true);
         try {
-            const info = await updateService.checkForUpdates(true);
-            if (info.available) {
+            const version = await checkForUpdates(true);
+            if (version) {
                 showUpdateDialog();
             } else {
-                toast.success("You're on the newest version", { description: `Minuet ${info.currentVersion}` });
+                toast.success("You're on the newest version", { description: `Minuet ${await updateService.getCurrentVersion()}` });
             }
         } catch (error) {
             toast.error("Couldn't check for updates", { description: String(error) });

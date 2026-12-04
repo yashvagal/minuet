@@ -85,32 +85,64 @@ export class UpdateService {
     }
   }
 
+  // The update found by the last check, downloaded in the background so installing is just a restart.
+  private pending: Update | null = null;
+  private readyVersion: string | null = null;
+  private preparing: Promise<string | null> | null = null;
+
+  /** The version that's downloaded and ready to install, if any. */
+  getReadyVersion(): string | null {
+    return this.readyVersion;
+  }
+
+  /**
+   * Checks for a new version and downloads it quietly. Resolves with the version once it's ready to install,
+   * or null when there's nothing new. Safe to call repeatedly: a download already under way is shared.
+   */
+  async prepare(onProgress?: (progress: UpdateProgress) => void): Promise<string | null> {
+    if (this.preparing) return this.preparing;
+    this.preparing = (async () => {
+      const update = await check();
+      if (!update?.available || !update.version) return null;
+      if (this.readyVersion === update.version && this.pending) return this.readyVersion;
+      let total = 0;
+      let downloaded = 0;
+      await update.download((event) => {
+        if (event.event === 'Started') total = event.data.contentLength ?? 0;
+        if (event.event === 'Progress') downloaded += event.data.chunkLength;
+        if (onProgress && total > 0) onProgress({ downloaded, total, percentage: Math.min(100, Math.round((downloaded / total) * 100)) });
+      });
+      this.pending = update;
+      this.readyVersion = update.version;
+      return update.version;
+    })();
+    try {
+      return await this.preparing;
+    } finally {
+      this.preparing = null;
+    }
+  }
+
+  /** Installs the downloaded update (downloading it first if needed) and restarts Minuet. */
+  async installAndRestart(onProgress?: (progress: UpdateProgress) => void): Promise<void> {
+    if (!this.pending) {
+      const version = await this.prepare(onProgress);
+      if (!version) throw new Error("You're already on the newest version.");
+    }
+    await this.pending!.install();
+    await relaunch();
+  }
+
   /**
    * Download and install the available update
    * @param update The update object from checkForUpdates
    * @param onProgress Optional progress callback
-   * @returns Promise that resolves when download completes
    */
-  async downloadAndInstall(
-    update: Update,
-    onProgress?: (progress: UpdateProgress) => void
-  ): Promise<void> {
-    try {
-      // Download the update
-      await update.download();
-
-      // Notify progress if callback provided
-      if (onProgress) {
-        onProgress({ downloaded: 100, total: 100, percentage: 100 });
-      }
-
-      // Install and relaunch
-      await update.install();
-      await relaunch();
-    } catch (error) {
-      console.error('Failed to download/install update:', error);
-      throw error;
-    }
+  async downloadAndInstall(update: Update, onProgress?: (progress: UpdateProgress) => void): Promise<void> {
+    await update.download();
+    onProgress?.({ downloaded: 100, total: 100, percentage: 100 });
+    await update.install();
+    await relaunch();
   }
 
   /**

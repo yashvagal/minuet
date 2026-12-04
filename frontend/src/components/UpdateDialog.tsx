@@ -10,8 +10,6 @@ import {
 } from './ui/dialog';
 import { Button } from './ui/button';
 import { updateService, UpdateInfo, UpdateProgress } from '@/services/updateService';
-import { check, Update } from '@tauri-apps/plugin-updater';
-import { relaunch } from '@tauri-apps/plugin-process';
 import { toast } from 'sonner';
 import { invoke } from '@tauri-apps/api/core';
 
@@ -25,33 +23,13 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
   const [isDownloading, setIsDownloading] = useState(false);
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [update, setUpdate] = useState<Update | null>(null);
+  const [isRestarting, setIsRestarting] = useState(false);
 
   useEffect(() => {
-    if (open && updateInfo?.available) {
-      // Reset state when dialog opens
-      setIsDownloading(false);
-      setProgress(null);
-      setError(null);
-
-      // Get the update object when dialog opens
-      check().then((updateResult) => {
-        if (updateResult?.available) {
-          setUpdate(updateResult);
-        } else {
-          setError('That update is no longer offered.');
-        }
-      }).catch((err) => {
-        console.error('Failed to get update object:', err);
-        setError("Couldn't reach the update server: " + (err.message || String(err)));
-      });
-    } else {
-      // Reset state when dialog closes
-      setIsDownloading(false);
-      setProgress(null);
-      setError(null);
-      setUpdate(null);
-    }
+    setIsDownloading(false);
+    setIsRestarting(false);
+    setProgress(null);
+    setError(null);
   }, [open, updateInfo]);
 
   const handleDownloadAndInstall = async () => {
@@ -64,90 +42,23 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
     } catch {
       /* older builds without the command: carry on */
     }
-    // Get update object if not already available
-    let updateToUse: Update | null = update;
-    if (!updateToUse) {
-      try {
-        const updateResult = await check();
-        if (updateResult?.available) {
-          updateToUse = updateResult;
-          setUpdate(updateResult);
-        } else {
-          setError('That update is no longer offered.');
-          return;
-        }
-      } catch (err: any) {
-        setError("Couldn't reach the update server: " + (err.message || String(err)));
-        return;
-      }
-    }
-
-    // At this point, updateToUse is guaranteed to be non-null
-    if (!updateToUse) {
-      return; // This should never happen, but TypeScript needs this check
-    }
-
-    setIsDownloading(true);
     setError(null);
-    setProgress({ downloaded: 0, total: 0, percentage: 0 });
-
+    // Usually the update downloaded in the background already, so this is just a restart.
+    const ready = updateService.getReadyVersion() === updateInfo?.version;
+    if (ready) setIsRestarting(true);
+    else {
+      setIsDownloading(true);
+      setProgress({ downloaded: 0, total: 0, percentage: 0 });
+    }
     try {
-      let downloaded = 0;
-      let contentLength = 0;
-
-      // Use the official Tauri updater API with progress callbacks
-      await updateToUse.downloadAndInstall((event) => {
-        switch (event.event) {
-          case 'Started':
-            contentLength = event.data.contentLength || 0;
-            console.log(`[UpdateDialog] Started downloading ${contentLength} bytes`);
-            setProgress({
-              downloaded: 0,
-              total: contentLength,
-              percentage: 0,
-            });
-            break;
-
-          case 'Progress':
-            downloaded += event.data.chunkLength || 0;
-            const percentage = contentLength > 0
-              ? Math.round((downloaded / contentLength) * 100)
-              : 0;
-            console.log(`[UpdateDialog] Progress: ${downloaded} / ${contentLength} bytes (${percentage}%)`);
-            setProgress({
-              downloaded,
-              total: contentLength,
-              percentage,
-            });
-            break;
-
-          case 'Finished':
-            console.log('[UpdateDialog] Download finished');
-            setProgress({
-              downloaded: contentLength,
-              total: contentLength,
-              percentage: 100,
-            });
-            break;
-        }
-      });
-
-      console.log('[UpdateDialog] Update installed successfully');
+      await updateService.installAndRestart((p) => setProgress(p));
       toast.success('Update installed. Restarting Minuet.');
-
-      // Mark download as complete before closing
-      setIsDownloading(false);
-
-      // Close dialog before relaunch
-      handleOpenChange(false);
-
-      // Relaunch the app
-      await relaunch();
     } catch (err: any) {
-      console.error('Update failed:', err);
-      setError(err.message || 'Failed to download or install update');
+      console.error('[UpdateDialog] Update failed:', err);
+      setError(err?.message || String(err));
       setIsDownloading(false);
-      toast.error("The update didn't finish", { description: err.message || String(err) });
+      setIsRestarting(false);
+      toast.error("The update didn't finish", { description: err?.message || String(err) });
     }
   };
 
@@ -290,9 +201,9 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
               <Button variant="outline" onClick={() => handleOpenChange(false)}>
                 Later
               </Button>
-              <Button onClick={handleDownloadAndInstall} className="bg-ink text-white hover:bg-moss">
-                <Download className="h-4 w-4 mr-2" />
-                Update and restart
+              <Button onClick={handleDownloadAndInstall} disabled={isRestarting} className="bg-ink text-white hover:bg-moss">
+                {isRestarting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
+                {isRestarting ? 'Restarting' : 'Update and restart'}
               </Button>
             </>
           )}
