@@ -72,6 +72,10 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Paid plan settings (repo variables, not secrets; empty during the beta). See docs/RELEASING.md.
+          MINUET_POLAR_ORG_ID: ${{ vars.MINUET_POLAR_ORG_ID }}
+          MINUET_CHECKOUT_URL: ${{ vars.MINUET_CHECKOUT_URL }}
+          MINUET_PAID_PLAN: ${{ vars.MINUET_PAID_PLAN }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}

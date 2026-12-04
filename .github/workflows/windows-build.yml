@@ -104,6 +104,10 @@ jobs:
           OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Paid plan settings (repo variables, not secrets; empty during the beta). See docs/RELEASING.md.
+          MINUET_POLAR_ORG_ID: ${{ vars.MINUET_POLAR_ORG_ID }}
+          MINUET_CHECKOUT_URL: ${{ vars.MINUET_CHECKOUT_URL }}
+          MINUET_PAID_PLAN: ${{ vars.MINUET_PAID_PLAN }}
           AZURE_CODESIGN_ENDPOINT: ${{ secrets.AZURE_CODESIGN_ENDPOINT }}
           AZURE_CODESIGN_ACCOUNT: ${{ secrets.AZURE_CODESIGN_ACCOUNT }}
           AZURE_CODESIGN_PROFILE: ${{ secrets.AZURE_CODESIGN_PROFILE }}

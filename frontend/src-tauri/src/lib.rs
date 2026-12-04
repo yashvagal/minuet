@@ -59,6 +59,7 @@ pub mod import_meetings;
 pub mod report;
 pub mod meeting_end;
 pub mod autostart;
+pub mod license;
 pub mod summary;
 pub mod tray;
 pub mod utils;
@@ -854,6 +855,10 @@ pub fn run() {
             summary::commands::summary_live_section,
             summary::minuet_cloud::cloud_notes_connect,
             summary::minuet_cloud::cloud_notes_disconnect,
+            license::license_status,
+            license::license_activate,
+            license::license_refresh,
+            license::license_remove,
             summary::run_info::app_build_info,
             integrations::integrations_send_brief,
             audio::speaker_names::speaker_names_get,

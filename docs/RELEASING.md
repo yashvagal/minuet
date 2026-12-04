@@ -18,3 +18,10 @@ A stable Developer ID signature also stops macOS asking for Keychain access afte
 
 ## Windows signing (optional, paid)
 Azure Artifact Signing for StudiUp LLC (about $10/month). Add `AZURE_CODESIGN_ENDPOINT`, `AZURE_CODESIGN_ACCOUNT`, `AZURE_CODESIGN_PROFILE`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`; `scripts/sign-windows.ps1` signs from then on. Unsigned until then.
+
+## Paid plan (Polar, merchant of record for StudiUp LLC)
+Nothing is locked during the beta. When Polar is set up (organization for StudiUp LLC, a Minuet product at $10/month and $96/year with a License Keys benefit, activation limit e.g. 3 computers), add these repo **variables** (Settings > Secrets and variables > Actions > Variables; none of them are secret):
+- `MINUET_POLAR_ORG_ID`: the Polar organization ID. Turns on "Have a license key?" in Settings > General.
+- `MINUET_CHECKOUT_URL`: the Polar checkout link for Minuet.
+- `MINUET_PAID_PLAN`: set to `1` only when the beta ends; builds then ask for a key (`frontend/src-tauri/src/license.rs`).
+Keys are checked with Polar's public customer-portal endpoints (no secret in the app) and stay valid offline for 14 days.
