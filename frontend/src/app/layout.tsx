@@ -1,7 +1,7 @@
 'use client'
 
 import './globals.css'
-import { Bricolage_Grotesque, IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google'
+import localFont from 'next/font/local'
 import Sidebar from '@/components/Sidebar'
 import { SidebarProvider } from '@/components/Sidebar/SidebarProvider'
 import MainContent from '@/components/MainContent'
@@ -32,21 +32,30 @@ import { AppLock } from '@/components/workspace/AppLock'
 import { AppTour } from '@/components/workspace/AppTour'
 
 
-// Same faces as minuet.studiko.app; next/font bundles them, so the app never fetches fonts at runtime.
-const plexSans = IBM_Plex_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+// Same faces as minuet.studiko.app, bundled from src/app/fonts (SIL Open Font License; Fontsource builds), so
+// neither the build nor the app ever fetches fonts.
+const plexSans = localFont({
+  src: [
+    { path: './fonts/ibm-plex-sans-latin-400-normal.woff2', weight: '400', style: 'normal' },
+    { path: './fonts/ibm-plex-sans-latin-500-normal.woff2', weight: '500', style: 'normal' },
+    { path: './fonts/ibm-plex-sans-latin-600-normal.woff2', weight: '600', style: 'normal' },
+    { path: './fonts/ibm-plex-sans-latin-700-normal.woff2', weight: '700', style: 'normal' },
+  ],
   variable: '--font-plex-sans',
+  display: 'swap',
 })
-const plexMono = IBM_Plex_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500'],
+const plexMono = localFont({
+  src: [
+    { path: './fonts/ibm-plex-mono-latin-400-normal.woff2', weight: '400', style: 'normal' },
+    { path: './fonts/ibm-plex-mono-latin-500-normal.woff2', weight: '500', style: 'normal' },
+  ],
   variable: '--font-plex-mono',
+  display: 'swap',
 })
-const bricolage = Bricolage_Grotesque({
-  subsets: ['latin'],
-  weight: ['500', '700', '800'],
+const bricolage = localFont({
+  src: [{ path: './fonts/bricolage-grotesque-latin-opsz-normal.woff2', weight: '200 800', style: 'normal' }],
   variable: '--font-bricolage',
+  display: 'swap',
 })
 
 // Module-level component — stable reference across RootLayout re-renders.

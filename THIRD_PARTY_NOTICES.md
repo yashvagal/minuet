@@ -60,4 +60,4 @@ Rust crates and npm packages are listed in the Cargo.toml files and `frontend/pa
 
 ## Fonts
 
-Bricolage Grotesque (Copyright 2022 The Bricolage Grotesque Project Authors) and IBM Plex Sans and IBM Plex Mono (Copyright 2017 IBM Corp.) are used under the SIL Open Font License 1.1 (https://openfontlicense.org). The app bundles them through next/font; latin subsets are also kept in `frontend/public/fonts/` for the meeting card window.
+Bricolage Grotesque (Copyright 2022 The Bricolage Grotesque Project Authors) and IBM Plex Sans and IBM Plex Mono (Copyright 2017 IBM Corp.) are used under the SIL Open Font License 1.1 (https://openfontlicense.org). The app bundles them from `frontend/src/app/fonts/` (Fontsource builds of the same fonts) through next/font/local; latin subsets are also kept in `frontend/public/fonts/` for the meeting card window.
