@@ -1,8 +1,8 @@
 //! Minuet's paid plan: license keys sold through Polar (merchant of record for StudiUp, LLC).
 //!
-//! During the beta nothing is locked. The paid plan switches on only in builds made with
-//! `MINUET_PAID_PLAN=1`. Keys are checked against StudiUp LLC's Polar organization (`MINUET_POLAR_ORG_ID` can
-//! override it at build time). Keys are checked with Polar's public customer-portal endpoints, which need no secret, so nothing
+//! During the beta nothing is locked. The paid plan switches on only in builds made with `MINUET_PAID_PLAN=1`.
+//! Keys are checked against StudiUp LLC's Polar organization (`MINUET_POLAR_ORG_ID` can override it at build
+//! time) with Polar's public customer-portal endpoints, which need no secret, so nothing
 //! sensitive ships in the app. A checked key stays valid offline for `OFFLINE_GRACE_DAYS`.
 
 use std::path::{Path, PathBuf};
