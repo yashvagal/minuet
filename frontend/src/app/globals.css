@@ -370,4 +370,4 @@
 .dark .text-green-700, .dark .text-green-800, .dark .text-emerald-700 { color: #BFD7B2; }
 .dark .bg-blue-50, .dark .bg-blue-100 { background-color: rgb(140 170 220 / 0.14); }
 .dark .text-blue-700, .dark .text-blue-800 { color: #B8CCF0; }
-.dark .mn-highlight { background-image: linear-gradient(rgb(243 201 105 / 0.45), rgb(243 201 105 / 0.45)); }
+.dark .mn-highlight { background-image: none; color: #F3C969; }

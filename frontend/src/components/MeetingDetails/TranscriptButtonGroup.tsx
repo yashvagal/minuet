@@ -73,7 +73,7 @@ export function TranscriptButtonGroup({
           <Button
             size="sm"
             variant="outline"
-            className="bg-honey-soft hover:bg-honey border-[#EBD9A6] text-ink px-2 @[22rem]:px-4"
+            className="bg-honey-soft hover:bg-honey border-[#EBD9A6] dark:border-transparent dark:hover:text-night text-ink px-2 @[22rem]:px-4"
             onClick={() => {
               Analytics.trackButtonClick('enhance_transcript', 'meeting_details');
               setShowRetranscribeDialog(true);

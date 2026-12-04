@@ -45,19 +45,29 @@ jobs:
           cp target-helper/release/llama-helper "frontend/src-tauri/binaries/llama-helper-$triple"
           ls -la target/release 2>/dev/null | grep -i llama || true
       # A static Apple Silicon ffmpeg (OSXExperts build) for importing audio files; the build script uses this copy.
+      # Cached between runs: the download site rate-limits repeat downloads (HTTP 429).
+      - name: Restore ffmpeg from cache
+        uses: actions/cache@v4
+        with:
+          path: ffmpeg-cache
+          key: ffmpeg91arm-v1
       - name: Fetch ffmpeg
         run: |
           set -euo pipefail
           triple=$(rustc -vV | sed -n 's/^host: //p')
-          curl -fL --retry 5 --retry-delay 15 --retry-all-errors -o ffmpeg.zip https://www.osxexperts.net/ffmpeg91arm.zip
-          mkdir -p ffmpeg-x && unzip -o -q ffmpeg.zip -d ffmpeg-x
-          bin=$(find ffmpeg-x -type f -name ffmpeg -perm -u+x | head -1)
-          [ -n "$bin" ] || bin=$(find ffmpeg-x -type f -name ffmpeg | head -1)
-          cp "$bin" "frontend/src-tauri/binaries/ffmpeg-$triple"
+          if [ ! -x ffmpeg-cache/ffmpeg ]; then
+            curl -fL --retry 8 --retry-delay 60 --retry-all-errors -o ffmpeg.zip https://www.osxexperts.net/ffmpeg91arm.zip
+            mkdir -p ffmpeg-x ffmpeg-cache && unzip -o -q ffmpeg.zip -d ffmpeg-x
+            bin=$(find ffmpeg-x -type f -name ffmpeg -perm -u+x | head -1)
+            [ -n "$bin" ] || bin=$(find ffmpeg-x -type f -name ffmpeg | head -1)
+            cp "$bin" ffmpeg-cache/ffmpeg
+            chmod +x ffmpeg-cache/ffmpeg
+            rm -rf ffmpeg.zip ffmpeg-x
+          fi
+          cp ffmpeg-cache/ffmpeg "frontend/src-tauri/binaries/ffmpeg-$triple"
           chmod +x "frontend/src-tauri/binaries/ffmpeg-$triple"
           xattr -c "frontend/src-tauri/binaries/ffmpeg-$triple" || true
           "frontend/src-tauri/binaries/ffmpeg-$triple" -version | head -1
-          rm -rf ffmpeg.zip ffmpeg-x
       - name: Install frontend packages
         working-directory: frontend
         run: pnpm install --frozen-lockfile

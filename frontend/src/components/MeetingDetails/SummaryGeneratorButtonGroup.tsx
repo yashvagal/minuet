@@ -101,7 +101,7 @@ export function SummaryGeneratorButtonGroup({
         <Button
           variant="outline"
           size="sm"
-          className="bg-honey-soft hover:bg-honey border-[#EBD9A6] text-ink px-3 gap-2"
+          className="bg-honey-soft hover:bg-honey border-[#EBD9A6] dark:border-transparent dark:hover:text-night text-ink px-3 gap-2"
           onClick={() => {
             Analytics.trackButtonClick('generate_summary', 'meeting_details');
             void onGenerateSummary(customPrompt);
