@@ -1,7 +1,7 @@
 {
     "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
     "productName": "Minuet",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "identifier": "app.minuet.desktop",
     "build": {
         "frontendDist": "../out",
@@ -117,7 +117,13 @@
     "plugins": {
         "updater": {
             "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk0NjgwMEI0NkUxNUU5NDgKUldSSTZSVnV0QUJvbE1oMzdPRlc0S01IZmZOdm11R2VVRHJDaXVhaW00T2E1UlRiSnNocEcvOGEK",
-            "endpoints": []
+            "endpoints": [
+                "https://downloads.studiko.app/minuet/latest.json",
+                "https://minuet.studiko.app/updates/latest.json"
+            ],
+            "windows": {
+                "installMode": "passive"
+            }
         }
     }
 }

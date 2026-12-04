@@ -13,6 +13,7 @@ import { updateService, UpdateInfo, UpdateProgress } from '@/services/updateServ
 import { check, Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { toast } from 'sonner';
+import { invoke } from '@tauri-apps/api/core';
 
 interface UpdateDialogProps {
   open: boolean;
@@ -38,11 +39,11 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
         if (updateResult?.available) {
           setUpdate(updateResult);
         } else {
-          setError('Update no longer available');
+          setError('That update is no longer offered.');
         }
       }).catch((err) => {
         console.error('Failed to get update object:', err);
-        setError('Failed to prepare update: ' + (err.message || 'Unknown error'));
+        setError("Couldn't reach the update server: " + (err.message || String(err)));
       });
     } else {
       // Reset state when dialog closes
@@ -54,6 +55,15 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
   }, [open, updateInfo]);
 
   const handleDownloadAndInstall = async () => {
+    // Installing restarts Minuet, which would end a recording mid-meeting.
+    try {
+      if (await invoke<boolean>('is_recording')) {
+        setError('Minuet is recording. Stop the recording first, then update.');
+        return;
+      }
+    } catch {
+      /* older builds without the command: carry on */
+    }
     // Get update object if not already available
     let updateToUse: Update | null = update;
     if (!updateToUse) {
@@ -63,11 +73,11 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
           updateToUse = updateResult;
           setUpdate(updateResult);
         } else {
-          setError('Update not available');
+          setError('That update is no longer offered.');
           return;
         }
       } catch (err: any) {
-        setError('Failed to get update: ' + (err.message || 'Unknown error'));
+        setError("Couldn't reach the update server: " + (err.message || String(err)));
         return;
       }
     }
@@ -123,7 +133,7 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
       });
 
       console.log('[UpdateDialog] Update installed successfully');
-      toast.success('Update installed successfully. The app will restart...');
+      toast.success('Update installed. Restarting Minuet.');
 
       // Mark download as complete before closing
       setIsDownloading(false);
@@ -137,7 +147,7 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
       console.error('Update failed:', err);
       setError(err.message || 'Failed to download or install update');
       setIsDownloading(false);
-      toast.error('Update failed: ' + (err.message || 'Unknown error'));
+      toast.error("The update didn't finish", { description: err.message || String(err) });
     }
   };
 
@@ -189,27 +199,27 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
           <DialogTitle className="flex items-center gap-2">
             {isDownloading ? (
               <>
-                <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
-                Downloading Update
+                <Loader2 className="h-5 w-5 animate-spin text-moss" />
+                Downloading the update
               </>
             ) : error ? (
               <>
                 <AlertCircle className="h-5 w-5 text-red-600" />
-                Update Error
+                The update didn't finish
               </>
             ) : (
               <>
-                <Download className="h-5 w-5 text-indigo-600" />
-                Update Available
+                <Download className="h-5 w-5 text-moss" />
+                A new Minuet is ready
               </>
             )}
           </DialogTitle>
           <DialogDescription>
             {isDownloading
-              ? 'Downloading the latest version...'
+              ? 'Downloading the new version.'
               : error
-              ? 'An error occurred while updating'
-              : `A new version (${updateInfo.version}) is available`}
+              ? 'Nothing changed. You can try again later.'
+              : `Version ${updateInfo.version}. Your meetings and settings stay as they are.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -218,16 +228,16 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
             <>
               <div className="space-y-2">
                 <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Current Version:</span>
+                  <span className="text-muted-foreground">This version</span>
                   <span className="font-medium">{updateInfo.currentVersion}</span>
                 </div>
                 <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">New Version:</span>
-                  <span className="font-medium text-indigo-600">{updateInfo.version}</span>
+                  <span className="text-muted-foreground">New version</span>
+                  <span className="font-medium text-moss">{updateInfo.version}</span>
                 </div>
                 {updateInfo.date && (
                   <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Release Date:</span>
+                    <span className="text-muted-foreground">Released</span>
                     <span className="font-medium">{formatDate(updateInfo.date)}</span>
                   </div>
                 )}
@@ -248,7 +258,7 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
               <div className="relative">
                 <div className="w-full bg-gray-200 rounded-full h-3">
                   <div
-                    className="bg-indigo-600 h-3 rounded-full transition-all duration-300 ease-out"
+                    className="bg-moss h-3 rounded-full transition-all duration-300 ease-out"
                     style={{ width: `${Math.min(progress.percentage, 100)}%` }}
                   />
                 </div>
@@ -262,7 +272,7 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
                 </div>
               </div>
               <p className="text-sm text-muted-foreground text-center">
-                The app will restart automatically after installation
+                Minuet restarts by itself when it's done.
               </p>
             </div>
           )}
@@ -280,9 +290,9 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
               <Button variant="outline" onClick={() => handleOpenChange(false)}>
                 Later
               </Button>
-              <Button onClick={handleDownloadAndInstall} className="bg-indigo-600 hover:bg-indigo-700">
+              <Button onClick={handleDownloadAndInstall} className="bg-ink text-white hover:bg-moss">
                 <Download className="h-4 w-4 mr-2" />
-                Download & Install
+                Update and restart
               </Button>
             </>
           )}

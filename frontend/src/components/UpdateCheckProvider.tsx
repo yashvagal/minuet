@@ -23,7 +23,7 @@ export function UpdateCheckProvider({ children }: { children: React.ReactNode })
   }, []);
 
   const { updateInfo, isChecking, checkForUpdates } = useUpdateCheck({
-    checkOnMount: false, // Minuet has no update feed yet; see SETUP.md to add one
+    checkOnMount: true, // feed: minuet.studiko.app/updates/latest.json (public download repo behind it)
     showNotification: true,
     onUpdateAvailable: (info) => {
       // Show notification, dialog will be shown when user clicks notification
@@ -38,6 +38,12 @@ export function UpdateCheckProvider({ children }: { children: React.ReactNode })
       setUpdateDialogCallback(() => {});
     };
   }, [handleShowDialog]);
+
+  // Long-running sessions (Minuet starts with Windows and lives in the tray) still hear about new versions.
+  useEffect(() => {
+    const timer = window.setInterval(() => void checkForUpdates(false), 6 * 60 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [checkForUpdates]);
 
   // Listen for tray menu events
   useEffect(() => {

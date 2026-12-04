@@ -23,9 +23,9 @@ export function showUpdateNotification(updateInfo: UpdateInfo, onUpdateClick?: (
       <div className="flex items-center gap-2">
         <Download className="h-4 w-4" />
         <div>
-          <p className="font-medium">Update Available</p>
+          <p className="font-medium">A new Minuet is ready</p>
           <p className="text-sm text-muted-foreground">
-            Version {updateInfo.version} is now available
+            Version {updateInfo.version}. It installs in under a minute.
           </p>
         </div>
       </div>
@@ -34,9 +34,9 @@ export function showUpdateNotification(updateInfo: UpdateInfo, onUpdateClick?: (
           e.stopPropagation();
           handleClick();
         }}
-        className="text-sm font-medium text-indigo-600 hover:text-indigo-700 underline"
+        className="text-sm font-medium text-moss underline underline-offset-2 hover:text-ink"
       >
-        View Details
+        See what's new
       </button>
     </div>,
     {

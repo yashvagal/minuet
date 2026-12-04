@@ -3,10 +3,14 @@ import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { useUpdateCheckContext } from '@/components/UpdateCheckProvider';
+import { updateService } from '@/services/updateService';
 
 const POINTS = [
-    { title: 'Stays on your computer', text: 'Audio, transcripts and notes are stored here. Nothing goes to a server unless you turn on a cloud model or Sync.' },
+    { title: 'Stays on your computer', text: 'Audio, transcripts and notes are stored here. Nothing goes to a server unless you connect free cloud notes, a cloud model or Sync.' },
     { title: 'Any model you like', text: 'Use a free local model, or plug in your own key for Claude, OpenAI, Groq or OpenRouter.' },
     { title: 'No bot in your calls', text: 'Minuet listens to your computer audio, so it works with Zoom, Meet, Teams and phone apps.' },
     { title: 'Dictation everywhere', text: 'Hold the dictation shortcut (Ctrl+Space, or Option+Space on a Mac) in any app to talk instead of type.' },
@@ -17,6 +21,24 @@ export function About() {
     const [build, setBuild] = useState<{ commit: string; built_at: number } | null>(null);
     const [licenses, setLicenses] = useState<string | null>(null);
     const [showLicenses, setShowLicenses] = useState(false);
+    const [checking, setChecking] = useState(false);
+    const { showUpdateDialog } = useUpdateCheckContext();
+
+    const checkNow = async () => {
+        setChecking(true);
+        try {
+            const info = await updateService.checkForUpdates(true);
+            if (info.available) {
+                showUpdateDialog();
+            } else {
+                toast.success("You're on the newest version", { description: `Minuet ${info.currentVersion}` });
+            }
+        } catch (error) {
+            toast.error("Couldn't check for updates", { description: String(error) });
+        } finally {
+            setChecking(false);
+        }
+    };
 
     useEffect(() => {
         getVersion().then(setCurrentVersion).catch(console.error);
@@ -57,6 +79,14 @@ export function About() {
                         </p>
                     )}
                 </div>
+                <button
+                    onClick={() => void checkNow()}
+                    disabled={checking}
+                    className="ml-auto inline-flex min-h-[36px] items-center gap-2 rounded-full border border-gray-300 bg-white px-4 text-sm font-medium text-ink hover:bg-gray-50 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                >
+                    {checking && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                    Check for updates
+                </button>
             </div>
             <p className="text-[15px] leading-relaxed text-gray-700">
                 Meeting notes and dictation that run on your own computer. Jot a few words during a call and Minuet
@@ -78,7 +108,7 @@ export function About() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-paper px-4 py-3">
                 <p className="text-sm text-gray-700">
-                    Private beta. Questions or ideas? Email <span className="font-semibold text-ink">yash@studiko.app</span>.
+                    Free beta. Questions or ideas? Email <span className="font-semibold text-ink">yash@studiko.app</span>.
                 </p>
                 <button
                     onClick={openSite}
@@ -102,7 +132,7 @@ export function About() {
                         {licenses}
                     </pre>
                 )}
-                <p className="mt-2 text-xs text-gray-500">A Studiko project.</p>
+                <p className="mt-2 text-xs text-gray-500">A Studiko project, published by StudiUp, LLC.</p>
             </div>
         </div>
     );
