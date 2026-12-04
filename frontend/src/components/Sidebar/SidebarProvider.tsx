@@ -213,7 +213,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
     stopSummaryPolling(meetingId);
     let pollCount = 0;
     // Long meetings on a laptop processor can take a while in several parts; the engine has its own per-step limit.
-    const maxPolls = 720;
+    const maxPolls = 1440; // 2 hours at 5 s
     const poll = async () => {
       const entry = summaryPollsRef.current.get(meetingId);
       if (!entry || entry.processId !== processId || entry.inFlight) {
@@ -230,7 +230,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
             start: processId,
             end: null,
             data: null,
-            error: 'The notes took over an hour, so Minuet stopped waiting. Try Settings > Summary > Where summaries run, or a faster model.',
+            error: 'The notes took over two hours, so Minuet stopped waiting. Try Settings > Summary > Where summaries run, or a faster model.',
           });
           if (summaryPollsRef.current.get(meetingId) === entry) {
             stopSummaryPolling(meetingId, processId);

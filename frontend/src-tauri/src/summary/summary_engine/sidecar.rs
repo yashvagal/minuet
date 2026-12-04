@@ -16,6 +16,26 @@ use tokio::sync::{Mutex, RwLock};
 /// reaches the engine, so time spent waiting behind another job (an agent, a second meeting) never counts.
 static REQUEST_QUEUE: once_cell::sync::Lazy<Mutex<()>> = once_cell::sync::Lazy::new(|| Mutex::new(()));
 
+/// How long the engine may go without a word (a progress line or the answer) before it counts as stuck. It
+/// reports every couple of seconds while writing and after every 512 prompt tokens while reading.
+const STALL: Duration = Duration::from_secs(240);
+
+/// `{"type":"progress","phase":..,"done":..,"total":..}` from the engine, if this line is one.
+pub(crate) fn progress_line(line: &str) -> Option<(String, u32, u32)> {
+    if !line.contains("\"progress\"") {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_str(line).ok()?;
+    if v.get("type")?.as_str()? != "progress" {
+        return None;
+    }
+    Some((
+        v.get("phase")?.as_str()?.to_string(),
+        v.get("done")?.as_u64()? as u32,
+        v.get("total")?.as_u64()? as u32,
+    ))
+}
+
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
@@ -392,22 +412,42 @@ impl SidecarManager {
             stdin.flush().await.context("Failed to flush stdin")?;
         }
 
-        // Read response from stdout with timeout
-        match tokio::time::timeout(timeout, self.read_response()).await {
-            Ok(Ok(response)) => {
-                self.update_activity().await;
-                Ok(response)
+        // The engine reports progress while it reads and writes. A request only fails when the engine goes quiet
+        // for STALL (stuck or crashed) or runs past `timeout` in total; slow but working machines get to finish.
+        let started = Instant::now();
+        loop {
+            let left = timeout.saturating_sub(started.elapsed());
+            if left.is_zero() {
+                return self.give_up(format!("the notes took longer than {} minutes", timeout.as_secs() / 60)).await;
             }
-            Ok(Err(e)) => Err(e),
-            Err(_) => {
-                // Timeout reached - shutdown sidecar to stop generation
-                log::error!("Request timeout after {:?}, shutting down sidecar", timeout);
-                if let Err(shutdown_err) = self.shutdown().await {
-                    log::error!("Failed to shutdown sidecar after timeout: {}", shutdown_err);
+            match tokio::time::timeout(left.min(STALL), self.read_response()).await {
+                Ok(Ok(line)) => {
+                    if let Some((phase, done, total)) = progress_line(&line) {
+                        crate::summary::progress::engine(&phase, done, total);
+                        continue;
+                    }
+                    self.update_activity().await;
+                    return Ok(line);
                 }
-                Err(anyhow!("Request timed out after {:?}", timeout))
+                Ok(Err(e)) => return Err(e),
+                Err(_) if started.elapsed() >= timeout => {
+                    return self.give_up(format!("the notes took longer than {} minutes", timeout.as_secs() / 60)).await;
+                }
+                Err(_) => {
+                    return self
+                        .give_up(format!("Request timed out: the summary engine stopped responding for {} minutes", STALL.as_secs() / 60))
+                        .await;
+                }
             }
         }
+    }
+
+    async fn give_up(&self, why: String) -> Result<String> {
+        log::error!("Summary request ended: {why}; stopping the engine");
+        if let Err(shutdown_err) = self.shutdown().await {
+            log::error!("Failed to shutdown sidecar after timeout: {}", shutdown_err);
+        }
+        Err(anyhow!(why))
     }
 
     /// Read a single line response from stdout
@@ -451,7 +491,10 @@ impl SidecarManager {
         }
 
         // Read response
-        let response = tokio::time::timeout(timeout, self.read_response()).await??;
+        let mut response = tokio::time::timeout(timeout, self.read_response()).await??;
+        while progress_line(&response).is_some() {
+            response = tokio::time::timeout(timeout, self.read_response()).await??;
+        }
 
         let resp: serde_json::Value = serde_json::from_str(&response)?;
         if resp.get("type").and_then(|t| t.as_str()) == Some("pong") {

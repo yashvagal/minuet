@@ -47,7 +47,13 @@ pub struct EngineSettings {
     pub note: Option<String>,
     #[serde(default)]
     pub tested_at: Option<String>,
+    /// Which version of the speed test made the pick. A newer test (a longer, more realistic prompt) runs again.
+    #[serde(default)]
+    pub test_version: u32,
 }
+
+/// Version 2 times a realistic length of transcript, which is where a slow graphics chip falls behind.
+pub const TEST_VERSION: u32 = 2;
 
 const FILE_NAME: &str = "summary-engine.json";
 
@@ -106,7 +112,7 @@ pub fn gpu_helper_for(cpu_helper: &Path) -> Option<PathBuf> {
 pub fn needs_test(app_data_dir: &Path, cpu_helper: &Path) -> bool {
     let settings = load(app_data_dir);
     settings.mode == Mode::Auto
-        && settings.auto_pick.is_none()
+        && (settings.auto_pick.is_none() || settings.test_version < TEST_VERSION)
         && !GPU_FAILED_THIS_RUN.load(Ordering::SeqCst)
         && gpu_helper_for(cpu_helper).is_some()
 }
@@ -138,6 +144,7 @@ pub fn record_gpu_failure(app_data_dir: &Path, reason: &str) {
     let mut settings = load(app_data_dir);
     if settings.mode == Mode::Auto {
         settings.auto_pick = Some(Engine::Cpu);
+        settings.test_version = TEST_VERSION;
     }
     settings.note = Some(format!(
         "The graphics card engine stopped ({}), so Minuet switched to the processor.",

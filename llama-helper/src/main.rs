@@ -51,6 +51,9 @@ enum Response {
     Devices { gpus: Vec<GpuInfo> },
     Goodbye,
     Error { message: String },
+    /// Sent while a request runs so the app knows the engine is still working: "reading" the prompt, then
+    /// "writing" the answer. `done` and `total` are tokens.
+    Progress { phase: &'static str, done: u32, total: u32 },
 }
 
 #[derive(Debug, Serialize)]
@@ -315,6 +318,105 @@ fn get_default_gpu_layers(model_path: &PathBuf, context_size: u32) -> u32 {
     calculate_gpu_layers(model_path, estimated_layers, vram, context_size)
 }
 
+/// Prompt tokens read per step (also llama.cpp's batch size).
+const PROMPT_STEP: usize = 512;
+
+/// Threads for llama.cpp: one per physical core where we can tell, leaving the rest for the app. `LLAMA_THREADS`
+/// overrides it.
+fn thread_count() -> i32 {
+    if let Some(n) = std::env::var("LLAMA_THREADS").ok().and_then(|v| v.parse::<i32>().ok()).filter(|n| *n > 0) {
+        return n;
+    }
+    let logical = std::thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(2);
+    // Most laptop chips run two threads per core; llama.cpp gets slower, not faster, past the core count.
+    if logical >= 4 { (logical / 2).max(2) } else { logical.max(1) }
+}
+
+/// Context window for one request: the prompt, room to answer, a little slack, rounded up to 256.
+fn context_for(prompt_tokens: usize, max_tokens: i32, model_window: u32) -> u32 {
+    let want = prompt_tokens as u64 + max_tokens.max(1) as u64 + 64;
+    let rounded = ((want + 255) / 256) * 256;
+    (rounded.min(model_window.max(512) as u64)).max(512) as u32
+}
+
+const LOOP_PROBE: usize = 50;
+const LOOP_WINDOW: usize = 2000;
+
+/// Distance between repeats when the end of the text is the same passage over and over (a small model stuck in
+/// a loop): the last 50 characters show up at least 4 times in the last 2,000, evenly spaced.
+fn loop_period(chars: &[char]) -> Option<usize> {
+    let n = chars.len();
+    if n < LOOP_PROBE * 4 {
+        return None;
+    }
+    let probe = &chars[n - LOOP_PROBE..];
+    if probe.iter().filter(|c| c.is_alphanumeric()).count() < LOOP_PROBE / 4 {
+        return None;
+    }
+    let start = n.saturating_sub(LOOP_WINDOW);
+    let mut ends: Vec<usize> = Vec::new();
+    let mut i = n;
+    while i >= start + LOOP_PROBE {
+        if &chars[i - LOOP_PROBE..i] == probe {
+            ends.push(i);
+        }
+        i -= 1;
+    }
+    if ends.len() < 4 {
+        return None;
+    }
+    let period = ends[0] - ends[1];
+    let even = ends.windows(2).take(3).all(|w| w[0] - w[1] == period);
+    (even && period >= 1).then_some(period)
+}
+
+fn is_looping(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    loop_period(&chars).is_some()
+}
+
+/// Drop the repeated tail, keeping one copy.
+fn trim_loop(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let Some(p) = loop_period(&chars) else { return text.to_string() };
+    let mut end = chars.len();
+    while end >= p * 2 && chars[end - p..end] == chars[end - 2 * p..end - p] {
+        end -= p;
+    }
+    chars[..end].iter().collect::<String>().trim_end().to_string()
+}
+
+/// Windows can slow background processes to save power ("efficiency mode"), which made summaries take many
+/// times longer on some laptops. The engine works for the user, so it opts out.
+#[cfg(windows)]
+fn opt_out_of_power_throttling() {
+    #[repr(C)]
+    struct ProcessPowerThrottlingState {
+        version: u32,
+        control_mask: u32,
+        state_mask: u32,
+    }
+    extern "system" {
+        fn GetCurrentProcess() -> isize;
+        fn SetProcessInformation(process: isize, class: i32, info: *const core::ffi::c_void, size: u32) -> i32;
+    }
+    const PROCESS_POWER_THROTTLING: i32 = 4;
+    const EXECUTION_SPEED: u32 = 0x1;
+    let state = ProcessPowerThrottlingState { version: 1, control_mask: EXECUTION_SPEED, state_mask: 0 };
+    let ok = unsafe {
+        SetProcessInformation(
+            GetCurrentProcess(),
+            PROCESS_POWER_THROTTLING,
+            &state as *const _ as *const core::ffi::c_void,
+            std::mem::size_of::<ProcessPowerThrottlingState>() as u32,
+        )
+    };
+    eprintln!("⚡ Power throttling opt-out: {}", if ok != 0 { "on" } else { "not available" });
+}
+
+#[cfg(not(windows))]
+fn opt_out_of_power_throttling() {}
+
 // ============================================================================
 // Model State Management
 // ============================================================================
@@ -396,20 +498,26 @@ impl ModelState {
         let start_time = Instant::now();
         let model = self.model.as_ref().context("Model not loaded")?;
 
-        // Calculate thread count (conservative default: max(1, (Cores / 2) + 2))
-        // This ensures the UI thread is never starved
-        let threads: i32 = std::thread::available_parallelism()
-            .map(|n| {
-                let cores = n.get() as i32;
-                ((cores / 2) + 2).max(1)
-            })
-            .unwrap_or(2);
+        let threads = thread_count();
+
+        let tokens_list = model
+            .str_to_token(&prompt, AddBos::Always)
+            .with_context(|| "failed to tokenize prompt")?;
+        let n_prompt = tokens_list.len();
+        eprintln!("📝 Tokenized prompt: {} tokens ({} threads)", n_prompt, threads);
+
+        // Size the context to this request instead of the model's full window: a 32k window reserves memory
+        // for tokens that never come, which pushes small laptops into swapping.
+        let n_ctx = context_for(n_prompt, max_tokens, self.context_size);
+        if n_prompt + 8 > n_ctx as usize {
+            anyhow::bail!("prompt is {} tokens, more than the {}-token window", n_prompt, n_ctx);
+        }
+        let max_tokens = max_tokens.min(n_ctx as i32 - n_prompt as i32 - 1).max(1);
 
         let ctx_params = LlamaContextParams::default()
-            .with_n_ctx(Some(
-                NonZeroU32::new(self.context_size).context("Invalid ctx size")?,
-            ))
-            .with_n_batch(self.context_size)
+            .with_n_ctx(Some(NonZeroU32::new(n_ctx).context("Invalid ctx size")?))
+            .with_n_batch(PROMPT_STEP as u32)
+            .with_n_ubatch(PROMPT_STEP as u32)
             .with_n_threads(threads)
             .with_n_threads_batch(threads);
 
@@ -417,29 +525,27 @@ impl ModelState {
             .new_context(&self.backend, ctx_params)
             .context("unable to create the llama_context")?;
 
-        let tokens_list = model
-            .str_to_token(&prompt, AddBos::Always)
-            .with_context(|| "failed to tokenize prompt")?;
-
-        eprintln!("📝 Tokenized prompt: {} tokens", tokens_list.len());
-
-        // Use context size for batch capacity to handle long prompts
-        let batch_size = self.context_size as usize;
-        let mut batch = LlamaBatch::new(batch_size, 1);
-
-        let last_index: i32 = (tokens_list.len() - 1) as i32;
-        for (i, token) in (0_i32..).zip(tokens_list.into_iter()) {
-            let is_last = i == last_index;
-            batch
-                .add(token, i, &[0], is_last)
-                .context("Failed to add token to batch")?;
+        // Read the prompt a step at a time, reporting after each step, so a long transcript on a slow processor
+        // shows steady progress instead of minutes of silence.
+        let mut batch = LlamaBatch::new(PROMPT_STEP, 1);
+        let last_index = n_prompt - 1;
+        for (step, chunk) in tokens_list.chunks(PROMPT_STEP).enumerate() {
+            batch.clear();
+            for (j, token) in chunk.iter().enumerate() {
+                let i = step * PROMPT_STEP + j;
+                batch
+                    .add(*token, i as i32, &[0], i == last_index)
+                    .context("Failed to add token to batch")?;
+            }
+            ctx.decode(&mut batch).context("llama_decode() failed")?;
+            let done = (step * PROMPT_STEP + chunk.len()) as u32;
+            let _ = send_response(&Response::Progress { phase: "reading", done, total: n_prompt as u32 });
         }
-
-        ctx.decode(&mut batch).context("llama_decode() failed")?;
         let prompt_time = start_time.elapsed();
 
-        let n_prompt_tokens = batch.n_tokens();
+        let n_prompt_tokens = n_prompt as i32;
         let mut n_cur = n_prompt_tokens;
+        let mut last_report = Instant::now();
         let mut decoder = encoding_rs::UTF_8.new_decoder();
         let mut output = String::new();
 
@@ -548,6 +654,17 @@ impl ModelState {
                 .context("Failed to add generated token to batch")?;
             n_cur += 1;
             ctx.decode(&mut batch).context("failed to eval")?;
+
+            let written = (n_cur - n_prompt_tokens) as u32;
+            if last_report.elapsed().as_secs() >= 2 {
+                last_report = Instant::now();
+                let _ = send_response(&Response::Progress { phase: "writing", done: written, total: max_tokens as u32 });
+            }
+            if written % 32 == 0 && is_looping(&output) {
+                eprintln!("✓ Output started repeating itself, stopping early");
+                output = trim_loop(&output);
+                break;
+            }
         }
 
         // Generation statistics
@@ -598,6 +715,7 @@ fn main() -> Result<()> {
         idle_timeout_secs
     );
 
+    opt_out_of_power_throttling();
     let mut state = ModelState::new()?;
 
     let stdin = io::stdin();
@@ -721,6 +839,25 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn context_fits_the_request_not_the_model() {
+        assert_eq!(context_for(6000, 3000, 32768), 9216);
+        assert_eq!(context_for(10, 10, 32768), 512);
+        assert_eq!(context_for(40000, 3000, 32768), 32768);
+    }
+
+    #[test]
+    fn spots_and_trims_a_loop() {
+        let notes = "## Decisions\n- Integration starts Dec 14 with the site team.\n".repeat(1);
+        let looped = format!("{}{}", notes, "- Follow up with Chioma about the budget.\n".repeat(30));
+        assert!(is_looping(&looped));
+        let trimmed = trim_loop(&looped);
+        assert_eq!(trimmed.matches("Follow up with Chioma").count(), 1, "{trimmed}");
+        assert!(trimmed.starts_with("## Decisions"));
+        let normal: String = (0..60).map(|i| format!("- Item {i}: owner {} by Friday.\n", i * 7)).collect();
+        assert!(!is_looping(&normal));
+    }
 
     #[test]
     fn generate_request_defaults_penalties_when_omitted() {

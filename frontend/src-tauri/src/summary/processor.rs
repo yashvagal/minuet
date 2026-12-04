@@ -1,4 +1,5 @@
 use crate::summary::llm_client::{generate_summary, LLMProvider};
+use crate::summary::progress;
 use crate::summary::templates::Template;
 use once_cell::sync::Lazy;
 use regex::Regex;
@@ -67,6 +68,9 @@ pub fn require_visible_markdown(stage: &str, cleaned: &CleanedLlmMarkdown) -> Re
 }
 
 const MAX_CHUNK_ATTEMPTS: usize = 2;
+
+/// Token budget for the notes on one section of a long meeting on the built-in engine.
+const BUILTIN_PART_MAX_TOKENS: u32 = 1200;
 
 fn should_retry_chunk_failure(
     attempt: usize,
@@ -397,6 +401,12 @@ pub(crate) async fn generate_meeting_summary(
     info!("Starting summary generation with provider: {:?}, model: {}", provider, model_name);
 
     let total_tokens = rough_token_count(text);
+    let language_action = resolve_final_language_action(summary_language, detected_transcript_language);
+    let extra_steps: u32 = match language_action {
+        FinalLanguageAction::ReturnEnglish => 0,
+        _ => 1,
+    };
+    let mut total_steps: u32 = 1 + extra_steps;
     let (mut english_markdown, successful_chunk_count, mut reasoning_stripped) =
         if let Some(cached) = resolve_cached_english(cached_english, summary_language) {
             info!("✓ Using cached English summary ({} chars), skipping pass 1", cached.len());
@@ -411,16 +421,26 @@ pub(crate) async fn generate_meeting_summary(
             {
                 let chunks = chunk_text(text, token_threshold - 300, 100);
                 let num_chunks = chunks.len();
+                total_steps = num_chunks as u32 + 1 + extra_steps;
+                progress::parts(num_chunks as u32);
+                // Notes on one section only need to carry its facts; the final pass writes the full layout. On
+                // the built-in engine, writing is the slow part, so section notes get a shorter budget.
+                let chunk_max_tokens = if provider == &LLMProvider::BuiltInAI {
+                    Some(max_tokens.map_or(BUILTIN_PART_MAX_TOKENS, |m| m.min(BUILTIN_PART_MAX_TOKENS)))
+                } else {
+                    max_tokens
+                };
                 let mut chunk_summaries = Vec::with_capacity(num_chunks);
                 for (index, chunk) in chunks.iter().enumerate() {
                     if cancellation_token.is_some_and(CancellationToken::is_cancelled) {
                         return Err("Summary generation was cancelled".to_string());
                     }
+                    progress::step(index as u32 + 1, total_steps, "part");
                     let prompt = build_chunk_summary_user_prompt(chunk, custom_prompt);
                     for attempt in 1..=MAX_CHUNK_ATTEMPTS {
                         let result = match generate_summary(
                             client, provider, model_name, api_key, "You are an expert meeting summarizer.",
-                            &prompt, ollama_endpoint, custom_openai_endpoint, max_tokens, temperature,
+                            &prompt, ollama_endpoint, custom_openai_endpoint, chunk_max_tokens, temperature,
                             top_p, app_data_dir, cancellation_token,
                         )
                         .await
@@ -480,6 +500,10 @@ pub(crate) async fn generate_meeting_summary(
                 successful_chunk_count = chunk_summaries.len() as i64;
                 content_to_summarize = if chunk_summaries.len() == 1 {
                     chunk_summaries.remove(0)
+                } else if provider == &LLMProvider::BuiltInAI {
+                    // The final pass already merges sections into one set of notes, so on the built-in engine a
+                    // separate "combine" pass would only repeat that work (several minutes on a laptop processor).
+                    chunk_summaries.join("\n---\n")
                 } else {
                     let prompt = build_combine_summary_user_prompt(&chunk_summaries.join("\n---\n"));
                     let completion = generate_summary(
@@ -499,6 +523,7 @@ pub(crate) async fn generate_meeting_summary(
                 successful_chunk_count = 1;
             }
 
+            progress::step(total_steps - extra_steps, total_steps, "notes");
             info!("Generating final markdown report with template: {}", template_id);
             let final_system_prompt = build_final_report_system_prompt(
                 &template.to_section_instructions(),
@@ -523,8 +548,11 @@ pub(crate) async fn generate_meeting_summary(
             (cleaned.markdown, successful_chunk_count, stage_reasoning_stripped)
         };
 
+    if extra_steps > 0 {
+        progress::step(total_steps, total_steps, "translate");
+    }
     let (final_markdown, normalization_fallback) =
-        match resolve_final_language_action(summary_language, detected_transcript_language) {
+        match language_action {
             FinalLanguageAction::Translate(language) => {
                 let translated = translate_markdown(
                     client, provider, model_name, api_key, &english_markdown, language,

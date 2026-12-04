@@ -560,6 +560,7 @@ impl SummaryService {
         };
 
         let client = reqwest::Client::new();
+        crate::summary::progress::begin(&meeting_id);
         let result = generate_meeting_summary(
             &client,
             &provider,
@@ -582,6 +583,7 @@ impl SummaryService {
             cached_english.as_deref(),
         )
         .await;
+        crate::summary::progress::finish(&meeting_id);
 
         let duration = start_time.elapsed().as_secs_f64();
 

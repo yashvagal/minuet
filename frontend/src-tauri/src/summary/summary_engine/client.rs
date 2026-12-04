@@ -146,8 +146,12 @@ pub async fn generate_with_builtin(
     model_name: &str,
     system_prompt: &str,
     user_prompt: &str,
+    max_tokens: Option<u32>,
     cancellation_token: Option<&CancellationToken>,
 ) -> Result<String> {
+    let max_tokens = max_tokens
+        .map(|m| (m as i32).clamp(64, models::DEFAULT_MAX_TOKENS))
+        .unwrap_or(models::DEFAULT_MAX_TOKENS);
     // Check cancellation at start
     if let Some(token) = cancellation_token {
         if token.is_cancelled() {
@@ -183,7 +187,7 @@ pub async fn generate_with_builtin(
     }
 
     let manager = current_sidecar_manager(app_data_dir).await?;
-    let first = generate_on(&manager, &model_def, &model_path, &formatted_prompt, cancellation_token).await;
+    let first = generate_on(&manager, &model_def, &model_path, &formatted_prompt, max_tokens, cancellation_token).await;
     match first {
         Err(e)
             if manager.engine() == Engine::Gpu
@@ -194,7 +198,7 @@ pub async fn generate_with_builtin(
             engine_choice::record_gpu_failure(app_data_dir, &e.to_string());
             reset_sidecar_manager().await;
             let manager = current_sidecar_manager(app_data_dir).await?;
-            generate_on(&manager, &model_def, &model_path, &formatted_prompt, cancellation_token).await
+            generate_on(&manager, &model_def, &model_path, &formatted_prompt, max_tokens, cancellation_token).await
         }
         other => other,
     }
@@ -269,6 +273,7 @@ async fn generate_on(
     model_def: &models::ModelDef,
     model_path: &PathBuf,
     formatted_prompt: &str,
+    max_tokens: i32,
     cancellation_token: Option<&CancellationToken>,
 ) -> Result<String> {
     // Ensure sidecar is running with this model
@@ -285,7 +290,7 @@ async fn generate_on(
         model_def,
         model_path,
         formatted_prompt.to_string(),
-        models::DEFAULT_MAX_TOKENS,
+        max_tokens,
     );
     let request_json = serde_json::to_string(&request)?;
 
@@ -329,8 +334,8 @@ async fn generate_on(
 // Graphics card vs processor speed test
 // ============================================================================
 
-/// About 300 words of meeting talk: enough prompt to show the graphics card's advantage on reading a
-/// transcript, short enough that the whole test takes under a minute on a slow processor.
+/// About 300 words of meeting talk, sent three times over (about 1,200 tokens): reading a transcript is most of
+/// the work in real notes, and a slow graphics chip only shows its weakness on a prompt of realistic length.
 const SPEED_TEST_TRANSCRIPT: &str = "[00:00] Me: Thanks for making time. I wanted to go over the pilot timeline and the budget before Friday.\n\
 [00:09] Them: Sure. On our side the data team can start the integration on the fourteenth, and we need the sandbox keys by the tenth.\n\
 [00:21] Me: That works. I'll send the keys tomorrow along with the security questionnaire your procurement team asked for.\n\
@@ -371,7 +376,7 @@ async fn timed_run(
         let prompt = models::format_prompt(
             &model_def.template,
             "You write short, factual meeting notes.",
-            &format!("List the three next steps from this meeting as bullets.\n\n{SPEED_TEST_TRANSCRIPT}"),
+            &format!("List the three next steps from this meeting as bullets.\n\n{}", SPEED_TEST_TRANSCRIPT.repeat(3)),
         )?;
         // Warm-up: loads the model, which is not what we are timing.
         let warm = generate_request(model_def, model_path, prompt.clone(), 1);
@@ -403,6 +408,7 @@ pub async fn run_speed_test(
     let cpu_helper = SidecarManager::resolve_helper_binary()?;
     let mut settings = engine_choice::load(app_data_dir);
     settings.tested_at = Some(chrono::Utc::now().to_rfc3339());
+    settings.test_version = engine_choice::TEST_VERSION;
     settings.gpu_secs = None;
     settings.cpu_secs = None;
 

@@ -22,6 +22,7 @@ import {
 } from '@/lib/summary-language-preferences';
 import { hasVisibleSummaryContent } from '@/lib/summary-content';
 import { SummaryRunLine } from './SummaryRunLine';
+import { SummaryProgress } from './SummaryProgress';
 
 interface SummaryPanelProps {
   meeting: {
@@ -281,12 +282,7 @@ export function SummaryPanel({
       </div>
 
       {isSummaryLoading ? (
-        <div className="flex items-center justify-center flex-1">
-          <div className="text-center">
-            <div className="inline-block animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500 mb-4"></div>
-            <p className="text-gray-600">Generating AI Summary...</p>
-          </div>
-        </div>
+        <SummaryProgress meetingId={meeting.id} />
       ) : !hasSummary ? (
         <EmptyStateSummary
           onGenerate={() => onGenerateSummary(customPrompt)}
