@@ -31,7 +31,7 @@ import { cn, isOllamaNotInstalledError } from '@/lib/utils';
 import { toast } from 'sonner';
 
 export interface ModelConfig {
-  provider: 'ollama' | 'groq' | 'claude' | 'openai' | 'openrouter' | 'builtin-ai' | 'custom-openai';
+  provider: 'ollama' | 'groq' | 'claude' | 'openai' | 'openrouter' | 'builtin-ai' | 'custom-openai' | 'minuet-cloud';
   model: string;
   whisperModel: string;
   apiKey?: string | null;
@@ -226,6 +226,14 @@ export function ModelSettingsModal({
     }
   }, [apiKey]);
 
+  const [cloudConnected, setCloudConnected] = useState(false);
+  useEffect(() => {
+    if (modelConfig.provider !== 'minuet-cloud') return;
+    invoke<{ connected: boolean }>('cloud_notes_status')
+      .then((s) => setCloudConnected(Boolean(s?.connected)))
+      .catch(() => setCloudConnected(false));
+  }, [modelConfig.provider]);
+
   const modelOptions: Record<string, string[]> = {
     ollama: models.map((model) => model.name),
     claude: claudeModels.length > 0 ? claudeModels : CLAUDE_FALLBACK_MODELS,
@@ -234,6 +242,7 @@ export function ModelSettingsModal({
     openrouter: openRouterModels.map((m) => m.id),
     'builtin-ai': builtinAiModels.map((m) => m.name),
     'custom-openai': customOpenAIModel ? [customOpenAIModel] : [], // User specifies model manually
+    'minuet-cloud': ['gemma-4-26b'],
   };
 
   const requiresApiKey =
@@ -253,6 +262,7 @@ export function ModelSettingsModal({
   );
 
   const isDoneDisabled =
+    (modelConfig.provider === 'minuet-cloud' && !cloudConnected) ||
     (requiresApiKey && (!apiKey || (typeof apiKey === 'string' && !apiKey.trim()))) ||
     (modelConfig.provider === 'ollama' && ollamaEndpointChanged) ||
     isCustomOpenAIInvalid;
@@ -879,7 +889,8 @@ export function ModelSettingsModal({
                 <SelectValue placeholder="Select provider" />
               </SelectTrigger>
               <SelectContent className="max-h-64 overflow-y-auto">
-                <SelectItem value="builtin-ai">Built-in AI (Offline, No API needed)</SelectItem>
+                <SelectItem value="minuet-cloud">Cloudflare: free and fast (your own account)</SelectItem>
+                <SelectItem value="builtin-ai">Built-in AI (offline, on this computer)</SelectItem>
                 <SelectItem value="claude">Claude</SelectItem>
                 <SelectItem value="custom-openai">Custom Server (OpenAI)</SelectItem>
                 <SelectItem value="groq">Groq</SelectItem>
@@ -889,7 +900,7 @@ export function ModelSettingsModal({
               </SelectContent>
             </Select>
 
-            {modelConfig.provider !== 'builtin-ai' && modelConfig.provider !== 'custom-openai' && (
+            {modelConfig.provider !== 'builtin-ai' && modelConfig.provider !== 'custom-openai' && modelConfig.provider !== 'minuet-cloud' && (
               <Popover open={modelComboboxOpen} onOpenChange={setModelComboboxOpen} modal={true}>
                 <PopoverTrigger asChild>
                   <Button
@@ -950,6 +961,14 @@ export function ModelSettingsModal({
         </div>
 
         {/* Custom OpenAI Configuration Section */}
+        {modelConfig.provider === 'minuet-cloud' && (
+          <p className="rounded-lg bg-gray-50 px-3 py-2.5 text-sm text-gray-700">
+            {cloudConnected
+              ? 'Notes are written on your Cloudflare account in seconds, using its free daily allowance. If it is ever unavailable, Minuet writes them on this computer instead.'
+              : 'Connect your free Cloudflare account in the Free cloud notes card above first.'}
+          </p>
+        )}
+
         {modelConfig.provider === 'custom-openai' && (
           <div className="space-y-4 border-t pt-4">
             <div>

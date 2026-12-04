@@ -40,8 +40,10 @@ export async function complete(system: string, prompt: string): Promise<Assistan
     .filter(Boolean)
     .join('\n\n');
   let fullPrompt = prompt;
-  if (!location.local) {
-    const privacy = readWorkspace('privacy');
+  const privacy = readWorkspace('privacy');
+  // Minuet Cloud writes meeting notes; Ask, recipes and agents stay on this computer unless cloud AI is allowed.
+  const cloudSwapped = location.provider === 'minuet-cloud' && !privacy.allowCloudAI;
+  if (!location.local && !cloudSwapped) {
     if (!privacy.allowCloudAI) {
       throw new CloudBlockedError(
         `Your summary model (${location.provider}) is a cloud service. Pick a local model in Settings > Summary, or allow cloud AI in Settings > Privacy.`
@@ -57,7 +59,7 @@ export async function complete(system: string, prompt: string): Promise<Assistan
     }
     await audit('notes_sent_to_cloud', `${location.provider} ${location.model}, ${fullPrompt.length} characters, ${redacted} items redacted`);
   }
-  return invoke<AssistantReply>('assistant_complete', { system: fullSystem, prompt: fullPrompt });
+  return invoke<AssistantReply>('assistant_complete', { system: fullSystem, prompt: fullPrompt, allowCloud: privacy.allowCloudAI });
 }
 
 export async function listMeetings(): Promise<MeetingListItem[]> {

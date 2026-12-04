@@ -472,6 +472,8 @@ pub async fn api_process_transcript<R: Runtime>(
     template_id: Option<String>,
     summary_language: Option<String>,
     _auth_token: Option<String>,
+    prepared_notes: Option<String>,
+    prepared_chars: Option<usize>,
 ) -> Result<ProcessTranscriptResponse, String> {
     use uuid::Uuid;
 
@@ -539,6 +541,7 @@ pub async fn api_process_transcript<R: Runtime>(
             final_prompt,
             final_template_id,
             summary_language,
+            prepared_notes.zip(prepared_chars),
         )
         .await;
     });
@@ -548,6 +551,28 @@ pub async fn api_process_transcript<R: Runtime>(
         message: "Summary generation started".to_string(),
         process_id: started_at.to_rfc3339_opts(SecondsFormat::Nanos, true),
     })
+}
+
+/// Section notes for a stretch of a meeting that is still recording (built-in engine only). The meeting page
+/// passes these back as prepared notes when the recording stops, so only the last stretch is left to read.
+#[tauri::command]
+pub async fn summary_live_section<R: Runtime>(
+    app: AppHandle<R>,
+    state: tauri::State<'_, AppState>,
+    text: String,
+    context: Option<String>,
+) -> Result<String, String> {
+    let pool = state.db_manager.pool().clone();
+    use tauri::Manager;
+    let config = crate::database::repositories::setting::SettingsRepository::get_model_config(&pool)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("No summary model is set")?;
+    if crate::summary::LLMProvider::from_str(&config.provider)? != crate::summary::LLMProvider::BuiltInAI {
+        return Err("Section notes during a meeting only run with the built-in engine".into());
+    }
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    crate::summary::processor::live_section_notes(&dir, &config.model, &text, context.as_deref().unwrap_or("")).await
 }
 
 /// Cancels an ongoing summary generation process

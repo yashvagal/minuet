@@ -50,6 +50,10 @@ export interface WorkspaceData {
   /** Agents run on their own only for meetings after this time (set on first run), so a new build doesn't
    * work through days of old meetings at once. */
   agentsAutoSince: string | null;
+  /** With the built-in engine, write section notes while a meeting records so the final notes come faster. */
+  liveReading: boolean;
+  /** The one-time "free cloud notes" tip was shown. */
+  cloudNotesNudged: boolean;
 }
 
 export const DEFAULTS: WorkspaceData = {
@@ -80,6 +84,8 @@ export const DEFAULTS: WorkspaceData = {
   coachNudges: false,
   autoStop: { enabled: true, maxHours: 3 },
   agentsAutoSince: null,
+  liveReading: true,
+  cloudNotesNudged: false,
 };
 
 export type Snapshot = { id: string; at: string; /** Text read from a slide the slide catcher kept. */ text?: string };

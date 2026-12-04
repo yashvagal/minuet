@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { useRouter } from 'next/navigation';
 
 import { duration } from './SummaryRunLine';
 
@@ -37,6 +38,14 @@ export function progressLine(p: Progress): string {
 /** Replaces the spinner while notes are written: which step, how far along, and how long so far. */
 export function SummaryProgress({ meetingId }: { meetingId: string }) {
   const [progress, setProgress] = useState<Progress | null>(null);
+  const [onComputer, setOnComputer] = useState(false);
+  const router = useRouter();
+
+  useEffect(() => {
+    invoke<{ provider?: string } | null>('api_get_model_config')
+      .then((c) => setOnComputer(c?.provider === 'builtin-ai'))
+      .catch(() => setOnComputer(false));
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -81,6 +90,15 @@ export function SummaryProgress({ meetingId }: { meetingId: string }) {
           <p className="mt-3 text-xs text-gray-500">
             Long meetings can take several minutes on a laptop processor. You can keep using Minuet; the notes appear here when they&rsquo;re done.
           </p>
+        )}
+        {long && onComputer && (
+          <button
+            type="button"
+            onClick={() => router.push('/settings?tab=summaryModels')}
+            className="mt-3 inline-flex h-8 items-center rounded-full border border-gray-300 bg-white px-3.5 text-xs font-medium text-ink hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+          >
+            Get notes in seconds with free cloud notes
+          </button>
         )}
       </div>
     </div>

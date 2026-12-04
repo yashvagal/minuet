@@ -70,7 +70,33 @@ pub fn require_visible_markdown(stage: &str, cleaned: &CleanedLlmMarkdown) -> Re
 const MAX_CHUNK_ATTEMPTS: usize = 2;
 
 /// Token budget for the notes on one section of a long meeting on the built-in engine.
-const BUILTIN_PART_MAX_TOKENS: u32 = 1200;
+pub(crate) const BUILTIN_PART_MAX_TOKENS: u32 = 1200;
+
+/// Notes on one stretch of a meeting that is still recording, with the built-in engine, so the final notes only
+/// have the last stretch left to read when the recording stops.
+pub(crate) async fn live_section_notes(app_data_dir: &PathBuf, model_name: &str, text: &str, context: &str) -> Result<String, String> {
+    let model = crate::summary::summary_engine::engine_choice::section_model(app_data_dir, model_name);
+    let prompt = build_chunk_summary_user_prompt(text, context);
+    let completion = generate_summary(
+        &Client::new(),
+        &LLMProvider::BuiltInAI,
+        &model,
+        "",
+        "You are an expert meeting summarizer.",
+        &prompt,
+        None,
+        None,
+        Some(BUILTIN_PART_MAX_TOKENS),
+        None,
+        None,
+        Some(app_data_dir),
+        None,
+    )
+    .await?;
+    let cleaned = clean_llm_markdown_detailed(&completion.content);
+    require_visible_markdown("Section notes", &cleaned)?;
+    Ok(cleaned.markdown)
+}
 
 fn should_retry_chunk_failure(
     attempt: usize,
@@ -394,6 +420,7 @@ pub(crate) async fn generate_meeting_summary(
     summary_language: Option<&str>,
     detected_transcript_language: Option<&str>,
     cached_english: Option<&str>,
+    prepared: Option<(&str, usize)>,
 ) -> Result<GeneratedMeetingSummary, String> {
     if cancellation_token.is_some_and(CancellationToken::is_cancelled) {
         return Err("Summary generation was cancelled".to_string());
@@ -416,10 +443,25 @@ pub(crate) async fn generate_meeting_summary(
             let successful_chunk_count;
             let mut stage_reasoning_stripped = false;
 
-            if (provider == &LLMProvider::Ollama || provider == &LLMProvider::BuiltInAI)
-                && total_tokens >= token_threshold
+            // Section notes written while the meeting recorded cover the start of the transcript; only the rest
+            // still needs reading.
+            let prepared = prepared.filter(|(notes, chars)| {
+                provider == &LLMProvider::BuiltInAI && !notes.trim().is_empty() && *chars <= text.len() && text.is_char_boundary(*chars)
+            });
+            let chunk_source = prepared.map(|(_, chars)| &text[chars..]).unwrap_or(text);
+
+            if ((provider == &LLMProvider::Ollama || provider == &LLMProvider::BuiltInAI)
+                && total_tokens >= token_threshold)
+                || prepared.is_some()
             {
-                let chunks = chunk_text(text, token_threshold - 300, 100);
+                let chunks = if chunk_source.trim().is_empty() {
+                    Vec::new()
+                } else {
+                    chunk_text(chunk_source, token_threshold.saturating_sub(300).max(500), 100)
+                };
+                if let Some((_, chars)) = prepared {
+                    info!("Using section notes written during the meeting for the first {} characters; {} section(s) left", chars, chunks.len());
+                }
                 let num_chunks = chunks.len();
                 total_steps = num_chunks as u32 + 1 + extra_steps;
                 progress::parts(num_chunks as u32);
@@ -430,7 +472,15 @@ pub(crate) async fn generate_meeting_summary(
                 } else {
                     max_tokens
                 };
-                let mut chunk_summaries = Vec::with_capacity(num_chunks);
+                // On a slow PC the section notes use the small fast model once it's downloaded.
+                let chunk_model = match (provider, app_data_dir) {
+                    (&LLMProvider::BuiltInAI, Some(dir)) => crate::summary::summary_engine::engine_choice::section_model(dir, model_name),
+                    _ => model_name.to_string(),
+                };
+                let mut chunk_summaries = Vec::with_capacity(num_chunks + 1);
+                if let Some((notes, _)) = prepared {
+                    chunk_summaries.push(notes.to_string());
+                }
                 for (index, chunk) in chunks.iter().enumerate() {
                     if cancellation_token.is_some_and(CancellationToken::is_cancelled) {
                         return Err("Summary generation was cancelled".to_string());
@@ -439,7 +489,7 @@ pub(crate) async fn generate_meeting_summary(
                     let prompt = build_chunk_summary_user_prompt(chunk, custom_prompt);
                     for attempt in 1..=MAX_CHUNK_ATTEMPTS {
                         let result = match generate_summary(
-                            client, provider, model_name, api_key, "You are an expert meeting summarizer.",
+                            client, provider, &chunk_model, api_key, "You are an expert meeting summarizer.",
                             &prompt, ollama_endpoint, custom_openai_endpoint, chunk_max_tokens, temperature,
                             top_p, app_data_dir, cancellation_token,
                         )

@@ -3,6 +3,7 @@ import { useRouter } from 'next/navigation';
 import { listen } from '@tauri-apps/api/event';
 import { toast } from 'sonner';
 import { useTranscripts } from '@/contexts/TranscriptContext';
+import { adoptLiveSections } from '@/lib/workspace/liveSections';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { useRecordingState, RecordingStatus } from '@/contexts/RecordingStateContext';
 import { storageService } from '@/services/storageService';
@@ -264,6 +265,7 @@ export function useRecordingStop(
             console.error('No meeting_id in response:', responseData);
             throw new Error('No meeting ID received from save operation');
           }
+          adoptLiveSections(meetingId);
 
           let shouldDetectSummaryLanguage = false;
           try {

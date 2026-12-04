@@ -22,6 +22,10 @@ pub struct EngineStatus {
     pub cpu_secs: Option<f32>,
     pub note: Option<String>,
     pub tested_at: Option<String>,
+    /// The speed test showed local notes are slow here.
+    pub slow: bool,
+    pub fast_model: String,
+    pub fast_model_ready: bool,
 }
 
 fn status_for(app_data_dir: &std::path::Path) -> Result<EngineStatus, String> {
@@ -38,6 +42,9 @@ fn status_for(app_data_dir: &std::path::Path) -> Result<EngineStatus, String> {
         cpu_secs: settings.cpu_secs,
         note: settings.note,
         tested_at: settings.tested_at,
+        slow: engine_choice::slow_pc(app_data_dir),
+        fast_model: engine_choice::FAST_MODEL.to_string(),
+        fast_model_ready: engine_choice::fast_model_ready(app_data_dir),
     })
 }
 

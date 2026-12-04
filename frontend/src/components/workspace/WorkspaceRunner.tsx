@@ -16,6 +16,9 @@ import type { CalendarEvent, DecisionConflict } from '@/lib/workspace/types';
 import type { Snapshot } from '@/lib/workspace/store';
 import { startNotesFor } from './UpcomingMeetings';
 import { endReason } from '@/lib/workspace/meetingEnd';
+import { useTranscripts } from '@/contexts/TranscriptContext';
+import { liveSectionsTick, resetLiveSections } from '@/lib/workspace/liveSections';
+import { dictionaryEntries } from '@/lib/workspace/ai';
 
 const CALENDAR_EVERY_MS = 5 * 60_000;
 const TICK_MS = 20_000;
@@ -115,6 +118,51 @@ export function WorkspaceRunner() {
   const { isRecording, isPaused } = useRecordingState();
   const recordingRef = useRef(isRecording);
   recordingRef.current = isRecording;
+  const { transcripts } = useTranscripts();
+  const liveReadRef = useRef<{ on: boolean; dictionary: Awaited<ReturnType<typeof dictionaryEntries>>; lastTick: number } | null>(null);
+
+  // One-time tip: notes in seconds with the user's own free Cloudflare account.
+  useEffect(() => {
+    const timer = window.setTimeout(async () => {
+      await loadWorkspace().catch(() => undefined);
+      if (readWorkspace('cloudNotesNudged')) return;
+      const status = await invoke<{ connected: boolean }>('cloud_notes_status').catch(() => null);
+      if (!status || status.connected) return;
+      await writeWorkspace('cloudNotesNudged', true);
+      toast('Notes in seconds, free', {
+        description: 'Connect your own free Cloudflare account and meeting notes are written in the cloud instead of on this computer.',
+        action: { label: 'Set up', onClick: () => router.push('/settings?tab=summaryModels') },
+        duration: 15000,
+      });
+    }, 8000);
+    return () => window.clearTimeout(timer);
+  }, [router]);
+
+  // Reading the meeting while it records: only with the built-in engine (the cloud is fast enough without it).
+  useEffect(() => {
+    if (!isRecording) {
+      liveReadRef.current = null;
+      return;
+    }
+    resetLiveSections();
+    let cancelled = false;
+    void (async () => {
+      const config = await invoke<{ provider?: string } | null>('api_get_model_config').catch(() => null);
+      const dictionary = await dictionaryEntries().catch(() => []);
+      if (cancelled) return;
+      liveReadRef.current = { on: config?.provider === 'builtin-ai' && readWorkspace('liveReading') !== false, dictionary, lastTick: 0 };
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isRecording]);
+
+  useEffect(() => {
+    const live = liveReadRef.current;
+    if (!isRecording || isPaused || !live?.on || Date.now() - live.lastTick < 15_000) return;
+    live.lastTick = Date.now();
+    void liveSectionsTick(transcripts, live.dictionary);
+  }, [transcripts, isRecording, isPaused]);
   const popupKeyRef = useRef<string | null>(null);
 
   useEffect(() => {

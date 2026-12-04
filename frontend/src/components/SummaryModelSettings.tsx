@@ -8,6 +8,8 @@ import { SummaryLanguageSettings } from '@/components/SummaryLanguageSettings';
 import { SummaryEngineSettings } from '@/components/SummaryEngineSettings';
 import { Switch } from './ui/switch';
 import { SettingCard, SettingsCard, SettingsPanel } from '@/components/settings/SettingsUI';
+import { CloudNotesSettings } from './CloudNotesSettings';
+import { LocalSpeedSettings } from './LocalSpeedSettings';
 import { useConfig } from '@/contexts/ConfigContext';
 
 interface SummaryModelSettingsProps {
@@ -132,9 +134,13 @@ export function SummaryModelSettings({ refetchTrigger }: SummaryModelSettingsPro
         control={<Switch checked={isAutoSummary} onCheckedChange={toggleIsAutoSummary} aria-label="Write the notes when a recording stops" />}
       />
 
+      <CloudNotesSettings />
+
       <SummaryLanguageSettings />
 
       <SummaryEngineSettings />
+
+      <LocalSpeedSettings />
 
       <SettingsCard title="Summary model" description="The AI model that writes meeting notes, Ask answers and agent results.">
         <ModelSettingsModal

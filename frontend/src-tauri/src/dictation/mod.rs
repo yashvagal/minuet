@@ -484,10 +484,12 @@ async fn polish_model<R: Runtime>(app: &AppHandle<R>, settings: &DictationSettin
         .ok_or_else(|| "Minuet is still starting".to_string())?;
     let pool = state.db_manager.pool().clone();
     let location = crate::assistant::summary_model_location(&pool).await?;
-    if !location.local && !settings.allow_cloud_ai {
+    // Minuet Cloud is swapped for the built-in model when cloud AI isn't allowed for dictation.
+    let on_cloud = !location.local && !(location.provider == crate::summary::minuet_cloud::PROVIDER && !settings.allow_cloud_ai);
+    if !location.local && !settings.allow_cloud_ai && location.provider != crate::summary::minuet_cloud::PROVIDER {
         return Err("Your summary model is a cloud service. Pick a local model, or allow cloud AI in Settings > Dictation.".into());
     }
-    if !location.local {
+    if on_cloud {
         crate::assistant::audit::record(app, "dictation_sent_to_cloud", &format!("provider {}", location.provider));
     }
     Ok(pool)
@@ -512,7 +514,7 @@ async fn finish_dictation<R: Runtime>(app: &AppHandle<R>, settings: &DictationSe
     };
     overlay::set(app, "transcribing", "Polishing");
     let system = text::polish_system_prompt(&style, &settings.dictionary, app_name);
-    match crate::assistant::complete_with_summary_model(app, &pool, &system, &text, Some(POLISH_TIMEOUT)).await {
+    match crate::assistant::complete_with_summary_model_where(app, &pool, &system, &text, Some(POLISH_TIMEOUT), settings.allow_cloud_ai).await {
         Ok(reply) => {
             let polished = text::sanitize_model_output(&reply.text);
             if text::polish_is_plausible(&text, &polished) {
@@ -553,7 +555,7 @@ async fn edit_by_voice<R: Runtime>(app: &AppHandle<R>, settings: &DictationSetti
     overlay::set(app, "transcribing", label);
     let system = text::edit_system_prompt(&settings.dictionary, selection.is_some(), meetings.is_some());
     let prompt = text::edit_user_prompt(&instruction, selection.as_deref(), meetings.as_deref());
-    let reply = crate::assistant::complete_with_summary_model(app, &pool, &system, &prompt, Some(EDIT_TIMEOUT))
+    let reply = crate::assistant::complete_with_summary_model_where(app, &pool, &system, &prompt, Some(EDIT_TIMEOUT), settings.allow_cloud_ai)
         .await
         .map_err(|e| {
             log::warn!("Edit by voice failed: {e}");

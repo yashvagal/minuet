@@ -220,6 +220,8 @@ pub enum LLMProvider {
     OpenRouter,
     BuiltInAI,
     CustomOpenAI,
+    /// Free notes on Cloudflare Workers AI through the Minuet Sync server.
+    MinuetCloud,
 }
 
 impl LLMProvider {
@@ -233,6 +235,7 @@ impl LLMProvider {
             "openrouter" => Ok(Self::OpenRouter),
             "builtin-ai" | "local-llama" | "localllama" => Ok(Self::BuiltInAI),
             "custom-openai" => Ok(Self::CustomOpenAI),
+            "minuet-cloud" => Ok(Self::MinuetCloud),
             _ => Err(format!("Unsupported LLM provider: {}", s)),
         }
     }
@@ -275,6 +278,34 @@ pub(crate) async fn generate_summary(
     if let Some(token) = cancellation_token {
         if token.is_cancelled() {
             return Err("Summary generation was cancelled".to_string());
+        }
+    }
+
+    // Minuet Cloud first; if it can't answer, write the notes on this computer instead.
+    if provider == &LLMProvider::MinuetCloud {
+        let app_data_dir = app_data_dir.ok_or_else(|| "app_data_dir is required for Minuet Cloud".to_string())?;
+        use crate::summary::minuet_cloud::{self, CloudError};
+        match minuet_cloud::generate(app_data_dir, system_prompt, user_prompt, max_tokens, cancellation_token).await {
+            Ok(content) => return Ok(LlmCompletion { content, reasoning_stripped: false }),
+            Err(CloudError::Cancelled) => return Err("Summary generation was cancelled".to_string()),
+            Err(CloudError::Unavailable(why)) => {
+                let model = minuet_cloud::builtin_fallback_model(app_data_dir).ok_or_else(|| {
+                    format!("{why}. No built-in model is downloaded to write the notes on this computer instead.")
+                })?;
+                warn!("Minuet Cloud unavailable ({why}); writing on this computer with {model}");
+                minuet_cloud::FELL_BACK.store(true, std::sync::atomic::Ordering::SeqCst);
+                return crate::summary::summary_engine::generate_with_builtin(
+                    app_data_dir,
+                    &model,
+                    system_prompt,
+                    user_prompt,
+                    max_tokens,
+                    cancellation_token,
+                )
+                .await
+                .map(|content| LlmCompletion { content, reasoning_stripped: false })
+                .map_err(|e| e.to_string());
+            }
         }
     }
 
@@ -345,9 +376,9 @@ pub(crate) async fn generate_summary(
             );
             ("https://api.anthropic.com/v1/messages".to_string(), header_map)
         }
-        LLMProvider::BuiltInAI => {
-            // This case is handled earlier with early returns
-            unreachable!("BuiltInAI is handled before this match statement")
+        LLMProvider::BuiltInAI | LLMProvider::MinuetCloud => {
+            // These cases are handled earlier with early returns
+            unreachable!("BuiltInAI and MinuetCloud are handled before this match statement")
         }
     };
 
@@ -923,6 +954,7 @@ fn provider_name(provider: &LLMProvider) -> &str {
         LLMProvider::BuiltInAI => "Built-in AI",
         LLMProvider::OpenRouter => "OpenRouter",
         LLMProvider::CustomOpenAI => "Custom OpenAI",
+        LLMProvider::MinuetCloud => "Cloudflare (free)",
     }
 }
 

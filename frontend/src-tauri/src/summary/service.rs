@@ -354,6 +354,7 @@ impl SummaryService {
         custom_prompt: String,
         template_id: String,
         summary_language: Option<String>,
+        prepared: Option<(String, usize)>,
     ) {
         let start_time = Instant::now();
         let provider_for_info = model_provider.clone();
@@ -373,7 +374,7 @@ impl SummaryService {
         };
 
         // Validate and setup api_key, Flexible for Ollama, BuiltInAI, and CustomOpenAI
-        let api_key = if provider == LLMProvider::Ollama || provider == LLMProvider::BuiltInAI || provider == LLMProvider::CustomOpenAI {
+        let api_key = if provider == LLMProvider::Ollama || provider == LLMProvider::BuiltInAI || provider == LLMProvider::CustomOpenAI || provider == LLMProvider::MinuetCloud {
             // These providers don't require API keys from the standard database column
             String::new()
         } else {
@@ -561,6 +562,7 @@ impl SummaryService {
 
         let client = reqwest::Client::new();
         crate::summary::progress::begin(&meeting_id);
+        crate::summary::minuet_cloud::FELL_BACK.store(false, std::sync::atomic::Ordering::SeqCst);
         let result = generate_meeting_summary(
             &client,
             &provider,
@@ -581,6 +583,7 @@ impl SummaryService {
             summary_language.as_deref(),
             detected_summary_language.as_deref(),
             cached_english.as_deref(),
+            prepared.as_ref().map(|(notes, chars)| (notes.as_str(), *chars)),
         )
         .await;
         crate::summary::progress::finish(&meeting_id);
@@ -632,7 +635,16 @@ impl SummaryService {
                             }
                         }
                         info!("Summary saved successfully for meeting_id: {}", meeting_id);
-                        let info = crate::summary::run_info::describe(&provider_for_info, &model_for_info, app_data_dir.as_deref());
+                        let fell_back = crate::summary::minuet_cloud::FELL_BACK.load(std::sync::atomic::Ordering::SeqCst);
+                        let fallback_model = if fell_back {
+                            app_data_dir.as_deref().and_then(crate::summary::minuet_cloud::builtin_fallback_model)
+                        } else {
+                            None
+                        };
+                        let info = match &fallback_model {
+                            Some(m) => crate::summary::run_info::describe("builtin-ai", m, app_data_dir.as_deref()),
+                            None => crate::summary::run_info::describe(&provider_for_info, &model_for_info, app_data_dir.as_deref()),
+                        };
                         if let Err(error) = SummaryProcessesRepository::set_metadata(&pool, &meeting_id, &info.to_string()).await {
                             warn!("Couldn't save how the notes were made for {}: {}", meeting_id, error);
                         }

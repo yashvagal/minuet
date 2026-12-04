@@ -33,9 +33,10 @@ pub async fn assistant_complete<R: Runtime>(
     state: tauri::State<'_, AppState>,
     system: String,
     prompt: String,
+    allow_cloud: Option<bool>,
 ) -> Result<AssistantReply, String> {
     let pool = state.db_manager.pool().clone();
-    complete_with_summary_model(&app, &pool, &system, &prompt, None).await
+    complete_with_summary_model_where(&app, &pool, &system, &prompt, None, allow_cloud.unwrap_or(true)).await
 }
 
 #[derive(Serialize, Clone)]
@@ -98,11 +99,32 @@ pub async fn complete_with_summary_model<R: Runtime>(
     prompt: &str,
     timeout: Option<Duration>,
 ) -> Result<AssistantReply, String> {
-    let setting = SettingsRepository::get_model_config(pool)
+    complete_with_summary_model_where(app, pool, system, prompt, timeout, true).await
+}
+
+/// With `allow_cloud` false, Minuet Cloud is swapped for the built-in model on this computer, so Ask, agents and
+/// dictation stay local unless the user allowed cloud AI for them.
+pub async fn complete_with_summary_model_where<R: Runtime>(
+    app: &AppHandle<R>,
+    pool: &sqlx::SqlitePool,
+    system: &str,
+    prompt: &str,
+    timeout: Option<Duration>,
+    allow_cloud: bool,
+) -> Result<AssistantReply, String> {
+    let mut setting = SettingsRepository::get_model_config(pool)
         .await
         .map_err(|e| format!("Couldn't read your model settings: {}", e))?
         .ok_or_else(|| "Pick a summary model in Settings first.".to_string())?;
-    let provider = LLMProvider::from_str(&setting.provider)?;
+    let mut provider = LLMProvider::from_str(&setting.provider)?;
+    if provider == LLMProvider::MinuetCloud && !allow_cloud {
+        let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+        let model = crate::summary::minuet_cloud::builtin_fallback_model(&dir)
+            .ok_or_else(|| "Download a built-in model in Settings > Summary, or allow cloud AI in Settings > Privacy.".to_string())?;
+        provider = LLMProvider::BuiltInAI;
+        setting.provider = "builtin-ai".to_string();
+        setting.model = model;
+    }
 
     let mut model_name = setting.model.clone();
     let mut api_key = String::new();
@@ -125,7 +147,7 @@ pub async fn complete_with_summary_model<R: Runtime>(
         max_tokens = config.max_tokens.map(|t| t as u32);
         temperature = config.temperature;
         top_p = config.top_p;
-    } else if provider != LLMProvider::BuiltInAI {
+    } else if provider != LLMProvider::BuiltInAI && provider != LLMProvider::MinuetCloud {
         api_key = SettingsRepository::get_api_key(pool, &setting.provider)
             .await
             .map_err(|e| format!("Couldn't read the API key: {}", e))?

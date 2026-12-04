@@ -55,6 +55,38 @@ pub struct EngineSettings {
 /// Version 2 times a realistic length of transcript, which is where a slow graphics chip falls behind.
 pub const TEST_VERSION: u32 = 2;
 
+/// Smaller model used for the notes on each section of a meeting when this PC is slow; the final write-up keeps
+/// the chosen model.
+pub const FAST_MODEL: &str = "gemma3:1b";
+/// A speed test slower than this (about 1,200 tokens read and 48 written) means local notes take many minutes.
+const SLOW_TEST_SECS: f32 = 60.0;
+
+/// True when the speed test showed this PC is slow at local AI (never on a Mac, where Metal is fast).
+pub fn slow_pc(app_data_dir: &Path) -> bool {
+    if cfg!(target_os = "macos") {
+        return false;
+    }
+    let s = load(app_data_dir);
+    let best = match (s.cpu_secs, s.gpu_secs) {
+        (Some(c), Some(g)) => Some(c.min(g)),
+        (c, g) => c.or(g),
+    };
+    best.map(|secs| secs > SLOW_TEST_SECS).unwrap_or(false)
+}
+
+pub fn fast_model_ready(app_data_dir: &Path) -> bool {
+    super::models::get_model_path(&app_data_dir.to_path_buf(), FAST_MODEL).map(|p| p.exists()).unwrap_or(false)
+}
+
+/// The model for section notes: the small fast one on a slow PC once it's downloaded, else the chosen model.
+pub fn section_model(app_data_dir: &Path, chosen: &str) -> String {
+    if chosen != FAST_MODEL && slow_pc(app_data_dir) && fast_model_ready(app_data_dir) {
+        FAST_MODEL.to_string()
+    } else {
+        chosen.to_string()
+    }
+}
+
 const FILE_NAME: &str = "summary-engine.json";
 
 static SETTINGS: Lazy<RwLock<Option<(PathBuf, EngineSettings)>>> = Lazy::new(|| RwLock::new(None));

@@ -258,7 +258,7 @@ export function DictationSettings() {
   }
 
   const off = !settings.enabled;
-  const cloudBlocked = location && !location.local && !settings.allow_cloud_ai;
+  const cloudBlocked = location && !location.local && !settings.allow_cloud_ai && location.provider !== 'minuet-cloud';
 
   return (
     <SettingsPanel
@@ -347,12 +347,12 @@ export function DictationSettings() {
         <div className="rounded-lg bg-paper p-3 text-sm">
           <p className="flex items-center gap-2 font-medium text-ink">
             <ShieldCheck className="h-4 w-4 text-moss" />
-            {location ? (location.local ? `AI runs on this computer (${location.model})` : `Your summary model is a cloud service (${location.provider})`) : 'Pick a summary model in Settings > Summary for AI polish'}
+            {location ? (location.local ? `AI runs on this computer (${location.model})` : location.provider === 'minuet-cloud' ? (settings.allow_cloud_ai ? 'Polish uses your Cloudflare account' : 'Polish runs on this computer; meeting notes use your Cloudflare account') : `Your summary model is a cloud service (${location.provider})`) : 'Pick a summary model in Settings > Summary for AI polish'}
           </p>
           {location && !location.local && (
             <div className="mt-2 flex items-start justify-between gap-4">
               <p className="text-gray-600">
-                Polish and edit by voice would send what you say to {location.provider}. Leave this off for anything confidential or health related; it is not covered by a HIPAA agreement.
+                Polish and edit by voice would send what you say to {location.provider === 'minuet-cloud' ? 'your Cloudflare account' : location.provider}. Leave this off for anything confidential or health related; it is not covered by a HIPAA agreement.
               </p>
               <Switch checked={settings.allow_cloud_ai} onCheckedChange={(allow_cloud_ai) => save({ ...settings, allow_cloud_ai }, allow_cloud_ai ? 'Cloud AI allowed for dictation' : 'Dictation stays on this computer')} />
             </div>

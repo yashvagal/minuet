@@ -137,7 +137,9 @@ export function PrivacySettings() {
             {location?.provider
               ? location.local
                 ? `Your summary model (${location.model}) runs on this computer. Notes never leave it for AI.`
-                : `Your summary model is ${location.provider} (${location.model}), a cloud service. Meeting summaries you generate go there.`
+                : location.provider === 'minuet-cloud'
+                  ? 'Meeting notes are written on your own Cloudflare account (free, nothing kept). Ask, recipes and agents still run on this computer unless you allow cloud AI below.'
+                  : `Your summary model is ${location.provider} (${location.model}), a cloud service. Meeting summaries you generate go there.`
               : 'No summary model picked yet.'}
           </p>
         </div>

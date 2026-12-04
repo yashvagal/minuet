@@ -13,6 +13,8 @@ import { toast } from 'sonner';
 import Analytics from '@/lib/analytics';
 import { transcriptTurns } from '@/lib/transcriptText';
 import { dictionaryEntries, summaryContext } from '@/lib/workspace/ai';
+import { audit } from '@/lib/workspace/privacy';
+import { preparedFor } from '@/lib/workspace/liveSections';
 
 import {
   detectAndCacheSummaryLanguage,
@@ -318,6 +320,8 @@ export function useSummaryGeneration({
     customPrompt?: string;
     isRegeneration?: boolean;
   }) => {
+    // Section notes written while the meeting recorded (built-in engine) cover the start of the transcript.
+    const prepared = modelConfig.provider === 'builtin-ai' ? preparedFor(meeting.id, transcriptText) : null;
     const previousAttempt = trackedAttemptRef.current;
     if (previousAttempt && !previousAttempt.finished) {
       await finishGeneration(previousAttempt.generationId, 'cancelled');
@@ -351,10 +355,13 @@ export function useSummaryGeneration({
       if (customPrompt.trim()) {
         await Analytics.trackCustomPromptUsed(customPrompt.trim().length);
       }
-      toast.info(`${isRegeneration ? 'Regenerating' : 'Generating'} summary...`, {
-        description: `Using ${modelConfig.provider}/${modelConfig.model}`,
+      toast.info(`${isRegeneration ? 'Rewriting' : 'Writing'} the notes...`, {
+        description: modelConfig.provider === 'minuet-cloud' ? 'On your Cloudflare account, usually under a minute' : modelConfig.provider === 'builtin-ai' ? 'On this computer' : `Using ${modelConfig.provider}`,
         duration: 3000,
       });
+      if (modelConfig.provider === 'minuet-cloud') {
+        void audit('notes_sent_to_cloud', `Cloudflare Workers AI (your account), ${transcriptText.length} characters`).catch(() => undefined);
+      }
 
       const summaryLanguage = await resolveSummaryLanguage(
         meeting.id,
@@ -375,6 +382,8 @@ export function useSummaryGeneration({
         customPrompt: [context, customPrompt.trim()].filter(Boolean).join('\n\n'),
         templateId: selectedTemplate,
         summaryLanguage,
+        preparedNotes: prepared?.notes ?? null,
+        preparedChars: prepared?.bytes ?? null,
       });
       const processId = result.process_id;
       if (!mountedRef.current || visibleMeetingIdRef.current !== meeting.id) return;
@@ -441,7 +450,7 @@ export function useSummaryGeneration({
   const buildSummaryTranscriptPayload = useCallback(async (allTranscripts: Transcript[]) => {
     const dictionary = await dictionaryEntries();
     return {
-      transcriptText: transcriptTurns(allTranscripts, dictionary),
+      transcriptText: transcriptTurns(allTranscripts, dictionary, true),
       transcriptTexts: allTranscripts.map((transcript) => transcript.text),
     };
   }, []);
