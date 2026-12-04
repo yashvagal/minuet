@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Minuet privacy policy</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="How Minuet handles your meetings, notes and personal information.">
+<meta name="theme-color" content="#1E2A21">
+<link rel="canonical" href="https://minuet.studiko.app/privacy">
+<link rel="icon" type="image/svg+xml" href="/minuet-mark.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+:root{--paper:#F6F3EC;--ink:#1E2A21;--moss:#3D5A3A;--honey:#F3C969;--muted:#4E5448;--line:#E4DFD3}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 'IBM Plex Sans',system-ui,sans-serif}
+a{color:var(--moss);text-underline-offset:3px}a:hover{color:var(--ink)}
+::selection{background:var(--honey);color:var(--ink)}
+.nav{max-width:860px;margin:0 auto;padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font:700 24px 'Bricolage Grotesque',sans-serif;letter-spacing:-.03em}
+.links{display:flex;gap:20px;font-size:15px;flex-wrap:wrap}.links a{color:var(--ink);text-decoration:none}.links a:hover{color:var(--moss)}
+main{max-width:760px;margin:0 auto;padding:24px 20px 64px}
+h1{font:800 clamp(36px,6vw,56px)/1 'Bricolage Grotesque',sans-serif;letter-spacing:-.04em;margin:24px 0 10px}
+h2{font:700 24px/1.2 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em;margin:40px 0 8px}
+h3{font-size:18px;margin:24px 0 4px}
+p,li{color:#2F3A32}.lead{color:var(--muted);font-size:18px;margin:0 0 8px}.meta{font:13px 'IBM Plex Mono',monospace;color:#5A6054}
+ul{padding-left:22px}li{margin:4px 0}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:24px;margin:20px 0}
+.tag{display:inline-block;background:var(--honey);color:var(--ink);border-radius:999px;font-size:13px;font-weight:600;padding:2px 10px;margin-left:8px;vertical-align:middle}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.btn{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;border-radius:999px;background:var(--ink);color:#fff;text-decoration:none;font-weight:600;box-sizing:border-box}.btn:hover{background:var(--moss);color:#fff}
+.btn:focus-visible,a:focus-visible{outline:3px solid var(--honey);outline-offset:3px}
+.small{font-size:14px;color:#5A6054}
+footer{background:var(--ink);color:#B5BAAC;font-size:14px}footer div{max-width:860px;margin:0 auto;padding:28px 20px;display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between}footer a{color:#B5BAAC}
+</style>
+</head>
+<body>
+<header><nav class="nav" aria-label="Main">
+<a class="brand" href="/"><svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#3D5A3A"></rect><path d="M17 45V29a7.5 7.5 0 0 1 15 0v16M32 29a7.5 7.5 0 0 1 15 0v7" fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="47" cy="45" r="4.5" fill="#F3C969"></circle></svg>minuet</a>
+<div class="links"><a href="/#how">How it works</a><a href="/releases">What's new</a><a href="/#faq">FAQ</a><a href="/#download">Download</a></div>
+</nav></header>
+<main>
+<h1>Privacy policy</h1>
+<p class="meta">Effective December 4, 2026</p>
+<p class="lead">Minuet is built to keep your meetings on your own computer. This policy explains what stays there, what leaves only when you turn something on, and what we collect on this website.</p>
+<p>Minuet is published by StudiUp, LLC, a Georgia limited liability company ("we"). Questions or requests: <a href="mailto:yash@studiko.app">yash@studiko.app</a>.</p>
+
+<h2>What stays on your computer</h2>
+<ul>
+<li><b>Audio.</b> Minuet listens to your microphone and your computer's audio while you record. Audio is transcribed on your computer and then discarded, unless you turn on saving recordings in Settings.</li>
+<li><b>Transcripts, notes and settings.</b> Stored on your computer and encrypted at rest, with the key kept in your operating system's secure storage.</li>
+<li><b>Dictation.</b> Spoken text is transcribed on your computer. Dictation history stays there for as long as you choose.</li>
+</ul>
+<p>We don't run analytics in the app, we don't sell or share personal information, and your meetings are never used to train any AI model.</p>
+
+<h2>What leaves your computer, only if you turn it on</h2>
+<ul>
+<li><b>Free cloud notes.</b> If you connect your own Cloudflare account, the meeting transcript and your notes are sent to Cloudflare's Workers AI on that account to write the notes, then the result comes back to Minuet. This happens under your agreement with Cloudflare. Your Cloudflare key is stored encrypted on your computer. Don't use this for anything confidential or patient-related; keep those notes on your computer.</li>
+<li><b>A cloud AI model you choose.</b> If you add your own key for a provider such as Anthropic, OpenAI, Groq or OpenRouter, the text you send goes to that provider under its terms.</li>
+<li><b>Minuet Sync.</b> If you turn it on, your notes, summaries and (if you choose) transcripts are stored by us on Cloudflare so Claude can search them. Audio is never synced. You can delete everything from Settings at any time.</li>
+<li><b>Other connections.</b> Calendar (through Calla or a private calendar link), Cairn, Slack and webhooks send only what you set them up to send.</li>
+</ul>
+
+<h2>This website and downloads</h2>
+<ul>
+<li><b>Updates form.</b> If you sign up for updates we keep your name, email, the kind of meetings you have and your computer type, and use them only to email you about Minuet. Ask us to delete them at any time.</li>
+<li><b>Downloads and update checks.</b> Installers and the update file are served from downloads.studiko.app. Like any website, our hosts (Vercel and Cloudflare) see standard request details such as your IP address and browser. We don't add tracking to the site or the app.</li>
+</ul>
+
+<h2>Payments</h2>
+<p>Minuet is free during the beta. When paid plans start, payments are handled by Polar as the merchant of record. Polar collects your payment details; we receive your email, plan and license key, not your card number.</p>
+
+<h2>Recording other people</h2>
+<p>Minuet doesn't announce itself in calls. Recording and transcription laws differ by place, and some require everyone's consent. You're responsible for telling the people you meet with and following the laws that apply to you.</p>
+
+<h2>Your choices</h2>
+<ul>
+<li>Delete meetings in the app (they stay in Recently deleted for 30 days, then are erased), or remove Minuet and its data folder to delete everything on your computer.</li>
+<li>Turn off cloud notes, cloud models and connections at any time in Settings.</li>
+<li>Email us to access, correct or delete information we hold about you (updates form, Minuet Sync, purchases). We'll answer within 30 days, and we follow the privacy rights that apply where you live, including in US states, the EU and the UK.</li>
+</ul>
+
+<h2>Security</h2>
+<p>Local data is encrypted at rest, cloud connections use HTTPS, and Minuet Sync stores only a hash of your sync key. No system is perfectly secure, so please keep your computer and accounts protected.</p>
+
+<h2>Children</h2>
+<p>Minuet is meant for adults and isn't directed at children.</p>
+
+<h2>Changes</h2>
+<p>If we change this policy we'll update the date above, and tell beta testers by email for any meaningful change.</p>
+</main>
+<footer><div><span>&copy; 2026 StudiUp, LLC. Minuet is a Studiko lab project.</span><span><a href="/privacy">Privacy</a> &middot; <a href="/terms">Terms</a> &middot; <a href="/releases">What's new</a> &middot; <a href="mailto:yash@studiko.app">yash@studiko.app</a></span></div></footer>
+</body>
+</html>
