@@ -20,8 +20,7 @@ A stable Developer ID signature also stops macOS asking for Keychain access afte
 Azure Artifact Signing for StudiUp LLC (about $10/month). Add `AZURE_CODESIGN_ENDPOINT`, `AZURE_CODESIGN_ACCOUNT`, `AZURE_CODESIGN_PROFILE`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`; `scripts/sign-windows.ps1` signs from then on. Unsigned until then.
 
 ## Paid plan (Polar, merchant of record for StudiUp LLC)
-Nothing is locked during the beta. When Polar is set up (organization for StudiUp LLC, a Minuet product at $10/month and $96/year with a License Keys benefit, activation limit e.g. 3 computers), add these repo **variables** (Settings > Secrets and variables > Actions > Variables; none of them are secret):
-- `MINUET_POLAR_ORG_ID`: the Polar organization ID. Turns on "Have a license key?" in Settings > General.
-- `MINUET_CHECKOUT_URL`: the Polar checkout link for Minuet.
+Nothing is locked during the beta. Polar is set up (Dec 4, 2026): organization StudiUp LLC (slug studiup, ID c8c09d26-5a40-4eff-b566-af85a0922a6d, login accounts@studiup.app), products Minuet Monthly ($10/month) and Minuet Yearly ($96/year), both with the "Minuet license key" benefit (prefix MINUET, 3 computers, customers can free a computer themselves), checkout link https://buy.polar.sh/polar_cl_qABttIz86yHclX7kNiJCwOmAKJRnw230eYtXZ2XE7HU. The org ID and checkout link are built into `license.rs`; repo variables `MINUET_POLAR_ORG_ID` and `MINUET_CHECKOUT_URL` override them.
 - `MINUET_PAID_PLAN`: set to `1` only when the beta ends; builds then ask for a key (`frontend/src-tauri/src/license.rs`).
+- Payouts need Polar's account review and Stripe payout setup with StudiUp LLC's bank details (Yash).
 Keys are checked with Polar's public customer-portal endpoints (no secret in the app) and stay valid offline for 14 days.

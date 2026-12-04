@@ -1,8 +1,8 @@
 //! Minuet's paid plan: license keys sold through Polar (merchant of record for StudiUp, LLC).
 //!
 //! During the beta nothing is locked. The paid plan switches on only in builds made with
-//! `MINUET_PAID_PLAN=1`, and keys work once `MINUET_POLAR_ORG_ID` (the Polar organization's ID) is set at build
-//! time. Keys are checked with Polar's public customer-portal endpoints, which need no secret, so nothing
+//! `MINUET_PAID_PLAN=1`. Keys are checked against StudiUp LLC's Polar organization (`MINUET_POLAR_ORG_ID` can
+//! override it at build time). Keys are checked with Polar's public customer-portal endpoints, which need no secret, so nothing
 //! sensitive ships in the app. A checked key stays valid offline for `OFFLINE_GRACE_DAYS`.
 
 use std::path::{Path, PathBuf};
@@ -17,8 +17,12 @@ const FILE: &str = "license.json";
 const OFFLINE_GRACE_DAYS: i64 = 14;
 const RECHECK_HOURS: i64 = 24;
 
+/// StudiUp LLC's Polar organization (public identifier, not a secret). A build-time variable can override it.
+const POLAR_ORG_ID: &str = "c8c09d26-5a40-4eff-b566-af85a0922a6d";
+const CHECKOUT_URL: &str = "https://buy.polar.sh/polar_cl_qABttIz86yHclX7kNiJCwOmAKJRnw230eYtXZ2XE7HU";
+
 fn org_id() -> Option<&'static str> {
-    option_env!("MINUET_POLAR_ORG_ID").filter(|s| !s.trim().is_empty())
+    Some(option_env!("MINUET_POLAR_ORG_ID").filter(|s| !s.trim().is_empty()).unwrap_or(POLAR_ORG_ID))
 }
 
 fn paid_plan_on() -> bool {
@@ -26,7 +30,7 @@ fn paid_plan_on() -> bool {
 }
 
 fn checkout_url() -> &'static str {
-    option_env!("MINUET_CHECKOUT_URL").filter(|s| s.starts_with("https://")).unwrap_or("https://minuet.studiko.app/#pricing")
+    option_env!("MINUET_CHECKOUT_URL").filter(|s| s.starts_with("https://")).unwrap_or(CHECKOUT_URL)
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
