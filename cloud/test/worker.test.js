@@ -156,3 +156,37 @@ test("signups are rate limited per network", async () => {
   for (let i = 0; i < 6; i++) last = await call("POST", "/v1/accounts", { body: {}, ip: "5.5.5.5" });
   assert.equal(last.status, 429);
 });
+
+test("Minuet Cloud notes: auth, model call, usage caps", async () => {
+  const key = (await (await call("POST", "/v1/accounts", { body: {}, ip: "7.7.7.7" })).json()).key;
+  assert.equal((await call("POST", "/v1/ai/notes", { body: { prompt: "hi" } })).status, 401);
+
+  delete env.AI;
+  assert.equal((await call("POST", "/v1/ai/notes", { key, body: { prompt: "hi" } })).status, 503);
+
+  const seen = [];
+  env.AI = {
+    run: async (model, input) => {
+      seen.push({ model, input });
+      return { choices: [{ message: { content: "## Summary\n- Integration starts Dec 14" } }], usage: { neurons: 150 } };
+    },
+  };
+  assert.equal((await call("POST", "/v1/ai/notes", { key, body: { prompt: "  " } })).status, 400);
+  const ok = await call("POST", "/v1/ai/notes", { key, body: { system: "Write notes.", prompt: "Me: we start Dec 14", max_tokens: 99999 } });
+  assert.equal(ok.status, 200);
+  assert.match((await ok.json()).text, /Dec 14/);
+  assert.equal(seen[0].input.messages[0].role, "system");
+  assert.equal(seen[0].input.max_completion_tokens, 4000);
+  assert.equal(seen[0].input.chat_template_kwargs.enable_thinking, false);
+
+  // The account-wide daily allowance stops further calls before it can cost anything.
+  await env.DB.prepare("INSERT INTO ai_usage (day, account_id, requests, neurons) VALUES (?, 'someone-else', 1, 9000)").bind(new Date().toISOString().slice(0, 10)).run();
+  const capped = await call("POST", "/v1/ai/notes", { key, body: { prompt: "more" } });
+  assert.equal(capped.status, 429);
+  assert.match((await capped.json()).error, /allowance/);
+
+  env.AI = { run: async () => { throw new Error("capacity"); } };
+  await env.DB.prepare("DELETE FROM ai_usage").run();
+  assert.equal((await call("POST", "/v1/ai/notes", { key, body: { prompt: "x" } })).status, 502);
+  delete env.AI;
+});

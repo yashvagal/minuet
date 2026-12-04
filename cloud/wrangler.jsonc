@@ -7,5 +7,6 @@
   "preview_urls": false,
   "routes": [{ "pattern": "minuet-sync.studiko.app", "custom_domain": true }],
   "observability": { "enabled": true },
+  "ai": { "binding": "AI" },
   "d1_databases": [{ "binding": "DB", "database_name": "minuet-sync", "database_id": "02c2f26b-7750-466f-8c9a-28e29ba2a716" }]
 }
