@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch';
 import { SettingRow, SettingsPanel } from '@/components/settings/SettingsUI';
 import { Input } from '@/components/ui/input';
 import { getModelLocation, type ModelLocation } from '@/lib/workspace/privacy';
+import { ChoiceSelect } from '@/components/ui/choice-select';
 
 type Style = 'as_spoken' | 'formal' | 'casual' | 'very_casual' | 'code';
 
@@ -77,6 +78,7 @@ const STYLE_LABELS: Record<Style, string> = {
   very_casual: 'Very casual',
   code: 'Code',
 };
+const STYLE_OPTIONS = (Object.keys(STYLE_LABELS) as Style[]).map((s) => ({ value: s, label: STYLE_LABELS[s] }));
 
 /** "ctrl+shift+space" -> "Ctrl + Shift + Space" (Option on macOS). */
 export function prettyShortcut(shortcut: string): string {
@@ -364,28 +366,27 @@ export function DictationSettings() {
       <Section title="Tone per app" description="With AI polish on, Minuet writes in the tone that fits the app you are typing in." dim={off || !settings.ai_polish}>
         <div className="flex items-center justify-between gap-3">
           <p className="text-sm text-ink">Everywhere else</p>
-          <select
+          <ChoiceSelect
+            aria-label="Tone everywhere else"
             value={settings.default_style}
-            onChange={(e) => save({ ...settings, default_style: e.target.value as Style })}
-            className="h-9 rounded-lg border border-gray-300 bg-white px-2.5 text-sm"
-          >
-            {(Object.keys(STYLE_LABELS) as Style[]).map((s) => <option key={s} value={s}>{STYLE_LABELS[s]}</option>)}
-          </select>
+            onChange={(default_style) => save({ ...settings, default_style })}
+            options={STYLE_OPTIONS}
+          />
         </div>
         <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
           {settings.app_styles.map((rule, i) => (
             <li key={`${rule.app}-${i}`} className="flex items-center gap-3 px-3 py-2">
               <span className="flex-1 font-mono text-sm text-ink">{rule.app}</span>
-              <select
+              <ChoiceSelect
+                size="sm"
+                aria-label={`Tone in ${rule.app}`}
                 value={rule.style}
-                onChange={(e) => {
-                  const app_styles = settings.app_styles.map((r, j) => (j === i ? { ...r, style: e.target.value as Style } : r));
+                onChange={(style) => {
+                  const app_styles = settings.app_styles.map((r, j) => (j === i ? { ...r, style } : r));
                   save({ ...settings, app_styles }, '');
                 }}
-                className="h-8 rounded-md border border-gray-200 bg-white px-2 text-sm"
-              >
-                {(Object.keys(STYLE_LABELS) as Style[]).map((s) => <option key={s} value={s}>{STYLE_LABELS[s]}</option>)}
-              </select>
+                options={STYLE_OPTIONS}
+              />
               <button aria-label={`Remove ${rule.app}`} onClick={() => save({ ...settings, app_styles: settings.app_styles.filter((_, j) => j !== i) }, '')} className="rounded-md p-1 text-gray-500 hover:bg-gray-100 hover:text-ink">
                 <X className="h-4 w-4" />
               </button>
@@ -403,9 +404,7 @@ export function DictationSettings() {
           }}
         >
           <Input value={newApp.app} onChange={(e) => setNewApp({ ...newApp, app: e.target.value })} placeholder="App name, for example notion" />
-          <select value={newApp.style} onChange={(e) => setNewApp({ ...newApp, style: e.target.value as Style })} className="h-9 rounded-lg border border-gray-300 bg-white px-2.5 text-sm">
-            {(Object.keys(STYLE_LABELS) as Style[]).map((s) => <option key={s} value={s}>{STYLE_LABELS[s]}</option>)}
-          </select>
+          <ChoiceSelect aria-label="Tone for the new app" value={newApp.style} onChange={(style) => setNewApp({ ...newApp, style })} options={STYLE_OPTIONS} />
           <button type="submit" className="rounded-full border border-gray-200 px-3 hover:border-gray-300" aria-label="Add app"><Plus className="h-4 w-4" /></button>
         </form>
       </Section>
@@ -488,14 +487,13 @@ export function DictationSettings() {
             </label>
             <label className="flex items-center gap-2 text-gray-600">
               Delete after
-              <select
+              <ChoiceSelect
+                size="sm"
+                aria-label="Delete dictation history after"
                 value={stats.retention_days}
-                onChange={(e) => setPrivacy(stats.keep_history, Number(e.target.value))}
-                className="h-8 rounded-md border border-gray-200 bg-white px-2 text-sm text-ink"
-              >
-                {[1, 7, 30, 90, 365].map((d) => <option key={d} value={d}>{d === 1 ? '1 day' : `${d} days`}</option>)}
-                <option value={0}>Never</option>
-              </select>
+                onChange={(days) => setPrivacy(stats.keep_history, days)}
+                options={[...[1, 7, 30, 90, 365].map((d) => ({ value: d, label: d === 1 ? '1 day' : `${d} days` })), { value: 0, label: 'Never' }]}
+              />
             </label>
             {history.length > 0 && (
               <button

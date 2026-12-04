@@ -4,7 +4,8 @@ import React from 'react';
 import { Switch } from '@/components/ui/switch';
 import { useWorkspace } from '@/lib/workspace/store';
 import { CalendarConnect } from './CalendarConnect';
-import { SettingRow, SettingsCard, SettingsPanel, selectClass } from '@/components/settings/SettingsUI';
+import { SettingRow, SettingsCard, SettingsPanel } from '@/components/settings/SettingsUI';
+import { ChoiceSelect } from '@/components/ui/choice-select';
 
 export function CalendarSettings() {
   const [settings, setSettings] = useWorkspace('calendar');
@@ -33,19 +34,15 @@ export function CalendarSettings() {
             title="How early"
             htmlFor="remind-minutes"
             control={
-              <select
+              <ChoiceSelect
                 id="remind-minutes"
                 value={settings.remindMinutesBefore}
-                onChange={(e) => setSettings({ ...settings, remindMinutesBefore: Number(e.target.value) })}
-                className={selectClass}
-              >
-                <option value={0}>When it starts</option>
-                <option value={1}>1 minute before</option>
-                <option value={2}>2 minutes before</option>
-                <option value={5}>5 minutes before</option>
-                <option value={10}>10 minutes before</option>
-                <option value={15}>15 minutes before</option>
-              </select>
+                onChange={(remindMinutesBefore) => setSettings({ ...settings, remindMinutesBefore })}
+                options={[
+                  { value: 0, label: 'When it starts' },
+                  ...[1, 2, 5, 10, 15].map((m) => ({ value: m, label: `${m} minute${m === 1 ? '' : 's'} before` })),
+                ]}
+              />
             }
           />
         )}

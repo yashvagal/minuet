@@ -1,7 +1,8 @@
 'use client';
 
 import { Switch } from '@/components/ui/switch';
-import { SettingRow, SettingsCard, selectClass } from '@/components/settings/SettingsUI';
+import { SettingRow, SettingsCard } from '@/components/settings/SettingsUI';
+import { ChoiceSelect } from '@/components/ui/choice-select';
 import { useWorkspace } from '@/lib/workspace/store';
 
 const LIMITS = [1, 2, 3, 4, 6];
@@ -26,17 +27,13 @@ export function AutoStopSettings() {
         title="Ask after this long no matter what"
         htmlFor="auto-stop-limit"
         control={
-          <select
+          <ChoiceSelect
             id="auto-stop-limit"
             value={settings.maxHours}
             disabled={!settings.enabled}
-            onChange={(e) => void setSettings({ ...settings, maxHours: Number(e.target.value) })}
-            className={selectClass}
-          >
-            {LIMITS.map((h) => (
-              <option key={h} value={h}>{h} hour{h === 1 ? '' : 's'}</option>
-            ))}
-          </select>
+            onChange={(maxHours) => void setSettings({ ...settings, maxHours })}
+            options={LIMITS.map((h) => ({ value: h, label: `${h} hour${h === 1 ? '' : 's'}` }))}
+          />
         }
       />
     </SettingsCard>

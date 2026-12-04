@@ -7,6 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { toast } from "sonner";
 import { useConfig } from "@/contexts/ConfigContext";
 import { useRecordingState } from "@/contexts/RecordingStateContext";
+import { ChoiceSelect } from '@/components/ui/choice-select';
 
 type modalType = "modelSettings" | "deviceSettings" | "languageSettings" | "modelSelector" | "errorAlert" | "chunkDropWarning";
 
@@ -91,37 +92,33 @@ export function SettingsModals({
                     Summarization Model
                   </label>
                   <div className="flex space-x-2">
-                    <select
-                      className="px-3 py-2 text-sm bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+                    <ChoiceSelect<ModelConfig['provider']>
+                      aria-label="Summary provider"
                       value={modelConfig.provider}
-                      onChange={(e) => {
-                        const provider = e.target.value as ModelConfig['provider'];
+                      onChange={(provider) => {
                         setModelConfig({
                           ...modelConfig,
                           provider,
                           model: modelOptions[provider][0]
                         });
                       }}
-                    >
-                      <option value="builtin-ai">Built-in AI</option>
-                      <option value="claude">Claude</option>
-                      <option value="groq">Groq</option>
-                      <option value="ollama">Ollama</option>
-                      <option value="openrouter">OpenRouter</option>
-                      <option value="openai">OpenAI</option>
-                    </select>
+                      options={[
+                        { value: 'builtin-ai', label: 'Built-in AI' },
+                        { value: 'claude', label: 'Claude' },
+                        { value: 'groq', label: 'Groq' },
+                        { value: 'ollama', label: 'Ollama' },
+                        { value: 'openrouter', label: 'OpenRouter' },
+                        { value: 'openai', label: 'OpenAI' },
+                      ]}
+                    />
 
-                    <select
-                      className="flex-1 px-3 py-2 text-sm bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+                    <ChoiceSelect
+                      aria-label="Summary model"
+                      className="flex-1"
                       value={modelConfig.model}
-                      onChange={(e) => setModelConfig((prev: ModelConfig) => ({ ...prev, model: e.target.value }))}
-                    >
-                      {modelOptions[modelConfig.provider].map((model: string) => (
-                        <option key={model} value={model}>
-                          {model}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(model) => setModelConfig((prev: ModelConfig) => ({ ...prev, model }))}
+                      options={modelOptions[modelConfig.provider].map((model: string) => ({ value: model, label: model }))}
+                    />
                   </div>
                 </div>
                 {modelConfig.provider === 'ollama' && (

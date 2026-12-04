@@ -12,6 +12,7 @@ import { audit, getModelLocation, type ModelLocation } from '@/lib/workspace/pri
 import { useWorkspace } from '@/lib/workspace/store';
 import { exportAllMeetings } from '@/lib/workspace/sharing';
 import { keyStoreName, lockMethods, lockName } from '@/lib/platform';
+import { ChoiceSelect } from '@/components/ui/choice-select';
 
 type AuditEntry = { at: string; event: string; detail: string; hash: string };
 type AuditView = { entries: AuditEntry[]; total: number; intact: boolean; restored: number; note: string | null };
@@ -115,17 +116,14 @@ export function PrivacySettings() {
         {privacy.appLock && (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-gray-600">Lock again after</p>
-            <select
+            <ChoiceSelect
+              aria-label="Lock again after"
               value={privacy.lockAfterMinutes ?? 15}
-              onChange={(e) => {
-                const minutes = Number(e.target.value);
+              onChange={(minutes) => {
                 change({ ...privacy, lockAfterMinutes: minutes }, minutes ? `app locks after ${minutes} idle minutes` : 'app locks only at launch');
               }}
-              className="h-9 rounded-lg border border-gray-300 bg-white px-2.5 text-sm"
-            >
-              {[5, 15, 30, 60].map((m) => <option key={m} value={m}>{m} minutes idle</option>)}
-              <option value={0}>Only when Minuet opens</option>
-            </select>
+              options={[...[5, 15, 30, 60].map((m) => ({ value: m, label: `${m} minutes idle` })), { value: 0, label: 'Only when Minuet opens' }]}
+            />
           </div>
         )}
       </Card>
@@ -168,17 +166,14 @@ export function PrivacySettings() {
             <p className="text-sm font-medium text-ink">Delete transcripts after</p>
             <p className="text-sm text-gray-600">Your notes, summaries and action items stay. Only the word-for-word transcript is removed.</p>
           </div>
-          <select
+          <ChoiceSelect
+            aria-label="Delete transcripts after"
             value={privacy.transcriptRetentionDays}
-            onChange={(e) => {
-              const days = Number(e.target.value);
+            onChange={(days) => {
               change({ ...privacy, transcriptRetentionDays: days, lastPurgeAt: null }, days ? `transcripts deleted after ${days} days` : 'transcripts kept');
             }}
-            className="h-9 rounded-lg border border-gray-300 bg-white px-2.5 text-sm"
-          >
-            <option value={0}>Keep them</option>
-            {[7, 30, 90, 180, 365].map((d) => <option key={d} value={d}>{d} days</option>)}
-          </select>
+            options={[{ value: 0, label: 'Keep them' }, ...[7, 30, 90, 180, 365].map((d) => ({ value: d, label: `${d} days` }))]}
+          />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
           <div>

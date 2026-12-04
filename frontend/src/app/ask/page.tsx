@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { BUILT_IN_RECIPES, STAGE_LABELS, slugify } from '@/lib/workspace/recipes';
 import { updateWorkspace, useWorkspace } from '@/lib/workspace/store';
 import type { RecipeStage } from '@/lib/workspace/types';
+import { ChoiceSelect } from '@/components/ui/choice-select';
 
 export default function AskPage() {
   const [custom] = useWorkspace('customRecipes');
@@ -85,13 +86,13 @@ export default function AskPage() {
           <DialogTitle>New recipe</DialogTitle>
           <div className="space-y-3">
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Investor update" aria-label="Recipe name" />
-            <select value={stage} onChange={(e) => setStage(e.target.value as RecipeStage)} className="w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm" aria-label="When to use it">
-              {(Object.keys(STAGE_LABELS) as RecipeStage[]).map((s) => (
-                <option key={s} value={s}>
-                  {STAGE_LABELS[s]}
-                </option>
-              ))}
-            </select>
+            <ChoiceSelect
+              aria-label="When to use it"
+              className="w-full"
+              value={stage}
+              onChange={setStage}
+              options={(Object.keys(STAGE_LABELS) as RecipeStage[]).map((s) => ({ value: s, label: STAGE_LABELS[s] }))}
+            />
             <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={6} placeholder="What should Minuet do? e.g. Write a 5-bullet investor update from these meetings: wins, metrics mentioned, asks." aria-label="Recipe prompt" />
             <button onClick={saveRecipe} disabled={!name.trim() || prompt.trim().length < 10} className="w-full rounded-md bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-40">
               Save recipe
