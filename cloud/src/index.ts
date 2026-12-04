@@ -9,21 +9,10 @@
 //   DELETE /v1/meetings/:id     remove one meeting
 //   GET  /v1/meetings           list recent meetings (id, title, date)
 //   POST /mcp                   MCP over Streamable HTTP (stateless, JSON responses), Authorization: Bearer mk_...
-//   POST /v1/ai/notes           write text with Cloudflare Workers AI (Minuet Cloud): { system, prompt, max_tokens }
 
 export interface Env {
   DB: D1Database;
-  AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
 }
-
-// Minuet Cloud: notes written on Cloudflare Workers AI inside this account, with zero data retention. The account
-// gets 10,000 free Neurons a day; these caps keep usage under that, so it never costs anything (on the Workers Free
-// plan, going over would only fail). A one-hour meeting is about 150 Neurons.
-export const AI_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-export const AI_NEURONS_PER_DAY = 9_000;
-export const AI_REQUESTS_PER_ACCOUNT_PER_DAY = 120;
-const AI_MAX_PROMPT_BYTES = 600_000;
-const AI_MAX_OUTPUT_TOKENS = 4_000;
 
 const KEY_RE = /^mk_[0-9a-f]{48}$/;
 const MAX_BODY_BYTES = 3_000_000;
@@ -99,7 +88,6 @@ export function ensureSchema(db: D1Database): Promise<void> {
         db.prepare("CREATE TABLE IF NOT EXISTS signups (ip_hash TEXT NOT NULL, at INTEGER NOT NULL)"),
         db.prepare("CREATE INDEX IF NOT EXISTS signups_by_ip ON signups (ip_hash, at)"),
         db.prepare("CREATE TABLE IF NOT EXISTS briefs (account_id TEXT NOT NULL, day TEXT NOT NULL, text TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (account_id, day))"),
-        db.prepare("CREATE TABLE IF NOT EXISTS ai_usage (day TEXT NOT NULL, account_id TEXT NOT NULL, requests INTEGER NOT NULL DEFAULT 0, neurons REAL NOT NULL DEFAULT 0, PRIMARY KEY (day, account_id))"),
       ])
       .then(() => undefined)
       .catch((e) => {
@@ -440,60 +428,6 @@ async function mcp(db: D1Database, req: Request): Promise<Response> {
   }
 }
 
-// ---------- Minuet Cloud notes ----------
-
-const utcDay = () => new Date().toISOString().slice(0, 10);
-
-/** Text from a Workers AI chat response (OpenAI-style choices, or the older { response } shape). */
-export function aiText(result: unknown): { text: string; neurons: number } {
-  const r = (result ?? {}) as { choices?: { message?: { content?: unknown } }[]; response?: unknown; usage?: { neurons?: unknown } };
-  const content = r.choices?.[0]?.message?.content ?? r.response;
-  const neurons = typeof r.usage?.neurons === "number" ? r.usage.neurons : 0;
-  return { text: typeof content === "string" ? content : "", neurons };
-}
-
-async function aiNotes(env: Env, account: string, body: Record<string, unknown>): Promise<Response> {
-  if (!env.AI) throw new HttpError(503, "Minuet Cloud isn't set up on this server.");
-  const prompt = typeof body.prompt === "string" ? body.prompt : "";
-  const system = typeof body.system === "string" ? body.system : "";
-  if (!prompt.trim()) throw new HttpError(400, "Send the text to work on as prompt.");
-  if (enc.encode(prompt).length + enc.encode(system).length > AI_MAX_PROMPT_BYTES) {
-    throw new HttpError(413, "This meeting is too long for Minuet Cloud in one go.");
-  }
-  const asked = Number(body.max_tokens);
-  const maxTokens = Number.isFinite(asked) && asked > 0 ? Math.min(Math.floor(asked), AI_MAX_OUTPUT_TOKENS) : 2_000;
-
-  const day = utcDay();
-  const usage = await env.DB
-    .prepare("SELECT COALESCE(SUM(neurons), 0) AS neurons, COALESCE(MAX(CASE WHEN account_id = ? THEN requests END), 0) AS mine FROM ai_usage WHERE day = ?")
-    .bind(account, day)
-    .first<{ neurons: number; mine: number }>();
-  if ((usage?.neurons ?? 0) >= AI_NEURONS_PER_DAY) {
-    throw new HttpError(429, "Minuet Cloud's free allowance for today is used up. It resets at midnight UTC.");
-  }
-  if ((usage?.mine ?? 0) >= AI_REQUESTS_PER_ACCOUNT_PER_DAY) {
-    throw new HttpError(429, "You've used today's Minuet Cloud requests. They reset at midnight UTC.");
-  }
-
-  const messages = [...(system.trim() ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }];
-  let result: unknown;
-  try {
-    result = await env.AI.run(AI_MODEL, { messages, max_completion_tokens: maxTokens, chat_template_kwargs: { enable_thinking: false } });
-  } catch (e) {
-    console.error("ai error", e instanceof Error ? e.message : String(e));
-    throw new HttpError(502, "Minuet Cloud couldn't write this just now. Try again in a moment.");
-  }
-  const { text, neurons } = aiText(result);
-  await env.DB
-    .prepare(
-      "INSERT INTO ai_usage (day, account_id, requests, neurons) VALUES (?, ?, 1, ?) ON CONFLICT (day, account_id) DO UPDATE SET requests = requests + 1, neurons = neurons + excluded.neurons",
-    )
-    .bind(day, account, neurons)
-    .run();
-  if (!text.trim()) throw new HttpError(502, "Minuet Cloud came back empty. Try again in a moment.");
-  return json({ text, model: AI_MODEL });
-}
-
 // ---------- router ----------
 
 export default {
@@ -512,10 +446,6 @@ export default {
       if (path === "/v1/accounts") {
         if (req.method === "POST") return await createAccount(env.DB, req);
         if (req.method === "DELETE") return await deleteAccount(env.DB, await auth(env.DB, req));
-      }
-      if (path === "/v1/ai/notes" && req.method === "POST") {
-        const account = await auth(env.DB, req);
-        return await aiNotes(env, account, await readBody(req));
       }
       if (path === "/v1/meetings" && req.method === "GET") {
         const account = await auth(env.DB, req);
