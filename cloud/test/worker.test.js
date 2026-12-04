@@ -156,3 +156,19 @@ test("signups are rate limited per network", async () => {
   for (let i = 0; i < 6; i++) last = await call("POST", "/v1/accounts", { body: {}, ip: "5.5.5.5" });
   assert.equal(last.status, 429);
 });
+
+test("website updates list: saves, updates, refuses bad email, answers CORS", async () => {
+  const pre = await worker.fetch(new Request("https://minuet-sync.studiko.app/v1/waitlist", { method: "OPTIONS" }), env);
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get("access-control-allow-origin"), "https://minuet.studiko.app");
+  const join = (body, ip = "9.9.9.9") =>
+    worker.fetch(new Request("https://minuet-sync.studiko.app/v1/waitlist", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": ip }, body: JSON.stringify(body) }), env);
+  assert.equal((await join({ email: "Ana@Example.com", name: "Ana", os: "intel-mac", meetings: "Hiring interviews" })).status, 201);
+  assert.equal((await join({ email: "ana@example.com", name: "Ana B", os: "mac" })).status, 201);
+  const row = await env.DB.prepare("SELECT * FROM waitlist WHERE email = ?").bind("ana@example.com").first();
+  assert.equal(row.name, "Ana B");
+  assert.equal(row.os, "mac");
+  const bad = await join({ email: "not-an-email" });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.headers.get("access-control-allow-origin"), "https://minuet.studiko.app");
+});

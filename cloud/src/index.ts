@@ -88,6 +88,7 @@ export function ensureSchema(db: D1Database): Promise<void> {
         db.prepare("CREATE TABLE IF NOT EXISTS signups (ip_hash TEXT NOT NULL, at INTEGER NOT NULL)"),
         db.prepare("CREATE INDEX IF NOT EXISTS signups_by_ip ON signups (ip_hash, at)"),
         db.prepare("CREATE TABLE IF NOT EXISTS briefs (account_id TEXT NOT NULL, day TEXT NOT NULL, text TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (account_id, day))"),
+        db.prepare("CREATE TABLE IF NOT EXISTS waitlist (email TEXT PRIMARY KEY, name TEXT, meetings TEXT, os TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"),
       ])
       .then(() => undefined)
       .catch((e) => {
@@ -428,6 +429,30 @@ async function mcp(db: D1Database, req: Request): Promise<Response> {
   }
 }
 
+// ---------- website updates list (minuet.studiko.app form) ----------
+
+const SITE_ORIGIN = "https://minuet.studiko.app";
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[A-Za-z]{2,24}$/;
+const corsHeaders = { "access-control-allow-origin": SITE_ORIGIN, "access-control-allow-methods": "POST, OPTIONS", "access-control-allow-headers": "content-type", vary: "origin" };
+
+export async function joinWaitlist(db: D1Database, req: Request): Promise<Response> {
+  const body = await readBody(req);
+  const email = str(body.email, 254)?.toLowerCase() ?? "";
+  if (!EMAIL_RE.test(email)) throw new HttpError(400, "Enter a valid email address.");
+  const os = ["windows", "mac", "intel-mac"].includes(String(body.os)) ? String(body.os) : null;
+  const now = Date.now();
+  const ipHash = await sha256Hex("minuet-waitlist:" + (req.headers.get("cf-connecting-ip") || "unknown"));
+  const recent = await db.prepare("SELECT COUNT(*) AS n FROM signups WHERE ip_hash = ? AND at > ?").bind(ipHash, now - 3_600_000).first<{ n: number }>();
+  if ((recent?.n ?? 0) >= 10) throw new HttpError(429, "Too many sign-ups from this network. Try again in an hour.");
+  await db.batch([
+    db
+      .prepare("INSERT INTO waitlist (email, name, meetings, os, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (email) DO UPDATE SET name = excluded.name, meetings = excluded.meetings, os = excluded.os, updated_at = excluded.updated_at")
+      .bind(email, str(body.name, 120), str(body.meetings, 80), os, now, now),
+    db.prepare("INSERT INTO signups (ip_hash, at) VALUES (?, ?)").bind(ipHash, now),
+  ]);
+  return json({ ok: true }, 201, corsHeaders);
+}
+
 // ---------- router ----------
 
 export default {
@@ -438,7 +463,16 @@ export default {
       if (path === "/" && req.method === "GET") {
         return json({ name: "Minuet Sync", what: "Meeting notes synced from the Minuet app, for Claude.", mcp: `${url.origin}/mcp`, site: "https://minuet.studiko.app" });
       }
+      if (path === "/v1/waitlist" && req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
       await ensureSchema(env.DB);
+      if (path === "/v1/waitlist" && req.method === "POST") {
+        try {
+          return await joinWaitlist(env.DB, req);
+        } catch (e) {
+          if (e instanceof HttpError) return json({ error: e.message }, e.status, corsHeaders);
+          throw e;
+        }
+      }
       if (path === "/mcp") {
         if (req.method === "POST") return await mcp(env.DB, req);
         return json({ error: "Use POST for MCP requests." }, 405, { allow: "POST" });
