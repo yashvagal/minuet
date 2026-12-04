@@ -47,6 +47,7 @@ a{color:#1E2A21}a:hover{color:#3D5A3A}
 <a href="#privacy" style="text-decoration: none;">Privacy</a>
 <a href="#pricing" style="text-decoration: none;">Pricing</a>
 <a href="#faq" style="text-decoration: none;">FAQ</a>
+<a href="/releases" style="text-decoration: none;">What's new</a>
 <a href="#download" style="text-decoration: none; background: #1E2A21; color: #FFFFFF; padding: 11px 18px; border-radius: 999px; font-weight: 600; min-height: 44px; box-sizing: border-box; display: inline-flex; align-items: center;">Download</a>
 </div>
 </nav>
@@ -284,9 +285,9 @@ a{color:#1E2A21}a:hover{color:#3D5A3A}
 <p style="margin: 0; color: #C7CCBF; font-size: 18px;">Minuet keeps your meetings on your machine and never learns from them.</p>
 </div>
 <div style="flex: 1 1 480px; min-width: 0; display: flex; flex-direction: column;">
-<div style="border-top: 1px solid #34423A; padding: 16px 0; display: flex; gap: 18px;"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #F3C969; padding-top: 3px;">01</span><div><h3 style="margin: 0; font-size: 19px; font-weight: 600;">Local by default</h3><p style="margin: 4px 0 0; color: #C7CCBF; font-size: 16px;">Transcription runs on your laptop. Audio is discarded after transcription, and notes live on your computer.</p></div></div>
+<div style="border-top: 1px solid #34423A; padding: 16px 0; display: flex; gap: 18px;"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #F3C969; padding-top: 3px;">01</span><div><h3 style="margin: 0; font-size: 19px; font-weight: 600;">Local by default</h3><p style="margin: 4px 0 0; color: #C7CCBF; font-size: 16px;">Transcription runs on your laptop and audio is discarded once it's transcribed. Your meetings and notes are stored on your computer.</p></div></div>
 <div style="border-top: 1px solid #34423A; padding: 16px 0; display: flex; gap: 18px;"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #F3C969; padding-top: 3px;">02</span><div><h3 style="margin: 0; font-size: 19px; font-weight: 600;">Never used for training</h3><p style="margin: 4px 0 0; color: #C7CCBF; font-size: 16px;">Your meetings are never used to train any model, ours or anyone else's.</p></div></div>
-<div style="border-top: 1px solid #34423A; border-bottom: 1px solid #34423A; padding: 16px 0; display: flex; gap: 18px;"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #F3C969; padding-top: 3px;">03</span><div><h3 style="margin: 0; font-size: 19px; font-weight: 600;">Only the text you choose leaves</h3><p style="margin: 4px 0 0; color: #C7CCBF; font-size: 16px;">When you enhance a note, only its text goes to the AI provider you picked.</p></div></div>
+<div style="border-top: 1px solid #34423A; border-bottom: 1px solid #34423A; padding: 16px 0; display: flex; gap: 18px;"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #F3C969; padding-top: 3px;">03</span><div><h3 style="margin: 0; font-size: 19px; font-weight: 600;">Fast notes, on your terms</h3><p style="margin: 4px 0 0; color: #C7CCBF; font-size: 16px;">Notes are written on your computer. Or connect your own free Cloudflare account and they take seconds; the transcript text goes there only to write the notes and isn't kept.</p></div></div>
 </div>
 </div>
 </section>
@@ -380,8 +381,10 @@ a{color:#1E2A21}a:hover{color:#3D5A3A}
 <div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Does a bot join my calls?</h3><p style="margin: 0; color: #4E5448;">No. Minuet runs on your laptop and hears what your computer hears, so nothing extra shows up in the call.</p></div>
 <div id="install" style="border-top: 1px solid #E4DFD3; padding: 16px 0; scroll-margin-top: 24px;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">My computer warns me when I open it. Is that normal?</h3><p style="margin: 0; color: #4E5448;">Yes. The beta isn't signed with a paid developer certificate yet, so your computer asks once. On Windows, click More info, then Run anyway. On a Mac, open the download, drag Minuet into Applications and open it, then go to System Settings &gt; Privacy &amp; Security and click Open Anyway. After that, allow the microphone and Screen Recording (that's how a Mac lets Minuet hear the call audio).</p></div>
 <div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Which meeting apps does it work with?</h3><p style="margin: 0; color: #4E5448;">Any app that plays audio on your computer, including Zoom, Google Meet, Microsoft Teams and Slack huddles.</p></div>
+<div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">How fast are the notes?</h3><p style="margin: 0; color: #4E5448;">Minuet starts writing them the moment a recording stops. On your own computer a long meeting can take a few minutes on a laptop processor. For notes in seconds, connect a free Cloudflare account in Settings &gt; Summary (it takes about three minutes, no card needed, and its free plan covers about 60 hour-long meetings a day).</p></div>
+<div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">How do updates work?</h3><p style="margin: 0; color: #4E5448;">Minuet checks for a new version when it starts and every few hours, and asks before it installs. Your meetings and settings stay as they are. See <a href="/releases" style="color: #3D5A3A;">what's new</a>.</p></div>
 <div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">What does it cost?</h3><p style="margin: 0; color: #4E5448;">Free during the beta. After that, $10 a month or $96 a year. Transcription runs on your computer, so there are no per-minute fees.</p></div>
-<div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Where is my data stored?</h3><p style="margin: 0; color: #4E5448;">On your computer. Audio is discarded after transcription. Only the text you choose to enhance is sent to the AI provider you pick, and your notes go online only if you turn on a connection.</p></div>
+<div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Where is my data stored?</h3><p style="margin: 0; color: #4E5448;">On your computer. Audio is discarded after transcription. Meeting text leaves your computer only if you turn something on: free cloud notes (your own Cloudflare account), a cloud AI model you pick, or a connection like Minuet Sync. Details are in the <a href="/privacy" style="color: #3D5A3A;">privacy policy</a>.</p></div>
 <div style="border-top: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Does it work with Claude?</h3><p style="margin: 0; color: #4E5448;">Yes. Turn on Minuet Sync in Settings and add Minuet as a connector in Claude, and Claude can search your meetings, read the notes and pull action items on any device. Notes can also go to a Cairn workspace. Audio is never sent.</p></div>
 <div style="border-top: 1px solid #E4DFD3; border-bottom: 1px solid #E4DFD3; padding: 16px 0;"><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Is there a Mac version?</h3><p style="margin: 0; color: #4E5448;">Yes, for Macs with Apple silicon (M1 or newer) on macOS 13 or later. On an older Intel Mac? Pick Intel Mac on the updates form and we'll tell you when it's ready.</p></div>
 </div>
@@ -405,22 +408,21 @@ a{color:#1E2A21}a:hover{color:#3D5A3A}
 <span>Meeting notes, in step with you.</span>
 </div>
 <div style="display: flex; flex-wrap: wrap; gap: 40px;">
-<div style="display: flex; flex-direction: column; gap: 8px;"><span style="color: #F6F3EC; font-weight: 600;">Product</span><a href="#how" style="color: #B5BAAC;">How it works</a><a href="#privacy" style="color: #B5BAAC;">Privacy</a><a href="#pricing" style="color: #B5BAAC;">Pricing</a><a href="#faq" style="color: #B5BAAC;">FAQ</a></div>
+<div style="display: flex; flex-direction: column; gap: 8px;"><span style="color: #F6F3EC; font-weight: 600;">Product</span><a href="#how" style="color: #B5BAAC;">How it works</a><a href="#privacy" style="color: #B5BAAC;">Privacy</a><a href="#pricing" style="color: #B5BAAC;">Pricing</a><a href="#faq" style="color: #B5BAAC;">FAQ</a><a href="/releases" style="color: #B5BAAC;">What's new</a></div>
 <div style="display: flex; flex-direction: column; gap: 8px;"><span style="color: #F6F3EC; font-weight: 600;">Company</span><a href="https://studiko.app" style="color: #B5BAAC;">A Studiko lab project</a><a href="mailto:yash@studiko.app" style="color: #B5BAAC;">yash@studiko.app</a></div>
-<div style="display: flex; flex-direction: column; gap: 8px;"><span style="color: #F6F3EC; font-weight: 600;">Legal</span><a href="#privacy" style="color: #B5BAAC;">Privacy policy</a><a href="#top" style="color: #B5BAAC;">Terms</a></div>
+<div style="display: flex; flex-direction: column; gap: 8px;"><span style="color: #F6F3EC; font-weight: 600;">Legal</span><a href="/privacy" style="color: #B5BAAC;">Privacy policy</a><a href="/terms" style="color: #B5BAAC;">Terms</a></div>
 </div>
 </div>
-<div style="max-width: 1200px; margin: 0 auto; padding: 0 24px 36px; box-sizing: border-box; font-size: 13px; color: #9A9C8E;">© 2026 Minuet</div>
+<div style="max-width: 1200px; margin: 0 auto; padding: 0 24px 36px; box-sizing: border-box; font-size: 13px; color: #9A9C8E;">© 2026 StudiUp, LLC. Minuet is a Studiko lab project.</div>
 </footer>
 
 </div>
 
 <script>
 (function () {
-  // Where update sign-ups go. See SETUP.md: set this to a Formspree (or similar)
-  // form endpoint before launch. While it is empty, a submit opens the visitor's
-  // email app with the request addressed to CONTACT_EMAIL, so nothing is lost.
-  var FORM_ENDPOINT = '';
+  // Update sign-ups are stored by Minuet Sync (cloud/src/index.ts, waitlist table). If it can't be reached,
+  // the visitor's email app opens with the request addressed to CONTACT_EMAIL, so nothing is lost.
+  var FORM_ENDPOINT = 'https://minuet-sync.studiko.app/v1/waitlist';
   var CONTACT_EMAIL = 'yash@studiko.app';
 
   var state = { view: 'mine', viewTouched: false, stage: 'before', stageTouched: false, submitted: false };
@@ -469,15 +471,15 @@ a{color:#1E2A21}a:hover{color:#3D5A3A}
       e.preventDefault();
       var data = {};
       new FormData(form).forEach(function (value, key) { data[key] = value; });
-      if (FORM_ENDPOINT) {
-        fetch(FORM_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(data) })
-          .catch(function (err) { console.error('Sign-up failed', err); });
-      } else {
+      function byEmail() {
         var lines = Object.keys(data).map(function (k) { return k + ': ' + data[k]; });
         window.location.href = 'mailto:' + CONTACT_EMAIL +
           '?subject=' + encodeURIComponent('Minuet beta updates') +
           '&body=' + encodeURIComponent('Please send me Minuet beta updates.\n\n' + lines.join('\n'));
       }
+      fetch(FORM_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(data) })
+        .then(function (r) { if (!r.ok) throw new Error('status ' + r.status); })
+        .catch(function (err) { console.error('Sign-up failed', err); byEmail(); });
       set({ submitted: true });
     });
   });

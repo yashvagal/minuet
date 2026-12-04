@@ -1,15 +1,48 @@
 {
+  "cleanUrls": true,
   "redirects": [
-    { "source": "/download/windows", "destination": "/download/Minuet-Setup-Windows.exe", "permanent": false },
-    { "source": "/download/mac", "destination": "/download/Minuet-Mac-AppleSilicon.dmg", "permanent": false }
+    {
+      "source": "/download/windows",
+      "destination": "https://downloads.studiko.app/minuet/0.2.0/Minuet-Setup-Windows.exe",
+      "permanent": false
+    },
+    {
+      "source": "/download/mac",
+      "destination": "https://downloads.studiko.app/minuet/0.2.0/Minuet-Mac-AppleSilicon.dmg",
+      "permanent": false
+    },
+    {
+      "source": "/download/Minuet-Setup-Windows.exe",
+      "destination": "https://downloads.studiko.app/minuet/0.2.0/Minuet-Setup-Windows.exe",
+      "permanent": false
+    },
+    {
+      "source": "/download/Minuet-Mac-AppleSilicon.dmg",
+      "destination": "https://downloads.studiko.app/minuet/0.2.0/Minuet-Mac-AppleSilicon.dmg",
+      "permanent": false
+    },
+    {
+      "source": "/updates/latest.json",
+      "destination": "https://downloads.studiko.app/minuet/latest.json",
+      "permanent": false
+    }
   ],
   "headers": [
     {
       "source": "/download/(.*)",
       "headers": [
-        { "key": "Content-Disposition", "value": "attachment" },
-        { "key": "Cache-Control", "value": "public, max-age=300, must-revalidate" },
-        { "key": "X-Content-Type-Options", "value": "nosniff" }
+        {
+          "key": "Content-Disposition",
+          "value": "attachment"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=300, must-revalidate"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
       ]
     }
   ]
