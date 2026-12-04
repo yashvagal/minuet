@@ -4,12 +4,13 @@
 # uploads the .msi and setup .exe as a workflow artifact kept 14 days. Started by hand from the Actions tab or by
 # Claude; no schedule, so it only uses minutes when asked (private repo: Windows minutes count double against the
 # free 2,000 a month, and runs stop at the $0 limit instead of billing). No secrets: updater artifacts and code
-# signing are off for this build.
+# signing switch on when their repo secrets exist; installers go to downloads.studiko.app (scripts/upload-release.sh).
 name: windows-build
 on:
   workflow_dispatch:
 permissions:
   contents: read
+  id-token: write # GitHub's sign-in token for uploads.studiko.app (no stored secret)
 concurrency:
   group: windows-build
   cancel-in-progress: true
@@ -17,6 +18,8 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 150
+    env:
+      HAS_AZURE_SIGNING: ${{ secrets.AZURE_CODESIGN_ENDPOINT != '' }}
     defaults:
       run:
         shell: pwsh
@@ -90,13 +93,23 @@ jobs:
         run: |
           choco install nasm -y --no-progress
           "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-      - name: Build the app (unsigned)
+      # Azure Artifact Signing for StudiUp LLC: off until the AZURE_* secrets exist (docs/RELEASING.md).
+      - name: Install the signing tool
+        if: env.HAS_AZURE_SIGNING == 'true'
+        run: cargo install trusted-signing-cli --locked
+      - name: Build the app
         working-directory: frontend
         env:
           LIBCLANG_PATH: C:\Program Files\LLVM\bin
           OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          AZURE_CODESIGN_ENDPOINT: ${{ secrets.AZURE_CODESIGN_ENDPOINT }}
+          AZURE_CODESIGN_ACCOUNT: ${{ secrets.AZURE_CODESIGN_ACCOUNT }}
+          AZURE_CODESIGN_PROFILE: ${{ secrets.AZURE_CODESIGN_PROFILE }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
         # With the update key saved as a repo secret, the build also writes signed update files (.sig).
         # tauri.gpu.json adds the graphics card helper to the bundle. The app itself stays processor-only so it
         # opens on PCs without a Vulkan driver (Parakeet transcription runs on the processor either way).
@@ -105,6 +118,12 @@ jobs:
           if ($env:TAURI_SIGNING_PRIVATE_KEY) { $extra += @("--config", "src-tauri/tauri.updater.json") }
           pnpm tauri build --bundles msi,nsis @extra
           if ($LASTEXITCODE -ne 0) { throw "tauri build failed" }
+      # Puts the installer and its update signature on downloads.studiko.app under the app version. The update
+      # file (latest.json) that installed apps read is published by hand after the build is checked.
+      - name: Upload to downloads.studiko.app
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: bash scripts/upload-release.sh windows
       - uses: actions/upload-artifact@v4
         with:
           name: minuet-windows

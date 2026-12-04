@@ -1,5 +1,6 @@
-# Mac build of Minuet for Apple Silicon (M1 and newer), ad-hoc signed (no paid Apple account), so macOS asks
-# people to allow it once in System Settings > Privacy & Security. Summaries use the Mac's built-in graphics
+# Mac build of Minuet for Apple Silicon (M1 and newer). Ad-hoc signed until StudiUp LLC's Apple Developer account
+# is set up, so macOS asks people to allow it once in System Settings > Privacy & Security. With the APPLE_* repo
+# secrets present (see docs/RELEASING.md) the same run signs with the Developer ID certificate and notarizes. Summaries use the Mac's built-in graphics
 # (Metal). Started by hand or by Claude; no schedule. macOS minutes cost more than Windows ones against the free
 # Actions allowance, and runs stop at the $0 limit instead of billing.
 name: mac-build
@@ -7,6 +8,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  id-token: write # GitHub's sign-in token for uploads.studiko.app (no stored secret)
 concurrency:
   group: mac-build
   cancel-in-progress: true
@@ -64,23 +66,44 @@ jobs:
         run: mkdir -p target/release/build/examples target/release/build/deps
       - name: Show what is already in target/release
         run: ls -la@O target/release 2>/dev/null | grep -iE "llama|ffmpeg" || echo "nothing there yet"
+      # Developer ID signing and notarization switch on when the certificate secret exists; otherwise ad-hoc.
       - name: Build the app
         working-directory: frontend
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
-            RUST_BACKTRACE=1 pnpm tauri build --bundles app,dmg --config src-tauri/tauri.updater.json
+          extra=()
+          if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then extra+=(--config src-tauri/tauri.updater.json); fi
+          if [ -n "${APPLE_CERTIFICATE:-}" ] && [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            echo "Signing with the Developer ID certificate"
+            extra+=(--config "{\"bundle\":{\"macOS\":{\"signingIdentity\":\"$APPLE_SIGNING_IDENTITY\"}}}")
+            if [ -n "${APPLE_API_PRIVATE_KEY:-}" ]; then
+              # Notarization with an App Store Connect API key (Team Key, Developer role).
+              mkdir -p "$RUNNER_TEMP/asc"
+              export APPLE_API_KEY_PATH="$RUNNER_TEMP/asc/AuthKey_${APPLE_API_KEY}.p8"
+              printf '%s' "$APPLE_API_PRIVATE_KEY" > "$APPLE_API_KEY_PATH"
+            fi
           else
-            RUST_BACKTRACE=1 pnpm tauri build --bundles app,dmg
+            echo "No Developer ID certificate yet: ad-hoc signing"
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_ISSUER APPLE_API_KEY
           fi
+          RUST_BACKTRACE=1 pnpm tauri build --bundles app,dmg "${extra[@]}"
       - name: Zip the app as a fallback download
         run: |
           set -euo pipefail
           cd target/release/bundle/macos
           ditto -c -k --keepParent Minuet.app Minuet-mac-arm64.zip
+      - name: Upload to downloads.studiko.app
+        if: github.ref == 'refs/heads/main'
+        run: bash scripts/upload-release.sh mac
       - uses: actions/upload-artifact@v4
         with:
           name: minuet-mac-arm64
@@ -88,3 +111,5 @@ jobs:
           path: |
             target/release/bundle/dmg/*.dmg
             target/release/bundle/macos/Minuet-mac-arm64.zip
+            target/release/bundle/macos/*.app.tar.gz
+            target/release/bundle/macos/*.app.tar.gz.sig
