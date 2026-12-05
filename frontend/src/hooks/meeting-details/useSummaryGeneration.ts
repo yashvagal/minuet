@@ -479,6 +479,10 @@ export function useSummaryGeneration({
       if (modelConfig.provider === 'ollama') {
         const models = await invokeTauri<unknown[]>('get_ollama_models', {
           endpoint: modelConfig.ollamaEndpoint || null,
+        }).catch((error) => {
+          throw new Error(
+            `Your notes model is set to Ollama, and Minuet couldn't reach it (${String(error).slice(0, 160)}). Open the Ollama app, or pick Minuet Cloud or the built-in model in Settings > Summary.`,
+          );
         });
         if (models.length === 0) {
           showPreflightError('No Ollama models found. Please download gemma3:1b from Model Settings.');
@@ -494,6 +498,10 @@ export function useSummaryGeneration({
         const isReady = await invokeTauri<boolean>('builtin_ai_is_model_ready', {
           modelName: modelConfig.model,
           refresh: true,
+        }).catch((error) => {
+          throw new Error(
+            `The built-in notes model (${modelConfig.model}) couldn't be checked: ${String(error).slice(0, 160)}. Download it again in Settings > Summary, or pick Minuet Cloud.`,
+          );
         });
         if (!isReady) {
           showPreflightError('Built-in AI model is not ready. Please check model settings.');
@@ -503,7 +511,12 @@ export function useSummaryGeneration({
       }
     } catch (error) {
       console.error('Failed to validate summary model:', error);
-      showPreflightError('Failed to validate summary model. Please check model settings.');
+      showPreflightError(
+        error instanceof Error && error.message
+          ? error.message
+          : `Minuet couldn't check your notes model (${String(error).slice(0, 160)}). Check Settings > Summary.`,
+      );
+      onOpenModelSettings?.();
       return;
     }
 
