@@ -15,6 +15,7 @@ import { openExternal } from './CalendarConnect';
 import { Markdown } from './Markdown';
 import { exportMeeting, sendToSlack } from '@/lib/workspace/sharing';
 import { sendNotesToCalla } from '@/lib/workspace/calendar/sources';
+import { audit } from '@/lib/workspace/privacy';
 
 type Tab = 'notes' | 'ask' | 'follow-up' | 'agents' | 'details';
 
@@ -70,6 +71,7 @@ export function MeetingAssistant({ meetingId }: { meetingId: string }) {
       const summary = await meetingMarkdown(meetingId);
       if (!summary.trim()) throw new Error('There are no notes for this meeting yet.');
       await sendNotesToCalla(connection, callaBooking.bookingUid, summary);
+      await audit('notes_sent_to_calla', `${link?.title ?? meetingId} (booking ${callaBooking.bookingUid})`);
       toast.success('Notes added to the booking in Calla');
     } catch (error) {
       toast.error("Couldn't send to Calla", { description: error instanceof Error ? error.message : String(error) });
@@ -249,8 +251,8 @@ export function MeetingAssistant({ meetingId }: { meetingId: string }) {
                     </h3>
                     {callaBooking.answers.length ? (
                       <dl className="space-y-2">
-                        {callaBooking.answers.map((answer) => (
-                          <div key={answer.label}>
+                        {callaBooking.answers.map((answer, i) => (
+                          <div key={`${i}-${answer.label}`}>
                             <dt className="text-xs text-gray-500">{answer.label}</dt>
                             <dd className="whitespace-pre-wrap text-sm text-gray-800">{answer.value}</dd>
                           </div>

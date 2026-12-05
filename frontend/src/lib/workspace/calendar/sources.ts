@@ -146,12 +146,24 @@ export async function fetchIcalEvents(feed: IcalFeed, windowStart: Date, windowE
     }));
 }
 
+const CALLA_NOTES_MAX = 4000;
+
+/** Calla keeps up to 4,000 characters of notes; longer notes are cut at a line break and say so. */
+export function fitForCalla(summary: string): string {
+  const text = summary.trim();
+  if (text.length <= CALLA_NOTES_MAX) return text;
+  const note = '\n\n[Cut to fit Calla. The full notes are in Minuet.]';
+  const room = text.slice(0, CALLA_NOTES_MAX - note.length);
+  const lineBreak = room.lastIndexOf('\n');
+  return (lineBreak > room.length * 0.6 ? room.slice(0, lineBreak) : room).trimEnd() + note;
+}
+
 /** Puts the meeting summary on the Calla booking, so the host sees it there too. */
 export async function sendNotesToCalla(connection: CallaConnection, bookingUid: string, summary: string): Promise<void> {
   const response = await httpFetch(`${connection.baseUrl}/api/minuet/notes`, {
     method: 'POST',
     bearer: connection.apiKey,
-    body: { bookingUid, summary: summary.slice(0, 4000) },
+    body: { bookingUid, summary: fitForCalla(summary) },
     timeoutSecs: 60,
   });
   if (response.status === 401) throw new Error('Calla says this connection was turned off. Connect again in Settings > Calendar.');
