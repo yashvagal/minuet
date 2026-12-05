@@ -252,7 +252,7 @@ fn build_chunk_summary_user_prompt(chunk: &str, context: &str) -> String {
         format!("\n\n<user_context>\n{}\n</user_context>", context.trim())
     };
     format!(
-        "{ENGLISH_BASE_SUMMARY_INSTRUCTION}\n\nWrite factual bullet notes for the following transcript chunk. Keep who said what (Me, Them, or a name), and every name, organization, number, price, email address, date and commitment exactly as said. Do not interpret, round or guess, and do not turn ideas into decisions. Do not include reasoning, self-correction, or meta-commentary. Output only the notes.{context_block}\n\n<transcript_chunk>\n{chunk}\n</transcript_chunk>"
+        "{ENGLISH_BASE_SUMMARY_INSTRUCTION}\n\nWrite factual bullet notes for the following transcript chunk, grouped by topic. Start a bullet with the speaker's name when it is their view, update, recommendation or correction, and keep the reason they gave. Keep every name, organization, product, number, percentage, price, email address, date, term (and any correction to a term) and commitment exactly as said. Do not interpret, round or guess, and do not turn ideas into decisions. Do not include reasoning, self-correction, or meta-commentary. Output only the notes.{context_block}\n\n<transcript_chunk>\n{chunk}\n</transcript_chunk>"
     )
 }
 
@@ -279,8 +279,10 @@ fn build_final_report_system_prompt(
 8. If unsure about something, omit it.
 9. Keep names, organizations, numbers, prices, email addresses and dates exactly as said; never round, guess or merge them.
 10. Never state a decision, plan or commitment that was not explicitly said. Ideas, suggestions and maybes are not decisions.
-11. Follow `<user_context>` for who "Me" is and how names are spelled. Owners of tasks are people, never companies.
-12. Prefer short bullets over paragraphs.
+11. Follow `<user_context>` for who "Me" is and how names are spelled. Never write "Me" in the report: use the user's name from the context (or "you" if it is unknown). Owners of tasks are people, never companies.
+12. "Speaker 1", "Speaker 2" and so on are voices told apart by sound, and one person can show up under more than one label. Name a speaker only when the transcript makes it clear (people introduce themselves or are addressed by name) or the context lists them; otherwise leave the name out rather than guess.
+13. Cover every substantive topic from the start to the end of the meeting; a long meeting gets longer notes. Keep the specifics that make notes useful later: who said it, the numbers, the options, the reasons, the corrections.
+14. Prefer short bullets over paragraphs; use indented sub-bullets for lists and details.
 
 **SECTION-SPECIFIC INSTRUCTIONS:**
 {section_instructions}

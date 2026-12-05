@@ -144,7 +144,8 @@ pub async fn generate(
 ) -> Result<String, CloudError> {
     let creds = read_creds(app_data_dir)
         .ok_or_else(|| CloudError::Unavailable("Connect your free Cloudflare account in Settings > Summary".into()))?;
-    let max_tokens = max_tokens.unwrap_or(3000).clamp(64, 4000);
+    // Long meetings get long notes; Workers AI accepts up to 8,000 output tokens for this model (checked Dec 5, 2026).
+    let max_tokens = max_tokens.unwrap_or(6000).clamp(64, 8000);
     let call = async { run(&creds, system, prompt, max_tokens, REQUEST_TIMEOUT).await.map_err(CloudError::Unavailable) };
     match cancellation_token {
         Some(token) => tokio::select! {
