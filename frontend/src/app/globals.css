@@ -347,7 +347,28 @@
 .bn-container [data-content-type="heading"] {
   font-family: var(--font-bricolage), var(--font-plex-sans), sans-serif;
   letter-spacing: -0.02em;
-  color: #1E2A21;
+  color: rgb(var(--c-ink));
+}
+
+/* The notes editor sits on the page itself in both themes, in Minuet's colors instead of BlockNote's grays. */
+html .bn-root[data-color-scheme] {
+  --bn-colors-editor-background: transparent;
+  --bn-colors-editor-text: rgb(var(--c-gray-800));
+  --bn-colors-menu-text: rgb(var(--c-ink));
+  --bn-colors-menu-background: rgb(var(--c-white));
+  --bn-colors-tooltip-text: rgb(var(--c-white));
+  --bn-colors-tooltip-background: rgb(var(--c-ink));
+  --bn-colors-hovered-text: rgb(var(--c-ink));
+  --bn-colors-hovered-background: rgb(var(--c-gray-100));
+  --bn-colors-selected-text: rgb(var(--c-ink));
+  --bn-colors-selected-background: rgb(var(--c-sage));
+  --bn-colors-disabled-text: rgb(var(--c-gray-400));
+  --bn-colors-disabled-background: rgb(var(--c-gray-100));
+  --bn-colors-border: rgb(var(--c-gray-200));
+  --bn-colors-side-menu: rgb(var(--c-gray-400));
+}
+html.dark .bn-root[data-color-scheme] {
+  --bn-colors-shadow: rgb(0 0 0 / 0.4);
 }
 .bn-container [data-content-type="heading"][data-level="1"] {
   --level: 1.6em;
