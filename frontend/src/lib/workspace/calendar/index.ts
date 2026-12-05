@@ -106,6 +106,7 @@ export function linkFromEvent(event: CalendarEvent): MeetingLink {
     end: event.end,
     attendees: event.attendees,
     meetingUrl: event.meetingUrl,
+    ...(event.calla ? { calla: event.calla } : {}),
   };
 }
 

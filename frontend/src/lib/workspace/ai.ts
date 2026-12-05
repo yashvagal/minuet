@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { MeetingBundle, MeetingLink, MeetingListItem } from './types';
+import type { CallaBooking, MeetingBundle, MeetingLink, MeetingListItem } from './types';
 import { readWorkspace } from './store';
 import { audit, getModelLocation, redact } from './privacy';
 
@@ -86,12 +86,17 @@ export function slidesText(meetingId: string): string {
   return joined.length > SLIDES_LIMIT ? `${joined.slice(0, SLIDES_LIMIT)}\n[slides cut for length]` : joined;
 }
 
+function callaAnswersText(calla: CallaBooking): string {
+  return calla.answers.map((answer) => `- ${answer.label}: ${answer.value}`).join('\n');
+}
+
 export function meetingAsText(meeting: MeetingBundle, link?: MeetingLink, options: { transcript?: boolean } = {}): string {
   const parts: string[] = [`# ${meeting.title}`, `Date: ${new Date(meeting.started_at).toLocaleString()}`];
   if (meeting.duration_minutes) parts.push(`Length: ${Math.round(meeting.duration_minutes)} minutes`);
   if (link?.attendees.length) {
     parts.push(`Attendees: ${link.attendees.map((a) => (a.name ? `${a.name} <${a.email}>` : a.email)).join(', ')}`);
   }
+  if (link?.calla?.answers.length) parts.push(`## Booking form answers (from Calla)\n${callaAnswersText(link.calla)}`);
   const myNotes = readWorkspace('myNotes')[meeting.id] || meeting.notes_markdown;
   if (myNotes) parts.push(`## My notes (written by me during the meeting)\n${myNotes}`);
   const slides = slidesText(meeting.id);
@@ -146,6 +151,8 @@ export async function summaryContext(meetingId: string, title: string): Promise<
     '- Lines marked "Speaker 1", "Speaker 2" and so on are different voices on the call, told apart by sound. Use a real name for one only when the transcript or the invite makes it clear who it is.',
     spellings.size && `- Spell these names and terms exactly as written: ${Array.from(spellings).slice(0, 120).join(', ')}.`,
     p.about && `- About ${p.name || 'the user'}: ${p.about}`,
+    link?.calla?.answers.length &&
+      `- The guest booked through Calla and answered these questions beforehand (use them for context and spellings):\n${callaAnswersText(link.calla)}`,
     slidesText(meetingId) &&
       `- Slides shown during the meeting (text read from the screen; use it for names, numbers and terms, and note decisions only if the transcript confirms them):\n${slidesText(meetingId)}`,
   ];

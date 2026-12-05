@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { CalendarEvent, CallaConnection, IcalFeed } from '../types';
+import type { CalendarEvent, CallaBooking, CallaConnection, IcalFeed } from '../types';
 import { findMeetingUrl, parseIcs } from './ics';
 
 export const CALLA_BASE_URL = 'https://calla.studiko.app';
@@ -62,6 +62,7 @@ type CallaEvent = {
   description: string | null;
   organizerEmail: string | null;
   attendees: { email: string; name: string | null; responseStatus: string | null; organizer: boolean; self: boolean }[];
+  calla?: CallaBooking;
 };
 
 export async function fetchCallaEvents(connection: CallaConnection, pastDays: number, nextDays: number) {
@@ -80,6 +81,7 @@ export async function fetchCallaEvents(connection: CallaConnection, pastDays: nu
   const events: CalendarEvent[] = data.events.map((event) => ({
     key: `calla:${event.iCalUid ?? event.id}:${event.start}`,
     source: 'calla',
+    ...(event.calla ? { calla: event.calla } : {}),
     sourceLabel: event.calendarId,
     title: event.title,
     start: normalizeStart(event.start, event.allDay),
@@ -142,4 +144,17 @@ export async function fetchIcalEvents(feed: IcalFeed, windowStart: Date, windowE
       organizerEmail: event.organizerEmail,
       attendees: event.attendees.map((a) => ({ ...a, self: self.has(a.email) })),
     }));
+}
+
+/** Puts the meeting summary on the Calla booking, so the host sees it there too. */
+export async function sendNotesToCalla(connection: CallaConnection, bookingUid: string, summary: string): Promise<void> {
+  const response = await httpFetch(`${connection.baseUrl}/api/minuet/notes`, {
+    method: 'POST',
+    bearer: connection.apiKey,
+    body: { bookingUid, summary: summary.slice(0, 4000) },
+    timeoutSecs: 60,
+  });
+  if (response.status === 401) throw new Error('Calla says this connection was turned off. Connect again in Settings > Calendar.');
+  if (response.status === 404) throw new Error("Calla couldn't find that booking. It may have been cancelled.");
+  if (response.status !== 200) throw new Error(`Calla didn't take the notes (${response.status}). Try again in a minute.`);
 }

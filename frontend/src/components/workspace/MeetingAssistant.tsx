@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { SnapshotStrip } from './SnapshotStrip';
-import { Bot, Copy, Download, Folder as FolderIcon, Loader2, Mail, MessageSquare, NotebookPen, Send, Share2, Sparkles, Users } from 'lucide-react';
+import { Bot, CalendarCheck, Copy, Download, Folder as FolderIcon, Loader2, Mail, MessageSquare, NotebookPen, Send, Share2, Sparkles, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { AGENTS, runMeetingAgent } from '@/lib/workspace/agents';
@@ -14,6 +14,7 @@ import { AskPanel } from './AskPanel';
 import { openExternal } from './CalendarConnect';
 import { Markdown } from './Markdown';
 import { exportMeeting, sendToSlack } from '@/lib/workspace/sharing';
+import { sendNotesToCalla } from '@/lib/workspace/calendar/sources';
 
 type Tab = 'notes' | 'ask' | 'follow-up' | 'agents' | 'details';
 
@@ -55,6 +56,23 @@ export function MeetingAssistant({ meetingId }: { meetingId: string }) {
       await runMeetingAgent(agentId, meetingId);
     } catch (error) {
       toast.error("Couldn't run that", { description: error instanceof Error ? error.message : String(error) });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const callaBooking = link?.calla;
+  const sendToCalla = async () => {
+    const connection = readWorkspace('calendar').calla;
+    if (!callaBooking || !connection) return;
+    setBusy('calla');
+    try {
+      const summary = await meetingMarkdown(meetingId);
+      if (!summary.trim()) throw new Error('There are no notes for this meeting yet.');
+      await sendNotesToCalla(connection, callaBooking.bookingUid, summary);
+      toast.success('Notes added to the booking in Calla');
+    } catch (error) {
+      toast.error("Couldn't send to Calla", { description: error instanceof Error ? error.message : String(error) });
     } finally {
       setBusy(null);
     }
@@ -224,6 +242,37 @@ export function MeetingAssistant({ meetingId }: { meetingId: string }) {
                     </button>
                   )}
                 </section>
+                {callaBooking && (
+                  <section>
+                    <h3 className="mb-2 flex items-center gap-1.5 text-xs font-medium text-gray-500">
+                      <CalendarCheck className="h-3.5 w-3.5" /> Booked through Calla{callaBooking.eventTypeTitle ? `: ${callaBooking.eventTypeTitle}` : ''}
+                    </h3>
+                    {callaBooking.answers.length ? (
+                      <dl className="space-y-2">
+                        {callaBooking.answers.map((answer) => (
+                          <div key={answer.label}>
+                            <dt className="text-xs text-gray-500">{answer.label}</dt>
+                            <dd className="whitespace-pre-wrap text-sm text-gray-800">{answer.value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    ) : (
+                      <p className="text-sm text-gray-500">The guest didn't answer any questions when booking.</p>
+                    )}
+                    <div className="mt-3 flex flex-wrap gap-3">
+                      <button onClick={() => openExternal(callaBooking.bookingUrl)} className="text-xs text-gray-600 underline underline-offset-2 hover:text-gray-900">
+                        Open the booking
+                      </button>
+                      <button
+                        onClick={() => void sendToCalla()}
+                        disabled={busy === 'calla'}
+                        className="inline-flex items-center gap-1 text-xs text-gray-600 underline underline-offset-2 hover:text-gray-900 disabled:opacity-50">
+                        {busy === 'calla' && <Loader2 className="h-3 w-3 animate-spin" />}
+                        Add these notes to the booking
+                      </button>
+                    </div>
+                  </section>
+                )}
                 <section>
                   <h3 className="mb-2 flex items-center gap-1.5 text-xs font-medium text-gray-500">
                     <FolderIcon className="h-3.5 w-3.5" /> Folders

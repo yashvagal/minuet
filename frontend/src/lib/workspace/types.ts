@@ -20,6 +20,16 @@ export type CalendarEvent = {
   description: string | null;
   organizerEmail: string | null;
   attendees: Attendee[];
+  /** Set when the event is a Calla booking: who booked and what they answered on the booking form. */
+  calla?: CallaBooking;
+};
+
+export type CallaBooking = {
+  bookingUid: string;
+  bookingUrl: string;
+  eventTypeTitle: string | null;
+  guests: { name: string; email: string }[];
+  answers: { label: string; value: string }[];
 };
 
 export type CallaConnection = { apiKey: string; account: string; baseUrl: string; connectedAt: string };
@@ -43,6 +53,7 @@ export type MeetingLink = {
   end: string;
   attendees: Attendee[];
   meetingUrl: string | null;
+  calla?: CallaBooking;
 };
 
 export type PendingEvent = MeetingLink & { startedAt: string };
