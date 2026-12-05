@@ -31,8 +31,7 @@ pub fn show_console() -> Result<String, String> {
                 return Err("Failed to allocate console".to_string());
             }
             // Reinitialize stdout, stdin, stderr for the new console
-            std::env::set_var("RUST_LOG", "info");
-            env_logger::init();
+            // The logger was set up at startup (problem_report::init_logging); setting it again would panic.
         } else {
             // Show existing console window
             ShowWindow(console_window, SW_SHOW);

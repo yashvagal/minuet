@@ -60,6 +60,7 @@ pub mod report;
 pub mod meeting_end;
 pub mod autostart;
 pub mod license;
+pub mod problem_report;
 pub mod summary;
 pub mod tray;
 pub mod utils;
@@ -860,6 +861,8 @@ pub fn run() {
             license::license_refresh,
             license::license_remove,
             summary::run_info::app_build_info,
+            problem_report::problem_report_preview,
+            problem_report::problem_report_send,
             integrations::integrations_send_brief,
             audio::speaker_names::speaker_names_get,
             audio::speaker_names::speaker_names_set,

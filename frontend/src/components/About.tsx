@@ -6,11 +6,12 @@ import Link from 'next/link';
 import { ChevronDown, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { openReportProblem } from '@/components/ReportProblemDialog';
 import { useUpdateCheckContext } from '@/components/UpdateCheckProvider';
 import { updateService } from '@/services/updateService';
 
 const POINTS = [
-    { title: 'Stays on your computer', text: 'Audio, transcripts and notes are stored here. Nothing goes to a server unless you connect free cloud notes, a cloud model or Sync.' },
+    { title: 'Stays on your computer', text: 'Audio, transcripts and notes are stored here. Nothing goes to a server unless you connect free cloud notes, a cloud model or Sync, or send a problem report.' },
     { title: 'Any model you like', text: 'Use a free local model, or plug in your own key for Claude, OpenAI, Groq or OpenRouter.' },
     { title: 'No bot in your calls', text: 'Minuet listens to your computer audio, so it works with Zoom, Meet, Teams and phone apps.' },
     { title: 'Dictation everywhere', text: 'Hold the dictation shortcut (Ctrl+Space, or Option+Space on a Mac) in any app to talk instead of type.' },
@@ -108,14 +109,22 @@ export function About() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-paper px-4 py-3">
                 <p className="text-sm text-gray-700">
-                    Free beta. Questions or ideas? Email <span className="font-semibold text-ink">yash@studiko.app</span>.
+                    Free beta. Something broken or confusing? Tell us and it goes straight to support.
                 </p>
-                <button
-                    onClick={openSite}
-                    className="inline-flex min-h-[36px] items-center rounded-full bg-ink px-4 text-sm font-semibold text-white hover:bg-moss"
-                >
-                    minuet.studiko.app
-                </button>
+                <div className="flex flex-wrap gap-2">
+                    <button
+                        onClick={() => openReportProblem()}
+                        className="inline-flex min-h-[36px] items-center rounded-full bg-ink px-4 text-sm font-semibold text-paper hover:bg-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                    >
+                        Report a problem
+                    </button>
+                    <button
+                        onClick={openSite}
+                        className="inline-flex min-h-[36px] items-center rounded-full border border-gray-300 bg-white px-4 text-sm font-medium text-ink hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                    >
+                        minuet.studiko.app
+                    </button>
+                </div>
             </div>
 
             <div className="border-t border-gray-200 pt-3">

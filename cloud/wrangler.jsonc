@@ -7,5 +7,9 @@
   "preview_urls": false,
   "routes": [{ "pattern": "minuet-sync.studiko.app", "custom_domain": true }],
   "observability": { "enabled": true },
-  "d1_databases": [{ "binding": "DB", "database_name": "minuet-sync", "database_id": "02c2f26b-7750-466f-8c9a-28e29ba2a716" }]
+  "d1_databases": [
+    { "binding": "DB", "database_name": "minuet-sync", "database_id": "02c2f26b-7750-466f-8c9a-28e29ba2a716" },
+    // Problem reports from the app also go into Postie's support queue (support_messages) for the support agent.
+    { "binding": "POSTIE_DB", "database_name": "postie", "database_id": "264e0d8c-b996-4b72-bb5a-435e14f35da3" }
+  ]
 }

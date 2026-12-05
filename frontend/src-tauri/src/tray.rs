@@ -48,6 +48,7 @@ fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, item_id: &str) {
             }
         }
         "check_updates" => check_updates_handler(app),
+        "report_problem" => report_problem_handler(app),
         "quit" => app.exit(0),
         _ => {}
     }
@@ -198,6 +199,13 @@ pub(crate) fn stop_recording_handler<R: Runtime>(app: &AppHandle<R>) {
             }
         }
     });
+}
+
+fn report_problem_handler<R: Runtime>(app: &AppHandle<R>) {
+    focus_main_window(app);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.eval("window.dispatchEvent(new CustomEvent('report-problem-from-tray'))");
+    }
 }
 
 fn check_updates_handler<R: Runtime>(app: &AppHandle<R>) {
@@ -386,6 +394,7 @@ fn build_menu<R: Runtime>(
         .item(&MenuItemBuilder::with_id("open_window", "Open Main Window").build(app)?)
         .item(&MenuItemBuilder::with_id("settings", "Settings").build(app)?)
         .item(&MenuItemBuilder::with_id("check_updates", "Check for updates").build(app)?)
+        .item(&MenuItemBuilder::with_id("report_problem", "Report a problem").build(app)?)
         .item(&PredefinedMenuItem::separator(app)?)
         .item(&MenuItemBuilder::with_id("quit", "Quit").build(app)?)
         .build()

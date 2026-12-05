@@ -12,6 +12,8 @@
 
 export interface Env {
   DB: D1Database;
+  /** Postie's database: problem reports also land in its support queue, where the support agent picks them up. */
+  POSTIE_DB?: D1Database;
 }
 
 const KEY_RE = /^mk_[0-9a-f]{48}$/;
@@ -89,6 +91,10 @@ export function ensureSchema(db: D1Database): Promise<void> {
         db.prepare("CREATE INDEX IF NOT EXISTS signups_by_ip ON signups (ip_hash, at)"),
         db.prepare("CREATE TABLE IF NOT EXISTS briefs (account_id TEXT NOT NULL, day TEXT NOT NULL, text TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (account_id, day))"),
         db.prepare("CREATE TABLE IF NOT EXISTS waitlist (email TEXT PRIMARY KEY, name TEXT, meetings TEXT, os TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"),
+        db.prepare(
+          "CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, version TEXT, os TEXT, email TEXT, description TEXT NOT NULL, details TEXT NOT NULL DEFAULT '{}', lines TEXT NOT NULL DEFAULT '[]', ip_hash TEXT NOT NULL)",
+        ),
+        db.prepare("CREATE INDEX IF NOT EXISTS reports_by_ip ON reports (ip_hash, created_at)"),
       ])
       .then(() => undefined)
       .catch((e) => {
@@ -453,6 +459,106 @@ export async function joinWaitlist(db: D1Database, req: Request): Promise<Respon
   return json({ ok: true }, 201, corsHeaders);
 }
 
+// ---------- problem reports from the app (Settings > About, error screen) ----------
+
+const STUDIKO_POSTIE_PROJECT = "08ee6777-bb6f-4641-b88e-81fb09d15dfb";
+const REPORTS_PER_IP_PER_HOUR = 5;
+const REPORTS_PER_DAY = 300;
+const REPORT_KEEP_DAYS = 90;
+const REPORT_MAX_BYTES = 80_000;
+
+export interface ProblemReport {
+  description: string;
+  email: string | null;
+  version: string | null;
+  os: string | null;
+  details: Record<string, string | number | null>;
+  lines: string[];
+}
+
+export function parseReport(body: Record<string, unknown>): ProblemReport {
+  const description = str(body.description, 4000)?.trim() ?? "";
+  if (description.length < 3) throw new HttpError(400, "Write a few words about what happened.");
+  const rawEmail = str(body.email, 254)?.trim().toLowerCase() || null;
+  if (rawEmail && !EMAIL_RE.test(rawEmail)) throw new HttpError(400, "That email address doesn't look right.");
+  const details: Record<string, string | number | null> = {};
+  for (const k of ["commit", "os_version", "arch", "cpu", "page", "last_crash"]) details[k] = str(body[k], 400) ?? null;
+  details.memory_gb = typeof body.memory_gb === "number" && Number.isFinite(body.memory_gb) ? Math.round(body.memory_gb) : null;
+  const lines = Array.isArray(body.lines) ? body.lines.filter((l): l is string => typeof l === "string").slice(-200).map((l) => l.slice(0, 500)) : [];
+  return { description, email: rawEmail, version: str(body.version, 40) ?? null, os: str(body.os, 20) ?? null, details, lines };
+}
+
+/** The text the support agent and inbox see. The app already scrubbed the log lines of emails, numbers and names. */
+export function reportText(id: string, r: ProblemReport): string {
+  const d = r.details;
+  const out = [
+    r.email ? `Reply to: ${r.email}` : "No reply address given: do not reply to this one. Fix or file it.",
+    "",
+    "What happened:",
+    r.description,
+    "",
+    `Report ${id} · Minuet ${r.version ?? "?"} (${d.commit ?? "?"}) · ${d.os_version || r.os || "?"} ${d.arch ?? ""}`.trim(),
+  ];
+  if (d.cpu || d.memory_gb) out.push(`Computer: ${d.cpu ?? "?"}, ${d.memory_gb ?? "?"} GB memory`);
+  if (d.page) out.push(`Screen: ${d.page}`);
+  if (d.last_crash) out.push("", "Last crash:", String(d.last_crash));
+  if (r.lines.length) out.push("", `Recent warnings and errors (${r.lines.length}, newest last):`, ...r.lines.slice(-60));
+  if (r.lines.length > 60) out.push(`(${r.lines.length - 60} earlier lines in minuet-sync D1, reports.id = ${id})`);
+  return out.join("\n");
+}
+
+export async function receiveReport(env: Env, req: Request): Promise<Response> {
+  const len = Number(req.headers.get("content-length") || 0);
+  if (len > REPORT_MAX_BYTES) throw new HttpError(413, "That report is too large.");
+  const text = await req.text();
+  if (enc.encode(text).length > REPORT_MAX_BYTES) throw new HttpError(413, "That report is too large.");
+  let body: Record<string, unknown>;
+  try {
+    const b = JSON.parse(text);
+    if (!b || typeof b !== "object" || Array.isArray(b)) throw new Error();
+    body = b;
+  } catch {
+    throw new HttpError(400, "Send the report as a JSON object.");
+  }
+  const report = parseReport(body);
+  const db = env.DB;
+  const now = Date.now();
+  const ipHash = await sha256Hex("minuet-report:" + (req.headers.get("cf-connecting-ip") || "unknown"));
+  const recent = await db.prepare("SELECT COUNT(*) AS n FROM reports WHERE ip_hash = ? AND created_at > ?").bind(ipHash, now - 3_600_000).first<{ n: number }>();
+  if ((recent?.n ?? 0) >= REPORTS_PER_IP_PER_HOUR) throw new HttpError(429, "That's a lot of reports from this network. Try again in an hour, or email support@studiko.app.");
+  const today = await db.prepare("SELECT COUNT(*) AS n FROM reports WHERE created_at > ?").bind(now - 86_400_000).first<{ n: number }>();
+  if ((today?.n ?? 0) >= REPORTS_PER_DAY) throw new HttpError(429, "The support inbox is full for today. Email support@studiko.app instead.");
+  const id = "R" + newKey().slice(3, 11).toUpperCase();
+  await db.batch([
+    db
+      .prepare("INSERT INTO reports (id, created_at, version, os, email, description, details, lines, ip_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, now, report.version, report.os, report.email, report.description, JSON.stringify(report.details), JSON.stringify(report.lines), ipHash),
+    db.prepare("DELETE FROM reports WHERE created_at < ?").bind(now - REPORT_KEEP_DAYS * 86_400_000),
+  ]);
+  if (env.POSTIE_DB) {
+    const first = report.description.split("\n")[0].slice(0, 80);
+    try {
+      await env.POSTIE_DB.prepare(
+        "INSERT INTO support_messages (id, project_id, route_id, from_addr, reply_to, to_addr, subject, text, message_id, attachments, status, received_at) VALUES (?, ?, NULL, ?, ?, 'support@studiko.app', ?, ?, ?, '[]', 'new', ?)",
+      )
+        .bind(
+          crypto.randomUUID(),
+          STUDIKO_POSTIE_PROJECT,
+          report.email ?? "no-reply@minuet.studiko.app",
+          report.email,
+          `${report.email ? "" : "[No reply address] "}Minuet problem report ${id}: ${first}`,
+          reportText(id, report),
+          `<report-${id}@minuet.studiko.app>`,
+          now,
+        )
+        .run();
+    } catch (e) {
+      console.error("report saved but not queued for support", id, e instanceof Error ? e.message : e);
+    }
+  }
+  return json({ ok: true, id }, 201);
+}
+
 // ---------- router ----------
 
 export default {
@@ -473,6 +579,7 @@ export default {
           throw e;
         }
       }
+      if (path === "/v1/reports" && req.method === "POST") return await receiveReport(env, req);
       if (path === "/mcp") {
         if (req.method === "POST") return await mcp(env.DB, req);
         return json({ error: "Use POST for MCP requests." }, 405, { allow: "POST" });

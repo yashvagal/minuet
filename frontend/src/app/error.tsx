@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { MessageSquareWarning, RotateCcw } from 'lucide-react';
+
+import { openReportProblem } from '@/components/ReportProblemDialog';
 
 /** Shown instead of a blank "Application error" screen when a page crashes. Your meetings are not affected. */
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
@@ -32,6 +34,13 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
             className="inline-flex h-9 items-center rounded-full border border-gray-300 bg-white px-4 text-sm font-medium text-ink hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2"
           >
             Go to Home
+          </button>
+          <button
+            onClick={() => openReportProblem(error?.message ? `This screen hit a problem: ${error.message}` : 'This screen hit a problem.')}
+            className="inline-flex h-9 items-center gap-2 rounded-full border border-gray-300 bg-white px-4 text-sm font-medium text-ink hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2"
+          >
+            <MessageSquareWarning className="h-4 w-4" aria-hidden="true" />
+            Report this
           </button>
         </div>
       </div>

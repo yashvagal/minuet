@@ -172,3 +172,45 @@ test("website updates list: saves, updates, refuses bad email, answers CORS", as
   assert.equal(bad.status, 400);
   assert.equal(bad.headers.get("access-control-allow-origin"), "https://minuet.studiko.app");
 });
+
+test("problem reports: saved, queued for the support agent, rate limited", async () => {
+  const postie = fakeD1();
+  await postie.prepare(
+    "CREATE TABLE support_messages (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, route_id TEXT, from_addr TEXT NOT NULL, reply_to TEXT, to_addr TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '', text TEXT, message_id TEXT, in_reply_to TEXT, refs TEXT, attachments TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'new', note TEXT, received_at INTEGER NOT NULL, handled_at INTEGER)",
+  ).run();
+  const withPostie = { DB: env.DB, POSTIE_DB: postie };
+  const send = (body, ip = "7.7.7.7") =>
+    worker.fetch(new Request("https://minuet-sync.studiko.app/v1/reports", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": ip }, body: JSON.stringify(body) }), withPostie);
+
+  const ok = await send({ description: "Notes never finished\nafter a long call", email: "Sam@Example.com", version: "0.2.2", os: "windows", os_version: "Windows 11", cpu: "Intel i5", memory_gb: 15.7, lines: ["12:00:01 ERROR timed out [summary]"] });
+  assert.equal(ok.status, 201);
+  const { id } = await ok.json();
+  assert.match(id, /^R[0-9A-F]{8}$/);
+  const saved = await env.DB.prepare("SELECT * FROM reports WHERE id = ?").bind(id).first();
+  assert.equal(saved.email, "sam@example.com");
+  assert.equal(JSON.parse(saved.details).memory_gb, 16);
+  const queued = await postie.prepare("SELECT * FROM support_messages").all();
+  assert.equal(queued.results.length, 1);
+  const msg = queued.results[0];
+  assert.equal(msg.to_addr, "support@studiko.app");
+  assert.equal(msg.reply_to, "sam@example.com");
+  assert.equal(msg.status, "new");
+  assert.match(msg.subject, new RegExp(`Minuet problem report ${id}: Notes never finished$`));
+  assert.match(msg.text, /ERROR timed out/);
+
+  const anon = await send({ description: "Crashed on start" }, "7.7.7.8");
+  assert.equal(anon.status, 201);
+  const anonMsg = (await postie.prepare("SELECT * FROM support_messages WHERE reply_to IS NULL").all()).results[0];
+  assert.match(anonMsg.subject, /^\[No reply address\]/);
+  assert.match(anonMsg.text, /do not reply/);
+
+  assert.equal((await send({ description: "x" }, "7.7.7.9")).status, 400);
+  assert.equal((await send({ description: "fine", email: "nope" }, "7.7.7.9")).status, 400);
+  let last;
+  for (let i = 0; i < 5; i++) last = await send({ description: "again and again" }, "6.6.6.6");
+  assert.equal(last.status, 201);
+  assert.equal((await send({ description: "one more" }, "6.6.6.6")).status, 429);
+  // Works without Postie bound too.
+  const alone = await worker.fetch(new Request("https://minuet-sync.studiko.app/v1/reports", { method: "POST", headers: { "cf-connecting-ip": "8.8.8.1" }, body: JSON.stringify({ description: "still saved" }) }), env);
+  assert.equal(alone.status, 201);
+});
