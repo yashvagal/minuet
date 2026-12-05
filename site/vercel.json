@@ -3,22 +3,22 @@
   "redirects": [
     {
       "source": "/download/windows",
-      "destination": "https://downloads.studiko.app/minuet/0.2.7/Minuet-Setup-Windows.exe",
+      "destination": "https://downloads.studiko.app/minuet/0.2.8/Minuet-Setup-Windows.exe",
       "permanent": false
     },
     {
       "source": "/download/mac",
-      "destination": "https://downloads.studiko.app/minuet/0.2.7/Minuet-Mac-AppleSilicon.dmg",
+      "destination": "https://downloads.studiko.app/minuet/0.2.8/Minuet-Mac-AppleSilicon.dmg",
       "permanent": false
     },
     {
       "source": "/download/Minuet-Setup-Windows.exe",
-      "destination": "https://downloads.studiko.app/minuet/0.2.7/Minuet-Setup-Windows.exe",
+      "destination": "https://downloads.studiko.app/minuet/0.2.8/Minuet-Setup-Windows.exe",
       "permanent": false
     },
     {
       "source": "/download/Minuet-Mac-AppleSilicon.dmg",
-      "destination": "https://downloads.studiko.app/minuet/0.2.7/Minuet-Mac-AppleSilicon.dmg",
+      "destination": "https://downloads.studiko.app/minuet/0.2.8/Minuet-Mac-AppleSilicon.dmg",
       "permanent": false
     },
     {
