@@ -10,7 +10,7 @@ type Progress = {
   step: number;
   steps: number;
   parts: number;
-  stage: 'part' | 'notes' | 'translate' | '';
+  stage: 'part' | 'facts' | 'notes' | 'translate' | '';
   phase: 'reading' | 'writing' | '';
   done: number;
   total: number;
@@ -27,6 +27,8 @@ export function progressLine(p: Progress): string {
     if (p.phase === 'writing') return `Noting ${which}: about ${words} words so far`;
     return `Reading ${which}`;
   }
+  if (p.stage === 'facts') return `Step 1 of ${Math.max(2, p.steps)}: pulling out every fact`;
+  if (p.stage === 'notes' && p.steps > 1 && !p.phase && p.parts <= 1) return `Step ${p.step} of ${p.steps}: writing the notes`;
   if (p.stage === 'translate') {
     return p.phase === 'writing' ? `Translating the notes: about ${words} words so far` : 'Translating the notes';
   }

@@ -186,6 +186,7 @@ pub struct SpeakerClusters {
     centroids: Vec<(Vec<f32>, u32)>,
     threshold: f32,
     last: Option<(usize, f64)>,
+    max: usize,
 }
 
 pub const MAX_SPEAKERS: usize = 8;
@@ -194,7 +195,64 @@ const CARRY_OVER_SECS: f64 = 4.0;
 
 impl SpeakerClusters {
     pub fn new(threshold: f32) -> Self {
-        Self { centroids: Vec::new(), threshold, last: None }
+        Self { centroids: Vec::new(), threshold, last: None, max: MAX_SPEAKERS }
+    }
+
+    /// Caps how many voices this recording can have (for example the other people on the calendar invite).
+    /// Voices beyond the cap join the closest one.
+    pub fn set_max(&mut self, max: usize) {
+        self.max = max.clamp(1, MAX_SPEAKERS);
+    }
+
+    /// After a recording: which speaker numbers to fold into which, so voices that are really one person become
+    /// one label. Pairs more alike than `merge_at` always merge; with `expected`, the closest pairs keep merging
+    /// until no more than that many remain. Returns (from, to) pairs of 1-based numbers, with the survivors
+    /// renumbered 1, 2, 3 in order of first appearance.
+    pub fn merge_plan(&self, merge_at: f32, expected: Option<usize>) -> Vec<(usize, usize)> {
+        let n = self.centroids.len();
+        if n < 2 {
+            return Vec::new();
+        }
+        // Each group: weighted centroid, weight, member indices (0-based).
+        let mut groups: Vec<(Vec<f32>, f32, Vec<usize>)> =
+            self.centroids.iter().enumerate().map(|(i, (c, w))| (c.clone(), *w as f32, vec![i])).collect();
+        loop {
+            let mut best: Option<(usize, usize, f32)> = None;
+            for a in 0..groups.len() {
+                for b in a + 1..groups.len() {
+                    let score = cosine(&groups[a].0, &groups[b].0);
+                    if best.map_or(true, |(_, _, s)| score > s) {
+                        best = Some((a, b, score));
+                    }
+                }
+            }
+            let Some((a, b, score)) = best else { break };
+            let too_many = expected.map_or(false, |e| groups.len() > e.max(1));
+            if score < merge_at && !too_many {
+                break;
+            }
+            let (cb, wb, mb) = groups.remove(b);
+            let (ca, wa, ma) = &mut groups[a];
+            let total = *wa + wb;
+            for (x, y) in ca.iter_mut().zip(&cb) {
+                *x = (*x * *wa + y * wb) / total;
+            }
+            let norm = ca.iter().map(|x| x * x).sum::<f32>().sqrt().max(f32::EPSILON);
+            ca.iter_mut().for_each(|x| *x /= norm);
+            *wa = total;
+            ma.extend(mb);
+        }
+        groups.iter_mut().for_each(|g| g.2.sort_unstable());
+        groups.sort_by_key(|g| g.2[0]);
+        let mut plan = Vec::new();
+        for (new_index, group) in groups.iter().enumerate() {
+            for &old in &group.2 {
+                if old != new_index {
+                    plan.push((old + 1, new_index + 1));
+                }
+            }
+        }
+        plan
     }
 
     /// 1-based speaker number for a fingerprint taken at `end_secs` into the recording.
@@ -206,7 +264,7 @@ impl SpeakerClusters {
             .map(|(i, (c, _))| (i, cosine(c, embedding)))
             .max_by(|a, b| a.1.total_cmp(&b.1));
         let index = match best {
-            Some((i, score)) if score >= self.threshold || self.centroids.len() >= MAX_SPEAKERS => {
+            Some((i, score)) if score >= self.threshold || self.centroids.len() >= self.max => {
                 let (centroid, count) = &mut self.centroids[i];
                 let n = *count as f32;
                 for (c, e) in centroid.iter_mut().zip(embedding) {
@@ -271,6 +329,34 @@ mod tests {
         c.assign(&unit(&[1.0, 0.0]), 10.0);
         assert_eq!(c.carry_over(11.0, 11.5), Some(1));
         assert_eq!(c.carry_over(30.0, 30.5), None);
+    }
+
+    #[test]
+    fn a_lower_cap_folds_extra_voices_into_the_closest() {
+        let mut c = SpeakerClusters::new(0.9);
+        c.set_max(2);
+        assert_eq!(c.assign(&unit(&[1.0, 0.0, 0.0]), 1.0), 1);
+        assert_eq!(c.assign(&unit(&[0.0, 1.0, 0.0]), 2.0), 2);
+        assert_eq!(c.assign(&unit(&[0.1, 0.9, 0.0]), 3.0), 2);
+        assert_eq!(c.speaker_count(), 2);
+    }
+
+    #[test]
+    fn merge_plan_folds_alike_voices_and_honours_the_expected_count() {
+        let mut c = SpeakerClusters::new(0.95);
+        c.assign(&unit(&[1.0, 0.0, 0.0]), 1.0); // 1
+        c.assign(&unit(&[0.0, 1.0, 0.0]), 2.0); // 2
+        c.assign(&unit(&[0.9, 0.3, 0.0]), 3.0); // 3, close to 1
+        c.assign(&unit(&[0.0, 0.0, 1.0]), 4.0); // 4
+        assert_eq!(c.speaker_count(), 4);
+        // Only 1 and 3 are alike enough on their own.
+        let plan = c.merge_plan(0.9, None);
+        assert_eq!(plan, vec![(3, 1), (4, 3)]);
+        // Expecting two people: keep merging the closest pairs.
+        let plan = c.merge_plan(0.9, Some(2));
+        let survivors: std::collections::HashSet<usize> = (1..=4).map(|n| plan.iter().find(|p| p.0 == n).map_or(n, |p| p.1)).collect();
+        assert_eq!(survivors.len(), 2);
+        assert!(plan.contains(&(3, 1)));
     }
 
     #[test]

@@ -40,6 +40,13 @@ static MODEL: Lazy<Mutex<Option<Arc<Mutex<VoiceModel>>>>> = Lazy::new(|| Mutex::
 static CLUSTERS: Lazy<Mutex<SpeakerClusters>> = Lazy::new(|| Mutex::new(SpeakerClusters::new(SAME_VOICE)));
 static DOWNLOADING: Lazy<Mutex<bool>> = Lazy::new(|| Mutex::new(false));
 static ENABLED: Lazy<Mutex<Option<bool>>> = Lazy::new(|| Mutex::new(None));
+/// Voices expected on the next or current recording (other people on the calendar invite), and when it was set.
+static EXPECTED: Lazy<Mutex<Option<(usize, std::time::Instant)>>> = Lazy::new(|| Mutex::new(None));
+/// Whether the last recording's voices were already tidied into a meeting.
+static TIDIED: Lazy<Mutex<bool>> = Lazy::new(|| Mutex::new(true));
+/// Voices more alike than this after a recording are one person (a little below SAME_VOICE, since averaged
+/// centroids of one speaker drift apart less than single stretches do).
+const MERGE_VOICES: f32 = 0.42;
 
 fn models_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     app.path().app_data_dir().map(|d| d.join("models").join("speaker")).map_err(|e| e.to_string())
@@ -95,7 +102,70 @@ fn model<R: Runtime>(app: &AppHandle<R>) -> Option<Arc<Mutex<VoiceModel>>> {
 
 /// New recording: forget the previous call's voices.
 pub fn reset_session() {
-    *CLUSTERS.lock().unwrap_or_else(|p| p.into_inner()) = SpeakerClusters::new(SAME_VOICE);
+    let mut clusters = SpeakerClusters::new(SAME_VOICE);
+    // A count set just before this recording started (from the calendar) applies to it.
+    if let Some((count, at)) = EXPECTED.lock().unwrap_or_else(|p| p.into_inner()).take() {
+        if at.elapsed().as_secs() < 120 {
+            clusters.set_max(count);
+        }
+    }
+    *CLUSTERS.lock().unwrap_or_else(|p| p.into_inner()) = clusters;
+    *TIDIED.lock().unwrap_or_else(|p| p.into_inner()) = false;
+}
+
+/// The calendar says how many other people are on this call: cap the voices to that many.
+#[tauri::command]
+pub async fn speaker_expect_voices(count: usize) -> Result<(), String> {
+    let count = count.clamp(1, super::diarization::MAX_SPEAKERS);
+    *EXPECTED.lock().unwrap_or_else(|p| p.into_inner()) = Some((count, std::time::Instant::now()));
+    CLUSTERS.lock().unwrap_or_else(|p| p.into_inner()).set_max(count);
+    Ok(())
+}
+
+/// After the last recording is saved as `meeting_id`: folds voices that are really one person into one label
+/// and renumbers them, using the voice groups still in memory from that recording. Runs once per recording.
+/// `expected` is the number of other people on the invite, when known. Returns how many labels changed.
+#[tauri::command]
+pub async fn speaker_tidy_voices(
+    state: tauri::State<'_, crate::state::AppState>,
+    meeting_id: String,
+    expected: Option<usize>,
+) -> Result<usize, String> {
+    let plan = {
+        let mut tidied = TIDIED.lock().unwrap_or_else(|p| p.into_inner());
+        if *tidied {
+            return Ok(0);
+        }
+        *tidied = true;
+        CLUSTERS.lock().unwrap_or_else(|p| p.into_inner()).merge_plan(MERGE_VOICES, expected)
+    };
+    if plan.is_empty() {
+        return Ok(0);
+    }
+    // Two steps so a label being renumbered never collides with one not yet moved.
+    let pool = state.db_manager.pool();
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    for (from, _) in &plan {
+        sqlx::query("UPDATE transcripts SET speaker = ? WHERE meeting_id = ? AND speaker = ?")
+            .bind(format!("tidy:{from}"))
+            .bind(&meeting_id)
+            .bind(format!("system:{from}"))
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    for (from, to) in &plan {
+        sqlx::query("UPDATE transcripts SET speaker = ? WHERE meeting_id = ? AND speaker = ?")
+            .bind(format!("system:{to}"))
+            .bind(&meeting_id)
+            .bind(format!("tidy:{from}"))
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    tx.commit().await.map_err(|e| e.to_string())?;
+    log::info!("Speaker voices tidied: {} labels folded or renumbered", plan.len());
+    Ok(plan.len())
 }
 
 /// The label for a stretch of call audio: "system:N" once voices can be told apart, plain "system" otherwise.

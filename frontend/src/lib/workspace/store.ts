@@ -54,6 +54,10 @@ export interface WorkspaceData {
   liveReading: boolean;
   /** The one-time "free cloud notes" tip was shown. */
   cloudNotesNudged: boolean;
+  /** The last notes the user edited by hand: examples of how they like notes written (style only). */
+  noteExamples: { meetingId: string; markdown: string; at: string }[];
+  /** Meetings Minuet already tried to match to a calendar event on its own. */
+  autoLinkTried: string[];
 }
 
 export const DEFAULTS: WorkspaceData = {
@@ -86,6 +90,8 @@ export const DEFAULTS: WorkspaceData = {
   agentsAutoSince: null,
   liveReading: true,
   cloudNotesNudged: false,
+  noteExamples: [],
+  autoLinkTried: [],
 };
 
 export type Snapshot = { id: string; at: string; /** Text read from a slide the slide catcher kept. */ text?: string };

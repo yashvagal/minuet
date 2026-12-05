@@ -371,7 +371,10 @@ export function useSummaryGeneration({
         return;
       }
 
-      const context = await summaryContext(meeting.id, meeting.title ?? '').catch(() => '');
+      const context = await summaryContext(meeting.id, meeting.title ?? '', {
+        transcript: transcriptText,
+        provider: modelConfig.provider,
+      }).catch(() => '');
       const result = await invokeTauri<ProcessTranscriptResponse>('api_process_transcript', {
         text: transcriptText,
         model: modelConfig.provider,

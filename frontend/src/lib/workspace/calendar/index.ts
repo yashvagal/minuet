@@ -1,10 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import type { CalendarEvent, MeetingLink } from '../types';
 import { readWorkspace, updateWorkspace, useWorkspace, writeWorkspace } from '../store';
 import { fetchCallaEvents, fetchIcalEvents } from './sources';
 import { autoNameSpeakers } from '../speakerNames';
+import { learnNamesFromInvite } from '../names';
+import { listMeetings } from '../ai';
 
 const PAST_DAYS = 1;
 const NEXT_DAYS = 14;
@@ -139,7 +142,83 @@ export async function claimPendingEvent(meetings: { id: string; title: string; s
   const { startedAt: _ignored, ...link } = pending;
   await updateWorkspace('meetingLinks', (links) => ({ ...links, [match.id]: link }));
   await writeWorkspace('pendingEvent', null);
+  void learnNamesFromInvite(link);
   void autoNameSpeakers(match.id, link);
+}
+
+/** Calendar events with other people on them (not focus blocks or all-day reminders). */
+function meetingEvents(): CalendarEvent[] {
+  return readWorkspace('calendarCache').events.filter((e) => !e.allDay && e.attendees.some((a) => !a.self));
+}
+
+/** The calendar event a recording that started at `startedAt` belongs to: it overlaps, closest start wins. */
+export function eventAt(startedAt: number, events: CalendarEvent[] = meetingEvents()): CalendarEvent | null {
+  let best: CalendarEvent | null = null;
+  let bestGap = Infinity;
+  for (const event of events) {
+    const start = new Date(event.start).getTime();
+    const end = new Date(event.end).getTime();
+    if (startedAt < start - 15 * 60_000 || startedAt > end) continue;
+    const gap = Math.abs(startedAt - start);
+    if (gap < bestGap) {
+      best = event;
+      bestGap = gap;
+    }
+  }
+  return best;
+}
+
+/** The invite a meeting has or will get: its link, the event it was started from, or the event it overlaps. */
+export function inviteFor(meeting: { id: string; title: string; started_at: string }): MeetingLink | null {
+  const linked = readWorkspace('meetingLinks')[meeting.id];
+  if (linked) return linked;
+  const started = new Date(meeting.started_at).getTime();
+  const pending = readWorkspace('pendingEvent');
+  if (pending && pending.title.trim() === meeting.title.trim() && started >= new Date(pending.startedAt).getTime() - 5 * 60_000) {
+    const { startedAt: _ignored, ...link } = pending;
+    return link;
+  }
+  const event = eventAt(started);
+  return event ? linkFromEvent(event) : null;
+}
+
+/**
+ * Meetings recorded without starting them from the calendar: link each to the event it overlaps, once
+ * (so a link the user removes stays removed). Attendees then feed names, speakers, People and briefs.
+ */
+export async function autoLinkMeetings(meetings: { id: string; title: string; started_at: string }[]): Promise<void> {
+  const links = readWorkspace('meetingLinks');
+  const tried = new Set(readWorkspace('autoLinkTried'));
+  const pending = readWorkspace('pendingEvent');
+  const fetchedAt = new Date(readWorkspace('calendarCache').fetchedAt ?? 0).getTime();
+  const events = meetingEvents();
+  const cutoff = Date.now() - 2 * 86_400_000;
+  const done: string[] = [];
+  for (const meeting of meetings) {
+    const started = new Date(meeting.started_at).getTime();
+    if (started < cutoff || links[meeting.id] || tried.has(meeting.id)) continue;
+    // A meeting started from the calendar is claimPendingEvent's to link.
+    if (pending && started >= new Date(pending.startedAt).getTime() - 5 * 60_000) continue;
+    const event = eventAt(started, events);
+    if (!event) {
+      // Give up only once the calendar was read well after the meeting began.
+      if (fetchedAt > started + 60 * 60_000) done.push(meeting.id);
+      continue;
+    }
+    done.push(meeting.id);
+    const link = linkFromEvent(event);
+    await updateWorkspace('meetingLinks', (all) => ({ ...all, [meeting.id]: link }));
+    void learnNamesFromInvite(link);
+    void autoNameSpeakers(meeting.id, link);
+  }
+  if (done.length) await updateWorkspace('autoLinkTried', (ids) => [...ids.slice(-300), ...done]);
+}
+
+/** How many voices to allow for an invite: the other people on it, plus one for someone uninvited. */
+export function voicesFor(link: MeetingLink | null): { live: number; tidy: number } | null {
+  const others = (link?.attendees ?? []).filter((a) => !a.self).length;
+  if (!others) return null;
+  return others === 1 ? { live: 2, tidy: 1 } : { live: others + 1, tidy: others + 1 };
 }
 
 export function formatTimeRange(event: { start: string; end: string; allDay?: boolean }): string {
@@ -157,4 +236,35 @@ export function dayLabel(iso: string, now = Date.now()): string {
   if (diff === 1) return 'Tomorrow';
   if (diff === -1) return 'Yesterday';
   return date.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+}
+
+/** A recording just started: cap its voices to the people on the invite it belongs to, when there is one. */
+export async function expectVoicesNow(): Promise<void> {
+  const pending = readWorkspace('pendingEvent');
+  let link: MeetingLink | null = null;
+  if (pending && Date.now() - new Date(pending.startedAt).getTime() < 10 * 60_000) {
+    const { startedAt: _ignored, ...rest } = pending;
+    link = rest;
+  } else {
+    const event = eventAt(Date.now());
+    link = event ? linkFromEvent(event) : null;
+  }
+  const voices = voicesFor(link);
+  if (!voices) return;
+  await invoke('speaker_expect_voices', { count: voices.live }).catch(() => undefined);
+}
+
+/**
+ * Right after a recording is saved, before its notes are written: fold voices that are really one person
+ * into one speaker, using the invite's head count when there is one.
+ */
+export async function tidyVoicesAfterRecording(meetingId: string): Promise<void> {
+  try {
+    const meeting = (await listMeetings()).find((m) => m.id === meetingId);
+    const voices = voicesFor(meeting ? inviteFor(meeting) : null);
+    const changed = await invoke<number>('speaker_tidy_voices', { meetingId, expected: voices?.tidy ?? null });
+    if (changed) console.log(`Speakers tidied: ${changed} labels folded or renumbered`);
+  } catch (error) {
+    console.warn('Could not tidy speakers', error);
+  }
 }

@@ -10,6 +10,8 @@ import { BlockNoteView } from '@blocknote/shadcn';
 import { blocksToMarkdownSafely } from '@/lib/blocknote-markdown';
 import "@blocknote/shadcn/style.css";
 import { useResolvedTheme } from '@/lib/theme';
+import { learnFromEditedNotes } from '@/lib/workspace/names';
+import { toast } from 'sonner';
 
 // Dynamically import BlockNote Editor to avoid SSR issues
 const Editor = dynamic(() => import('../BlockNoteEditor/Editor'), { ssr: false });
@@ -82,6 +84,8 @@ export const BlockNoteSummaryView = forwardRef<BlockNoteSummaryViewRef, BlockNot
   const [currentBlocks, setCurrentBlocks] = useState<Block[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const isContentLoaded = useRef(false);
+  // The notes as last loaded or saved, to see what the user fixed by hand.
+  const baselineRef = useRef<string | null>(null);
 
   // Create BlockNote editor for markdown parsing
   const editor = useCreateBlockNote({
@@ -97,6 +101,8 @@ export const BlockNoteSummaryView = forwardRef<BlockNoteSummaryViewRef, BlockNot
           const blocks = await editor.tryParseMarkdownToBlocks(data.markdown);
           editor.replaceBlocks(editor.document, blocks);
           console.log('✅ Markdown parsed successfully');
+          const parsed = await blocksToMarkdownSafely(editor, blocks, { source: 'BlockNoteSummaryView.baseline' });
+          baselineRef.current = parsed.markdown ?? data.markdown;
 
           // Delay to ensure editor has finished rendering before allowing onChange
           setTimeout(() => {
@@ -113,12 +119,17 @@ export const BlockNoteSummaryView = forwardRef<BlockNoteSummaryViewRef, BlockNot
   // Set content loaded flag for blocknote format
   useEffect(() => {
     if (format === 'blocknote' && data?.summary_json) {
+      void blocksToMarkdownSafely(editor, data.summary_json as unknown as Block[], { source: 'BlockNoteSummaryView.baseline' }).then(
+        (result) => {
+          baselineRef.current = result.markdown ?? null;
+        },
+      );
       // Delay to ensure editor has finished rendering
       setTimeout(() => {
         isContentLoaded.current = true;
       }, 100);
     }
-  }, [format, data?.summary_json]);
+  }, [format, data?.summary_json, editor]);
 
   const handleEditorChange = useCallback((blocks: Block[]) => {
     // Only set dirty flag if content has finished loading
@@ -157,6 +168,19 @@ export const BlockNoteSummaryView = forwardRef<BlockNoteSummaryViewRef, BlockNot
 
       await onSave(saveData);
       setIsDirty(false);
+      const before = baselineRef.current;
+      if (saveData.markdown !== undefined) baselineRef.current = saveData.markdown;
+      if (meeting?.id && before !== null && saveData.markdown !== undefined) {
+        void learnFromEditedNotes(meeting.id, before, saveData.markdown)
+          .then((learned) => {
+            if (learned.length) {
+              toast.success('Spellings learned', {
+                description: `${learned.slice(0, 5).join(', ')}${learned.length > 5 ? ` and ${learned.length - 5} more` : ''}. Find them in Settings > Dictation.`,
+              });
+            }
+          })
+          .catch(() => undefined);
+      }
       console.log('✅ Save successful');
     } catch (error) {
       console.error('❌ Save failed:', error);
@@ -164,7 +188,7 @@ export const BlockNoteSummaryView = forwardRef<BlockNoteSummaryViewRef, BlockNot
     } finally {
       setIsSaving(false);
     }
-  }, [onSave, isDirty, currentBlocks, editor]);
+  }, [onSave, isDirty, currentBlocks, editor, meeting?.id]);
 
   // Expose methods to parent via ref
   useImperativeHandle(ref, () => ({

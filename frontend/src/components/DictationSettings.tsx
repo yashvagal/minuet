@@ -410,7 +410,7 @@ export function DictationSettings() {
       </Section>
 
       <Section title="Dictionary" description="Names and terms to always spell your way. Add what it tends to hear instead, if you know." dim={off}>
-        <Row title="Learn from my corrections" text="When you fix a dictation below, new spellings are added here." checked={settings.auto_learn} onChange={(auto_learn) => save({ ...settings, auto_learn })} />
+        <Row title="Learn from my corrections" text="New spellings are added here when you fix a dictation, fix a name in your notes, or record a meeting from a calendar invite. Notes you edit also show the notes writer the style you like." checked={settings.auto_learn} onChange={(auto_learn) => save({ ...settings, auto_learn })} />
         {settings.dictionary.length > 0 && (
           <ul className="flex flex-wrap gap-2">
             {settings.dictionary.map((entry, i) => (

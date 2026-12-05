@@ -10,7 +10,7 @@ import { runAutoAgents } from '@/lib/workspace/agents';
 import { listMeetings, loadMeeting } from '@/lib/workspace/ai';
 import { notifyWebhooks } from '@/lib/workspace/sharing';
 import { duePromiseReminder, openLineFor } from '@/lib/workspace/promises';
-import { claimPendingEvent, hasCalendar, refreshCalendar } from '@/lib/workspace/calendar';
+import { autoLinkMeetings, claimPendingEvent, expectVoicesNow, hasCalendar, refreshCalendar } from '@/lib/workspace/calendar';
 import { loadWorkspace, readWorkspace, updateWorkspace, writeWorkspace } from '@/lib/workspace/store';
 import type { CalendarEvent, DecisionConflict } from '@/lib/workspace/types';
 import type { Snapshot } from '@/lib/workspace/store';
@@ -230,6 +230,7 @@ export function WorkspaceRunner() {
         await remind();
         await remindPromises();
         if (readWorkspace('pendingEvent')) await claimPendingEvent(await listMeetings());
+        if (!recordingRef.current && readWorkspace('calendarCache').events.length) await autoLinkMeetings(await listMeetings());
         await claimLiveNotes(recordingRef.current);
         if (!recordingRef.current && now - lastAgents > AGENTS_EVERY_MS) {
           lastAgents = now;
@@ -431,6 +432,11 @@ export function WorkspaceRunner() {
       void stop.then((unlisten) => unlisten());
     };
   }, []);
+
+  // A recording from a calendar meeting: no more voices than the people invited (plus one).
+  useEffect(() => {
+    if (isRecording) void expectVoicesNow();
+  }, [isRecording]);
 
   // Once notes are running, the card has done its job.
   useEffect(() => {

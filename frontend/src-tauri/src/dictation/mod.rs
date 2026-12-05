@@ -706,6 +706,40 @@ pub struct CorrectionResult {
     pub learned: Vec<String>,
 }
 
+/// Adds spellings Minuet learned outside dictation (names from calendar invites, fixes made in notes) to the
+/// dictionary, when auto-learn is on. Returns the terms that were new.
+#[tauri::command]
+pub async fn dictionary_learn<R: Runtime>(app: AppHandle<R>, entries: Vec<settings::DictionaryEntry>, source: String) -> Result<Vec<String>, String> {
+    let mut settings = settings::load(&app);
+    if !settings.auto_learn {
+        return Ok(Vec::new());
+    }
+    let entries: Vec<settings::DictionaryEntry> = entries
+        .into_iter()
+        .filter_map(|mut e| {
+            e.term = e.term.trim().chars().take(60).collect();
+            e.sounds_like = e
+                .sounds_like
+                .into_iter()
+                .map(|h| h.trim().chars().take(60).collect::<String>())
+                .filter(|h| !h.is_empty() && !h.eq_ignore_ascii_case(&e.term))
+                .take(8)
+                .collect();
+            (e.term.chars().count() >= 2).then_some(e)
+        })
+        .take(40)
+        .collect();
+    let before: Vec<(String, usize)> = settings.dictionary.iter().map(|d| (d.term.to_lowercase(), d.sounds_like.len())).collect();
+    let added = text::merge_dictionary(&mut settings.dictionary, entries);
+    let after: Vec<(String, usize)> = settings.dictionary.iter().map(|d| (d.term.to_lowercase(), d.sounds_like.len())).collect();
+    if before != after {
+        settings::save(&app, &settings)?;
+        let source: String = source.chars().take(40).collect();
+        crate::assistant::audit::record(&app, "dictionary_learned", &format!("{source}: {}", if added.is_empty() { "spellings updated".to_string() } else { added.join(", ") }));
+    }
+    Ok(added)
+}
+
 /// Saves a corrected dictation and, when auto-learn is on, adds the fixed spellings to the dictionary.
 #[tauri::command]
 pub async fn dictation_correct<R: Runtime>(app: AppHandle<R>, id: String, text: String) -> Result<CorrectionResult, String> {
