@@ -7,6 +7,7 @@ Minuet: an in-house Granola-style meeting notetaker: a Tauri desktop app (Rust a
 | Cluster | Covers |
 |---|---|
 | [data](objects/data/_index.md) | Tables and stored records: 16 |
+| [site](objects/site/_index.md) | Pages and screens: 11 |
 | [deploy](objects/deploy/_index.md) | Build, hosting and scheduled configs: 5 |
 
 ## Names that collide

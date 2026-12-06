@@ -3,7 +3,7 @@ type: object
 cluster: data
 universe: live
 status: verified
-verified: 2026-12-06 @ 0f3d4c1
+verified: 2026-12-06 @ 347f6bd
 entity: cloud/src/index.ts:93
 description: "Table waitlist: email, name, meetings, os, created_at, updated_at"
 ---

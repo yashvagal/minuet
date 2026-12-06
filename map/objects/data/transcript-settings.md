@@ -3,7 +3,7 @@ type: object
 cluster: data
 universe: live
 status: verified
-verified: 2026-12-06 @ 0f3d4c1
+verified: 2026-12-06 @ 347f6bd
 entity: frontend/src-tauri/migrations/20250916100000_initial_schema.sql:63
 description: "Table transcript_settings: id, provider, model, whisperApiKey, deepgramApiKey, elevenLabsApiKey"
 ---

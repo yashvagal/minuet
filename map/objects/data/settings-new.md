@@ -3,7 +3,7 @@ type: object
 cluster: data
 universe: live
 status: verified
-verified: 2026-12-06 @ 0f3d4c1
+verified: 2026-12-06 @ 347f6bd
 entity: frontend/src-tauri/migrations/20250920155811_add_openrouter_api_key.sql:5
 description: "Table settings_new: id, provider, model, whisperModel, groqApiKey, openaiApiKey"
 ---

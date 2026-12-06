@@ -3,7 +3,7 @@ type: object
 cluster: data
 universe: live
 status: verified
-verified: 2026-12-06 @ 0f3d4c1
+verified: 2026-12-06 @ 347f6bd
 entity: cloud/src/index.ts:89
 description: "Table meetings_fts: account_id, meeting_id, title, summary, notes, transcript"
 ---

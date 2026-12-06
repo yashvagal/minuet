@@ -13,7 +13,7 @@ Open `AGENTS.md`, pick a cluster, read its `_index.md` (one line per card with i
 
 ## How the cards were made
 
-Generated from the code at 0f3d4c1 on 2026-12-06, then checked by hand. A table's writers and readers are every SQL statement or `.from('table')` call that names it, so queries built from variables are not listed. Re-run the pinned icm-architect helper after changing cards:
+Generated from the code at 347f6bd on 2026-12-06, then checked by hand. A table's writers and readers are every SQL statement or `.from('table')` call that names it, so queries built from variables are not listed. Re-run the pinned icm-architect helper after changing cards:
 
 ```bash
 python3 -I /path/to/icm-architect/scripts/index.py map/objects/<cluster>

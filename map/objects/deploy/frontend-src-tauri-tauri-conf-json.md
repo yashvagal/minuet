@@ -3,7 +3,7 @@ type: object
 cluster: deploy
 universe: live
 status: verified
-verified: 2026-12-06 @ 0f3d4c1
+verified: 2026-12-06 @ 347f6bd
 entity: frontend/src-tauri/tauri.conf.json
 description: "Tauri config (frontend/src-tauri/tauri.conf.json): identifier, bundle, updater"
 ---

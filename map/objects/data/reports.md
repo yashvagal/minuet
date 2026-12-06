@@ -3,7 +3,7 @@ type: object
 cluster: data
 universe: live
 status: verified
-verified: 2026-12-06 @ 0f3d4c1
+verified: 2026-12-06 @ 347f6bd
 entity: cloud/src/index.ts:95
 description: "Table reports: id, created_at, version, os, email, description"
 ---

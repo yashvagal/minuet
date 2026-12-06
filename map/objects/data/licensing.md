@@ -3,7 +3,7 @@ type: object
 cluster: data
 universe: live
 status: verified
-verified: 2026-12-06 @ 0f3d4c1
+verified: 2026-12-06 @ 347f6bd
 entity: frontend/src-tauri/migrations/20251105120000_add_pro_license_custom_openai.sql:9
 description: "Table licensing: license_key, encrypted_key, signature_hash, activation_date, expiry_date, soft_expiry_date"
 ---

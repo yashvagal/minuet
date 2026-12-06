@@ -3,7 +3,7 @@ type: object
 cluster: data
 universe: live
 status: verified
-verified: 2026-12-06 @ 0f3d4c1
+verified: 2026-12-06 @ 347f6bd
 entity: frontend/src-tauri/migrations/20251223000000_add_meeting_notes.sql:2
 description: "Table meeting_notes: meeting_id, notes_markdown, notes_json, created_at, updated_at"
 ---
