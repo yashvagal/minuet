@@ -402,3 +402,7 @@ $env:RUST_LOG="debug"; ./clean_run_windows.bat
 
 **Whisper Integration**:
 - [frontend/src-tauri/src/whisper_engine/whisper_engine.rs](frontend/src-tauri/src/whisper_engine/whisper_engine.rs) - Whisper model management and transcription
+
+## Map for agents
+
+Before changing a table, a schedule, a webhook or a deploy setting, open [map/AGENTS.md](map/AGENTS.md): what each piece is, what a change hits, and what outside services point in.
