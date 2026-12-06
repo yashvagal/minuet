@@ -476,6 +476,7 @@ pub async fn api_process_transcript<R: Runtime>(
     prepared_chars: Option<usize>,
 ) -> Result<ProcessTranscriptResponse, String> {
     use uuid::Uuid;
+    crate::license::require_plan(&app)?;
 
     let m_id = meeting_id.unwrap_or_else(|| format!("meeting-{}", Uuid::new_v4()));
     log_info!(

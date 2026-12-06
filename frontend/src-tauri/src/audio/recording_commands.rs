@@ -313,6 +313,7 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
         "Starting recording with default devices, meeting: {:?}",
         meeting_name
     );
+    crate::license::require_plan(&app)?;
 
     let engine_lifecycle_guard = super::common::acquire_engine_lifecycle_lock().await;
 
@@ -504,6 +505,7 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
         "Starting recording with specific devices: mic={:?}, system={:?}, meeting={:?}",
         mic_device_name, system_device_name, meeting_name
     );
+    crate::license::require_plan(&app)?;
 
     let engine_lifecycle_guard = super::common::acquire_engine_lifecycle_lock().await;
 

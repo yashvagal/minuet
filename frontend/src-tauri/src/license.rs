@@ -1,6 +1,8 @@
 //! Minuet's paid plan: license keys sold through Polar (merchant of record for StudiUp, LLC).
 //!
-//! During the beta nothing is locked. The paid plan switches on only in builds made with `MINUET_PAID_PLAN=1`.
+//! The paid plan is on (a build with `MINUET_PAID_PLAN=0` turns it off). Without a key, Minuet runs a 7-day
+//! free trial from the first time this version of the app opens; after it, new recordings, imports and notes need
+//! a key, while existing meetings stay readable and exportable.
 //! Keys are checked against StudiUp LLC's Polar organization (`MINUET_POLAR_ORG_ID` can override it at build
 //! time) with Polar's public customer-portal endpoints, which need no secret, so nothing
 //! sensitive ships in the app. A checked key stays valid offline for `OFFLINE_GRACE_DAYS`.
@@ -14,6 +16,8 @@ use tauri::{AppHandle, Manager, Runtime};
 
 const POLAR_API: &str = "https://api.polar.sh/v1/customer-portal/license-keys";
 const FILE: &str = "license.json";
+const TRIAL_FILE: &str = "trial.json";
+const TRIAL_DAYS: i64 = 7;
 const OFFLINE_GRACE_DAYS: i64 = 14;
 const RECHECK_HOURS: i64 = 24;
 
@@ -26,7 +30,7 @@ fn org_id() -> Option<&'static str> {
 }
 
 fn paid_plan_on() -> bool {
-    matches!(option_env!("MINUET_PAID_PLAN"), Some("1") | Some("true"))
+    !matches!(option_env!("MINUET_PAID_PLAN"), Some("0") | Some("false"))
 }
 
 fn checkout_url() -> &'static str {
@@ -42,6 +46,23 @@ struct Saved {
     expires_at: Option<String>,
     /// Unix seconds of the last answer from Polar that said the key is good.
     checked_at: i64,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Trial {
+    /// Unix seconds when this computer's free trial began.
+    started_at: i64,
+}
+
+/// When the free trial began here, starting it now if it hasn't. Kept encrypted next to the license.
+fn trial_started(dir: &Path, at: i64) -> i64 {
+    let file = dir.join(TRIAL_FILE);
+    if let Some(t) = crate::security::read_secure(&file).and_then(|s| serde_json::from_str::<Trial>(&s).ok()) {
+        return t.started_at.min(at);
+    }
+    let _ = std::fs::create_dir_all(dir);
+    let _ = crate::security::write_secure(&file, &serde_json::to_string(&Trial { started_at: at }).unwrap_or_default());
+    at
 }
 
 fn path(dir: &Path) -> PathBuf {
@@ -74,8 +95,12 @@ fn usable(s: &Saved, at: i64) -> bool {
 
 #[derive(Serialize)]
 pub struct LicenseStatus {
-    /// "beta" (paid plan not started), "active" (good key) or "needed" (paid plan on, no good key).
+    /// "beta" (paid plan off), "active" (good key), "trial" (no key, free trial running) or "needed" (trial over).
     pub plan: &'static str,
+    /// Whole days left in the free trial (only while it runs).
+    pub trial_days_left: Option<i64>,
+    /// Unix seconds when the free trial ends (paid plan on and no good key).
+    pub trial_ends_at: Option<i64>,
     pub paid_plan_on: bool,
     pub keys_available: bool,
     pub checkout_url: String,
@@ -85,17 +110,23 @@ pub struct LicenseStatus {
     pub checked_at: Option<i64>,
 }
 
-fn status_of(saved: Option<&Saved>, at: i64) -> LicenseStatus {
+fn status_of(saved: Option<&Saved>, trial_started_at: Option<i64>, at: i64) -> LicenseStatus {
     let good = saved.filter(|s| usable(s, at));
+    let trial_ends_at = trial_started_at.filter(|_| good.is_none() && paid_plan_on()).map(|t| t + TRIAL_DAYS * 86_400);
     let plan = if good.is_some() {
         "active"
-    } else if paid_plan_on() {
-        "needed"
-    } else {
+    } else if !paid_plan_on() {
         "beta"
+    } else if trial_ends_at.is_some_and(|end| at < end) {
+        "trial"
+    } else {
+        "needed"
     };
+    let trial_days_left = trial_ends_at.filter(|_| plan == "trial").map(|end| (end - at + 86_399) / 86_400);
     LicenseStatus {
         plan,
+        trial_days_left,
+        trial_ends_at,
         paid_plan_on: paid_plan_on(),
         keys_available: org_id().is_some(),
         checkout_url: checkout_url().to_string(),
@@ -174,15 +205,33 @@ fn app_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     app.path().app_data_dir().map_err(|e| e.to_string())
 }
 
+fn current<R: Runtime>(app: &AppHandle<R>, saved: Option<&Saved>) -> Result<LicenseStatus, String> {
+    let dir = app_dir(app)?;
+    let at = now();
+    let trial = paid_plan_on().then(|| trial_started(&dir, at));
+    Ok(status_of(saved, trial, at))
+}
+
 #[tauri::command]
 pub async fn license_status<R: Runtime>(app: AppHandle<R>) -> Result<LicenseStatus, String> {
-    Ok(status_of(read(&app_dir(&app)?).as_ref(), now()))
+    let saved = read(&app_dir(&app)?);
+    current(&app, saved.as_ref())
+}
+
+/// Called before a new recording, import or set of notes: fine with a key or during the trial.
+pub fn require_plan<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    let dir = app_dir(app)?;
+    let status = current(app, read(&dir).as_ref())?;
+    if status.plan == "needed" {
+        return Err("Your 7-day free trial has ended. Get Minuet ($10 a month or $96 a year), or add your license key, in Settings > General. Your meetings are all still here.".into());
+    }
+    Ok(())
 }
 
 /// Adds a key bought through Polar: reserves this computer if the product limits computers, otherwise just checks it.
 #[tauri::command]
 pub async fn license_activate<R: Runtime>(app: AppHandle<R>, key: String) -> Result<LicenseStatus, String> {
-    let org = org_id().ok_or("License keys aren't available yet. Minuet is free during the beta.")?;
+    let org = org_id().ok_or("License keys aren't available in this build.")?;
     let key = key.trim().to_string();
     if key.len() < 8 || key.len() > 200 || key.chars().any(char::is_whitespace) {
         return Err("That doesn't look like a Minuet license key. Copy it from your purchase email.".into());
@@ -202,17 +251,17 @@ pub async fn license_activate<R: Runtime>(app: AppHandle<R>, key: String) -> Res
     let dir = app_dir(&app)?;
     write(&dir, &saved)?;
     crate::assistant::audit::record(&app, "license_added", saved.display_key.as_deref().unwrap_or("license key"));
-    Ok(status_of(Some(&saved), now()))
+    current(&app, Some(&saved))
 }
 
 /// Checks the saved key again (at most once a day unless forced). Offline, the last good answer stands for 14 days.
 #[tauri::command]
 pub async fn license_refresh<R: Runtime>(app: AppHandle<R>, force: Option<bool>) -> Result<LicenseStatus, String> {
     let dir = app_dir(&app)?;
-    let Some(mut saved) = read(&dir) else { return Ok(status_of(None, now())) };
-    let Some(org) = org_id() else { return Ok(status_of(Some(&saved), now())) };
+    let Some(mut saved) = read(&dir) else { return current(&app, None) };
+    let Some(org) = org_id() else { return current(&app, Some(&saved)) };
     if !force.unwrap_or(false) && now() - saved.checked_at < RECHECK_HOURS * 3600 {
-        return Ok(status_of(Some(&saved), now()));
+        return current(&app, Some(&saved));
     }
     let mut body = json!({ "key": saved.key, "organization_id": org });
     if let Some(id) = &saved.activation_id {
@@ -230,7 +279,7 @@ pub async fn license_refresh<R: Runtime>(app: AppHandle<R>, force: Option<bool>)
         }
         Answer::Unreachable(_) => {}
     }
-    Ok(status_of(Some(&saved), now()))
+    current(&app, Some(&saved))
 }
 
 /// Frees this computer's slot and forgets the key here.
@@ -244,7 +293,7 @@ pub async fn license_remove<R: Runtime>(app: AppHandle<R>) -> Result<LicenseStat
     }
     let _ = std::fs::remove_file(path(&dir));
     crate::assistant::audit::record(&app, "license_removed", "");
-    Ok(status_of(None, now()))
+    current(&app, None)
 }
 
 #[cfg(test)]
@@ -256,9 +305,19 @@ mod tests {
     }
 
     #[test]
-    fn beta_unless_the_paid_plan_is_switched_on() {
-        let s = status_of(None, 1_000_000);
-        assert_eq!(s.plan, if paid_plan_on() { "needed" } else { "beta" });
+    fn seven_day_trial_then_a_key_is_needed() {
+        if !paid_plan_on() {
+            assert_eq!(status_of(None, Some(0), 1_000_000).plan, "beta");
+            return;
+        }
+        let start = 1_000_000;
+        let first_day = status_of(None, Some(start), start);
+        assert_eq!((first_day.plan, first_day.trial_days_left), ("trial", Some(7)));
+        let last_hour = status_of(None, Some(start), start + 7 * 86_400 - 3600);
+        assert_eq!((last_hour.plan, last_hour.trial_days_left), ("trial", Some(1)));
+        assert_eq!(status_of(None, Some(start), start + 7 * 86_400).plan, "needed");
+        let keyed = status_of(Some(&saved(start + 10 * 86_400, None)), Some(start), start + 10 * 86_400);
+        assert_eq!((keyed.plan, keyed.trial_ends_at), ("active", None));
     }
 
     #[test]
@@ -266,7 +325,7 @@ mod tests {
         let t = 2_000_000_000;
         assert!(usable(&saved(t - 13 * 86_400, None), t));
         assert!(!usable(&saved(t - 15 * 86_400, None), t));
-        assert_eq!(status_of(Some(&saved(t, None)), t).plan, "active");
+        assert_eq!(status_of(Some(&saved(t, None)), Some(0), t).plan, "active");
     }
 
     #[test]

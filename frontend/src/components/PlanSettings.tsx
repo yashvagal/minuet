@@ -10,7 +10,9 @@ import { SettingsCard, primaryButtonClass, secondaryButtonClass } from '@/compon
 import { openExternal } from '@/components/workspace/CalendarConnect';
 
 type LicenseStatus = {
-  plan: 'beta' | 'active' | 'needed';
+  plan: 'beta' | 'active' | 'trial' | 'needed';
+  trial_days_left: number | null;
+  trial_ends_at: number | null;
   paid_plan_on: boolean;
   keys_available: boolean;
   checkout_url: string;
@@ -20,7 +22,7 @@ type LicenseStatus = {
   checked_at: number | null;
 };
 
-/** Settings > General: the free beta, and the license key from a Polar purchase once paid plans start. */
+/** Settings > General: the free trial, buying Minuet through Polar, and the license key from that purchase. */
 export function PlanSettings() {
   const [status, setStatus] = useState<LicenseStatus | null>(null);
   const [key, setKey] = useState('');
@@ -98,9 +100,30 @@ export function PlanSettings() {
     </form>
   );
 
+  if (status.plan === 'trial') {
+    const days = status.trial_days_left ?? 0;
+    const ends = status.trial_ends_at ? new Date(status.trial_ends_at * 1000).toLocaleDateString([], { month: 'long', day: 'numeric' }) : null;
+    return (
+      <SettingsCard
+        title={`Free trial · ${days} ${days === 1 ? 'day' : 'days'} left`}
+        description={`Everything is unlocked until ${ends ?? 'the trial ends'}. After that, Minuet is $10 a month or $96 a year. Your meetings stay yours either way.`}
+      >
+        <div className="space-y-4">
+          <button type="button" onClick={() => void openExternal(status.checkout_url)} className={primaryButtonClass}>
+            Get Minuet <ExternalLink className="h-4 w-4" aria-hidden="true" />
+          </button>
+          {keyForm}
+        </div>
+      </SettingsCard>
+    );
+  }
+
   if (status.plan === 'needed') {
     return (
-      <SettingsCard title="Your plan" description="The beta has ended. Minuet is $10 a month or $96 a year.">
+      <SettingsCard
+        title="Your free trial has ended"
+        description="Minuet is $10 a month or $96 a year. New recordings, imports and notes need a license key; every meeting you already have stays readable and exportable."
+      >
         <div className="space-y-4">
           <button type="button" onClick={() => void openExternal(status.checkout_url)} className={primaryButtonClass}>
             Get Minuet <ExternalLink className="h-4 w-4" aria-hidden="true" />

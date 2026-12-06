@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { ArrowDownCircle, ChevronDown, ChevronRight, Settings, ChevronLeft, Calendar, StickyNote, Home, Trash2, Mic, Square, Search, Pencil, NotebookPen, SearchIcon, X, Upload, CalendarDays, MessageSquare, Bot, Users, FolderClosed, Handshake, ChartColumn } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
+import { TrialNotice } from './TrialNotice';
 import { useSidebar } from './SidebarProvider';
 import type { CurrentMeeting } from '@/components/Sidebar/SidebarProvider';
 import { ConfirmationModal } from '../ConfirmationModel/confirmation-modal';
@@ -869,6 +870,8 @@ const Sidebar: React.FC = () => {
                 Update to {readyVersion}
               </button>
             )}
+
+            <TrialNotice />
 
             <div className="mt-2 flex items-center gap-1">
               <button
