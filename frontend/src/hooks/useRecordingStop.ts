@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { toast } from 'sonner';
 import { useTranscripts } from '@/contexts/TranscriptContext';
 import { adoptLiveSections } from '@/lib/workspace/liveSections';
+import { markAutoNotesPending } from '@/lib/autoNotes';
 import { tidyVoicesAfterRecording } from '@/lib/workspace/calendar';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { useRecordingState, RecordingStatus } from '@/contexts/RecordingStateContext';
@@ -31,7 +32,7 @@ interface UseRecordingStopReturn {
  * Handles the complex stop sequence: transcription wait → buffer flush → SQLite save → navigation.
  *
  * Features:
- * - Transcription completion polling (60s max, 500ms interval)
+ * - Transcription completion polling (waits while the queue moves, up to 20 min; saves either way)
  * - Transcript buffer flush coordination
  * - SQLite meeting save with folder_path from sessionStorage
  * - Comprehensive analytics tracking (duration, word count, activation)
@@ -151,10 +152,16 @@ export function useRecordingStop(
       setStatus(RecordingStatus.PROCESSING_TRANSCRIPTS, 'Waiting for transcription...');
       console.log('Waiting for transcription to complete...');
 
-      const MAX_WAIT_TIME = 60000; // 60 seconds maximum wait (increased for longer processing)
+      // Long meetings on slow laptops can still be transcribing well after a minute. Keep waiting while the
+      // queue is moving (up to 20 minutes), and give up after 90 seconds with no progress. Either way the
+      // meeting is saved below, so a slow tail never costs the whole recording.
+      const MAX_WAIT_TIME = 20 * 60_000;
+      const NO_PROGRESS_LIMIT = 90_000;
       const POLL_INTERVAL = 500; // Check every 500ms
       let elapsedTime = 0;
       let transcriptionComplete = false;
+      let lastQueue = Number.POSITIVE_INFINITY;
+      let lastProgressAt = 0;
 
       // Listen for transcription-complete event
       const unlistenComplete = await listen('transcription-complete', () => {
@@ -166,29 +173,30 @@ export function useRecordingStop(
       while (elapsedTime < MAX_WAIT_TIME && !transcriptionComplete) {
         try {
           const status = await transcriptService.getTranscriptionStatus();
-          console.log('Transcription status:', status);
 
-          // Check if transcription is complete
           if (!status.is_processing && status.chunks_in_queue === 0) {
-            console.log('Transcription complete - no active processing and no chunks in queue');
             transcriptionComplete = true;
             break;
           }
 
-          // If no activity for more than 8 seconds and no chunks in queue, consider it done (increased from 5s to 8s)
           if (status.last_activity_ms > 8000 && status.chunks_in_queue === 0) {
-            console.log('Transcription likely complete - no recent activity and empty queue');
             transcriptionComplete = true;
             break;
           }
 
-          // Update user with current status
-          if (status.chunks_in_queue > 0) {
-            console.log(`Processing ${status.chunks_in_queue} remaining audio chunks...`);
-            setStatus(RecordingStatus.PROCESSING_TRANSCRIPTS, `Processing ${status.chunks_in_queue} remaining chunks...`);
+          if (status.chunks_in_queue < lastQueue || status.last_activity_ms < 2000) {
+            lastProgressAt = elapsedTime;
+          }
+          lastQueue = status.chunks_in_queue;
+          if (elapsedTime - lastProgressAt > NO_PROGRESS_LIMIT) {
+            console.warn('Transcription made no progress for 90 s; saving what is there');
+            break;
           }
 
-          // Wait before next check
+          if (status.chunks_in_queue > 0) {
+            setStatus(RecordingStatus.PROCESSING_TRANSCRIPTS, `Finishing the transcript: ${status.chunks_in_queue} parts left...`);
+          }
+
           await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL));
           elapsedTime += POLL_INTERVAL;
         } catch (error) {
@@ -201,8 +209,8 @@ export function useRecordingStop(
       console.log('🧹 CLEANUP: Cleaning up transcription-complete listener');
       unlistenComplete();
 
-      if (!transcriptionComplete && elapsedTime >= MAX_WAIT_TIME) {
-        console.warn('⏰ Transcription wait timeout reached after', elapsedTime, 'ms');
+      if (!transcriptionComplete) {
+        console.warn('Transcription wait ended before the queue emptied after', elapsedTime, 'ms; saving anyway');
       } else {
         console.log('✅ Transcription completed after', elapsedTime, 'ms');
         // Wait longer for any late transcript segments (increased from 1s to 4s)
@@ -235,7 +243,7 @@ export function useRecordingStop(
       // Save to SQLite
       // NOTE: enabled to save COMPLETE transcripts after frontend receives all updates
       // This ensures user sees all transcripts streaming in before database save
-      if (isCallApi && transcriptionComplete == true) {
+      if (isCallApi && (transcriptionComplete || transcriptsRef.current.length > 0)) {
 
         setStatus(RecordingStatus.SAVING, 'Saving meeting to database...');
 
@@ -300,6 +308,7 @@ export function useRecordingStop(
 
           // Mark meeting as saved in IndexedDB (for recovery system)
           await markMeetingAsSaved();
+          markAutoNotesPending(meetingId);
 
           // Clean up session storage
           sessionStorage.removeItem('last_recording_folder_path');

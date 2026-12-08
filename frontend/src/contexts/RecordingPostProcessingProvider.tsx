@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useRecordingStop } from '@/hooks/useRecordingStop';
 
@@ -27,6 +27,11 @@ export function RecordingPostProcessingProvider({ children }: { children: React.
     handleRecordingStop,
   } = useRecordingStop(setIsRecording, setIsRecordingDisabled);
 
+  // The handler changes on most renders; keep one listener and call the newest handler through a ref, so a
+  // stop that lands while the listener is being swapped is never missed.
+  const handlerRef = useRef(handleRecordingStop);
+  handlerRef.current = handleRecordingStop;
+
   useEffect(() => {
     let unlistenFn: (() => void) | undefined;
 
@@ -38,7 +43,7 @@ export function RecordingPostProcessingProvider({ children }: { children: React.
 
           // Call the post-processing handler
           // event.payload is the callApi boolean (true for normal stops)
-          handleRecordingStop(event.payload);
+          void handlerRef.current(event.payload);
         });
 
         console.log('[RecordingPostProcessing] Event listener set up successfully');
@@ -55,7 +60,7 @@ export function RecordingPostProcessingProvider({ children }: { children: React.
         unlistenFn();
       }
     };
-  }, [handleRecordingStop]);
+  }, []);
 
   return <>{children}</>;
 }

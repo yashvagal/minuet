@@ -10,6 +10,7 @@ import { LoaderIcon } from "lucide-react";
 import { useConfig } from "@/contexts/ConfigContext";
 import { usePaginatedTranscripts } from "@/hooks/usePaginatedTranscripts";
 import { parseSummaryContent } from "@/lib/summary-content";
+import { clearAutoNotesPending, isAutoNotesPending } from "@/lib/autoNotes";
 
 interface MeetingDetailsResponse {
   id: string;
@@ -67,14 +68,14 @@ function MeetingDetailsContent() {
   const setupAutoGeneration = useCallback(async () => {
     if (hasCheckedAutoGen) return; // Only check once
 
-    // Only auto-generate if navigated from recording
-    if (source !== 'recording') {
-      console.log('Not from recording navigation, skipping auto-generation');
+    // Notes start on their own for a meeting that was just recorded: opened straight from the recording, or
+    // saved from one (tray, auto-stop, shortcut) and opened for the first time since.
+    if (source !== 'recording' && !isAutoNotesPending(meetingId)) {
       setHasCheckedAutoGen(true);
       return;
     }
+    clearAutoNotesPending(meetingId);
 
-    // Respect user's auto-summary toggle preference
     if (!isAutoSummary) {
       console.log('Auto-summary is disabled in settings');
       setHasCheckedAutoGen(true);
@@ -82,23 +83,12 @@ function MeetingDetailsContent() {
     }
 
     try {
-      // Check what's currently in database
       const currentConfig = await invoke('api_get_model_config') as any;
 
-      // If DB already has a model, use it (never override!)
-      if (currentConfig && currentConfig.model) {
-        console.log('Using existing model from DB:', currentConfig.model);
-        setShouldAutoGenerate(true);
-        setHasCheckedAutoGen(true);
-        return;
-      }
-
-      // DB is empty - check if gemma3:1b exists as fallback
-      const hasGemma = await checkForGemmaModel();
-
-      if (hasGemma) {
+      // No model saved yet: use gemma3:1b in Ollama if it is there. Otherwise still start, so the user sees
+      // the "pick a model" message instead of nothing happening.
+      if (!currentConfig?.model && await checkForGemmaModel()) {
         console.log('💾 DB empty, using gemma3:1b as initial default');
-
         await invoke('api_save_model_config', {
           provider: 'ollama',
           model: 'gemma3:1b',
@@ -106,17 +96,14 @@ function MeetingDetailsContent() {
           apiKey: null,
           ollamaEndpoint: null,
         });
-
-        setShouldAutoGenerate(true);
-      } else {
-        console.log('⚠️ No model configured and gemma3:1b not found');
       }
     } catch (error) {
-      console.error('❌ Failed to setup auto-generation:', error);
+      console.error('❌ Failed to check the model before writing notes:', error);
     }
 
+    setShouldAutoGenerate(true);
     setHasCheckedAutoGen(true);
-  }, [hasCheckedAutoGen, checkForGemmaModel, source, isAutoSummary]);
+  }, [hasCheckedAutoGen, checkForGemmaModel, source, isAutoSummary, meetingId]);
 
   // Sync meeting metadata from pagination hook to meeting details state
   useEffect(() => {

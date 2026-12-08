@@ -87,14 +87,14 @@ export function SummaryGeneratorButtonGroup({
         <Button
           variant="outline"
           size="sm"
-          className="bg-gradient-to-r from-red-50 to-orange-50 hover:from-red-100 hover:to-orange-100 border-red-200 px-3 gap-2"
+          className="px-3 gap-2 bg-white border-[#E7B4AE] text-[#B3362B] hover:bg-[#FBEDEA] hover:text-[#9C2D23] dark:bg-transparent dark:border-[#B8605A] dark:text-[#F2A39A] dark:hover:bg-[#3B2C26] dark:hover:text-[#F7C3BC]"
           onClick={() => {
             Analytics.trackButtonClick('stop_summary_generation', 'meeting_details');
             onStopGeneration();
           }}
           title="Stop writing the notes"
         >
-          <Square size={18} fill="currentColor" />
+          <Square className="!size-3 rounded-[2px]" fill="currentColor" strokeWidth={0} />
           <span className="hidden @[24rem]:inline">Stop</span>
         </Button>
       ) : (
