@@ -149,6 +149,7 @@ pub async fn validate_transcription_model_ready<R: Runtime>(app: &AppHandle<R>) 
 pub async fn get_or_init_transcription_engine<R: Runtime>(
     app: &AppHandle<R>,
 ) -> Result<TranscriptionEngine, String> {
+    crate::audio::common::touch_engine_use();
     // Get provider configuration from API
     let config = match crate::api::api::api_get_transcript_config(
         app.clone(),

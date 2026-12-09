@@ -323,7 +323,7 @@ pub fn format_prompt(
 pub const DEFAULT_MAX_TOKENS: i32 = 3000;
 
 /// Idle timeout for sidecar (seconds) - can be overridden via LLAMA_IDLE_TIMEOUT env var
-pub const DEFAULT_IDLE_TIMEOUT_SECS: u64 = 300; // 5 minutes
+pub const DEFAULT_IDLE_TIMEOUT_SECS: u64 = 120; // 2 minutes: the notes model takes 1.5-3 GB while loaded
 
 /// Longest one request may run in total. The engine reports progress as it works, so a request that is still
 /// moving is never cut off at a fixed 15 minutes; it only fails if the engine goes quiet (see sidecar STALL).

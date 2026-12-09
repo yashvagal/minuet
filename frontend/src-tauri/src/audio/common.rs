@@ -14,6 +14,53 @@ pub(crate) async fn acquire_engine_lifecycle_lock() -> OwnedMutexGuard<()> {
     ENGINE_LIFECYCLE_LOCK.clone().lock_owned().await
 }
 
+/// The speech model takes roughly a gigabyte of memory. It used to stay loaded after any dictation until the
+/// next recording stopped; now it is let go after a few idle minutes and loaded again when needed (dictation
+/// starts loading it the moment the shortcut is pressed, so the wait is mostly hidden).
+const SPEECH_MODEL_IDLE_SECS: u64 = 180;
+static LAST_ENGINE_USE_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static UNLOADED_SINCE_USE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Call whenever the speech model is about to be used or has just been used.
+pub(crate) fn touch_engine_use() {
+    LAST_ENGINE_USE_MS.store(now_ms(), std::sync::atomic::Ordering::Relaxed);
+    UNLOADED_SINCE_USE.store(false, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn speech_model_idle(now: u64, last_use: u64, busy: bool, already_unloaded: bool) -> bool {
+    !busy && !already_unloaded && now.saturating_sub(last_use) >= SPEECH_MODEL_IDLE_SECS * 1000
+}
+
+/// Started once at launch: every 30 s, lets go of the speech model when nothing has used it for a while.
+pub(crate) fn spawn_speech_model_idle_unloader() {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            let busy = crate::audio::recording_commands::is_recording().await
+                || crate::audio::import::is_import_in_progress()
+                || crate::audio::retranscription::is_retranscription_in_progress()
+                || !crate::dictation::is_idle();
+            let last = LAST_ENGINE_USE_MS.load(std::sync::atomic::Ordering::Relaxed);
+            let done = UNLOADED_SINCE_USE.load(std::sync::atomic::Ordering::Relaxed);
+            if !speech_model_idle(now_ms(), last, busy, done) {
+                continue;
+            }
+            // Both engines: whichever one is loaded gets released; the other call does nothing.
+            unload_engine_after_batch(true).await;
+            unload_engine_after_batch(false).await;
+            UNLOADED_SINCE_USE.store(true, std::sync::atomic::Ordering::Relaxed);
+            log::info!("Speech model released after {} idle minutes", SPEECH_MODEL_IDLE_SECS / 60);
+        }
+    });
+}
+
 /// Unload the transcription engine after a batch job (import or retranscription).
 /// Skips unloading if a live recording is currently in progress, since recording
 /// uses the same global engine instances.
@@ -233,5 +280,19 @@ mod tests {
 
         acquired_rx.await.unwrap();
         waiter.await.unwrap();
+    }
+}
+
+#[cfg(test)]
+mod idle_tests {
+    use super::speech_model_idle;
+
+    #[test]
+    fn speech_model_is_released_only_when_idle_long_enough() {
+        let use_at = 1_000_000;
+        assert!(!speech_model_idle(use_at + 60_000, use_at, false, false));
+        assert!(speech_model_idle(use_at + 181_000, use_at, false, false));
+        assert!(!speech_model_idle(use_at + 181_000, use_at, true, false));
+        assert!(!speech_model_idle(use_at + 181_000, use_at, false, true));
     }
 }

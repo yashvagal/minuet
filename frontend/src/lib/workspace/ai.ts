@@ -42,10 +42,12 @@ export async function complete(system: string, prompt: string): Promise<Assistan
     .join('\n\n');
   let fullPrompt = prompt;
   const privacy = readWorkspace('privacy');
-  // Minuet Cloud writes meeting notes; Ask, recipes and agents stay on this computer unless cloud AI is allowed.
-  const cloudSwapped = location.provider === 'minuet-cloud' && !privacy.allowCloudAI;
+  // With notes on the user's own Cloudflare account, Ask, recipes and agents go there too (unless they turned that
+  // off), so the large local model isn't loaded after every meeting. Turned off, they run on this computer.
+  const viaCloudflare = location.provider === 'minuet-cloud' && (privacy.allowCloudAI || privacy.cloudflareForAgents !== false);
+  const cloudSwapped = location.provider === 'minuet-cloud' && !viaCloudflare;
   if (!location.local && !cloudSwapped) {
-    if (!privacy.allowCloudAI) {
+    if (!privacy.allowCloudAI && !viaCloudflare) {
       throw new CloudBlockedError(
         `Your summary model (${location.provider}) is a cloud service. Pick a local model in Settings > Summary, or allow cloud AI in Settings > Privacy.`
       );
@@ -60,7 +62,11 @@ export async function complete(system: string, prompt: string): Promise<Assistan
     }
     await audit('notes_sent_to_cloud', `${location.provider} ${location.model}, ${fullPrompt.length} characters, ${redacted} items redacted`);
   }
-  return invoke<AssistantReply>('assistant_complete', { system: fullSystem, prompt: fullPrompt, allowCloud: privacy.allowCloudAI });
+  return invoke<AssistantReply>('assistant_complete', {
+    system: fullSystem,
+    prompt: fullPrompt,
+    allowCloud: privacy.allowCloudAI || viaCloudflare,
+  });
 }
 
 export async function listMeetings(): Promise<MeetingListItem[]> {

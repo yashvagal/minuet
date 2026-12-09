@@ -106,6 +106,11 @@ fn session() -> std::sync::MutexGuard<'static, Session> {
     SESSION.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// No dictation is being recorded or transcribed (the speech model may be released).
+pub(crate) fn is_idle() -> bool {
+    session().phase == Phase::Idle
+}
+
 /// Used by the overlay to decide whether a delayed hide is still wanted.
 pub(crate) fn current_session_idle(id: u64) -> bool {
     let s = session();
@@ -445,6 +450,7 @@ async fn transcribe_chunks<R: Runtime>(app: &AppHandle<R>, chunks: Vec<Vec<f32>>
             })?
     };
 
+    crate::audio::common::touch_engine_use();
     let language = crate::get_language_preference_internal();
     let mut parts: Vec<String> = Vec::new();
     for chunk in chunks {

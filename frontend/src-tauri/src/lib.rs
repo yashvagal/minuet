@@ -621,6 +621,7 @@ pub fn run() {
 
             // Minuet dictation: hidden overlay + global shortcut
             dictation::init(_app.handle());
+            audio::common::spawn_speech_model_idle_unloader();
 
             // Meeting-coming-up card (hidden until a calendar meeting is near)
             meeting_popup::ensure(_app.handle());

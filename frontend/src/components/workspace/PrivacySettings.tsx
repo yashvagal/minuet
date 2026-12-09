@@ -130,17 +130,35 @@ export function PrivacySettings() {
 
       <Card title="AI models">
         <div className="flex items-start gap-3 rounded-lg bg-paper p-3 text-sm">
-          {location?.local ? <ShieldCheck className="mt-0.5 h-4 w-4 text-moss" /> : <AlertTriangle className="mt-0.5 h-4 w-4 text-[#B7791F]" />}
+          {location?.local || location?.provider === 'minuet-cloud' ? <ShieldCheck className="mt-0.5 h-4 w-4 text-moss" /> : <AlertTriangle className="mt-0.5 h-4 w-4 text-[#B7791F]" />}
           <p className="text-gray-700">
             {location?.provider
               ? location.local
                 ? `Your summary model (${location.model}) runs on this computer. Notes never leave it for AI.`
                 : location.provider === 'minuet-cloud'
-                  ? 'Meeting notes are written on your own Cloudflare account (free, nothing kept). Ask, recipes and agents still run on this computer unless you allow cloud AI below.'
+                  ? privacy.cloudflareForAgents !== false || privacy.allowCloudAI
+                    ? 'Meeting notes, Ask, recipes and agents run on your own Cloudflare account (free, nothing kept). Nothing large runs on this computer.'
+                    : 'Meeting notes are written on your own Cloudflare account (free, nothing kept). Ask, recipes and agents run on this computer.'
                   : `Your summary model is ${location.provider} (${location.model}), a cloud service. Meeting summaries you generate go there.`
               : 'No summary model picked yet.'}
           </p>
         </div>
+        {location?.provider === 'minuet-cloud' && (
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium text-ink">Run Ask, recipes and agents on your Cloudflare account</p>
+              <p className="text-sm text-gray-600">
+                On by default: the same account your notes go to, so the large local model (1.5-3 GB of memory) isn&apos;t
+                loaded after meetings. Turn off to keep them on this computer.
+              </p>
+            </div>
+            <Switch
+              checked={privacy.cloudflareForAgents !== false}
+              onCheckedChange={(v) => change({ ...privacy, cloudflareForAgents: v }, `agents ${v ? 'run on Cloudflare' : 'run on this computer'}`)}
+              aria-label="Run Ask, recipes and agents on your Cloudflare account"
+            />
+          </div>
+        )}
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-sm font-medium text-ink">Allow Ask, recipes and agents to use a cloud model</p>

@@ -157,8 +157,9 @@ export function CloudNotesSettings() {
             </button>
           </div>
           <p className="text-xs leading-5 text-gray-500">
-            Ask, recipes, agents and dictation stay on this computer unless you allow cloud AI in Settings &gt; Privacy. If
-            Cloudflare is ever unavailable or today&apos;s allowance runs out, notes are written on this computer instead.
+            Ask, recipes and agents use this account too (you can change that in Settings &gt; Privacy). Dictation polish
+            stays on this computer unless you allow it in Settings &gt; Dictation. If Cloudflare is ever unavailable or
+            today&apos;s allowance runs out, the work is done on this computer instead.
           </p>
         </div>
       </SettingsCard>

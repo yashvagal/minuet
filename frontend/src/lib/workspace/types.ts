@@ -117,6 +117,11 @@ export type MeetingListItem = { id: string; title: string; started_at: string };
 export type PrivacySettings = {
   /** Lets Ask, recipes and agents use a cloud summary model. Off by default. */
   allowCloudAI: boolean;
+  /**
+   * With free cloud notes on Cloudflare: Ask, recipes and agents use that same account instead of the large
+   * local model (which took 1.5-3 GB of memory for a long time after every meeting). Missing means on.
+   */
+  cloudflareForAgents?: boolean;
   /** Strips emails, phone, card and ID numbers before notes go to a cloud model. */
   redactForCloud: boolean;
   /** Delete transcripts (not notes) after this many days. 0 keeps them. */
