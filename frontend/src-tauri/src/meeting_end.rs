@@ -7,6 +7,12 @@
 pub async fn meeting_mic_use() -> Result<MicUse, String> {
     tauri::async_runtime::spawn_blocking(mic_use).await.map_err(|e| e.to_string())
 }
+/// When you and the call last made sound, from the live audio (polled with meeting_mic_use while recording).
+#[tauri::command]
+pub fn meeting_audio_activity() -> crate::audio::activity::AudioActivity {
+    crate::audio::activity::snapshot()
+}
+
 #[derive(Debug, Clone, serde::Serialize, Default)]
 pub struct MicUse {
     /// False where the system can't tell (then the other signs decide).

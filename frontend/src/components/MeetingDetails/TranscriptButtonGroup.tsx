@@ -1,9 +1,14 @@
 "use client";
 
 import { useState, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import { invoke } from '@tauri-apps/api/core';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
-import { Copy, FolderOpen, RefreshCw } from 'lucide-react';
+import { Copy, FolderOpen, Mic, RefreshCw } from 'lucide-react';
+import { useRecordingState } from '@/contexts/RecordingStateContext';
+import { setResumeTarget } from '@/lib/resumeRecording';
 import Analytics from '@/lib/analytics';
 import { RetranscribeDialog } from './RetranscribeDialog';
 import { useConfig } from '@/contexts/ConfigContext';
@@ -29,6 +34,27 @@ export function TranscriptButtonGroup({
 }: TranscriptButtonGroupProps) {
   const { betaFeatures } = useConfig();
   const [showRetranscribeDialog, setShowRetranscribeDialog] = useState(false);
+  const router = useRouter();
+  const { isRecording } = useRecordingState();
+  const [resuming, setResuming] = useState(false);
+
+  // Like picking a meeting back up: record again and add it to the end of this meeting's transcript.
+  const handleResume = useCallback(async () => {
+    if (!meetingId || isRecording || resuming) return;
+    setResuming(true);
+    try {
+      const meta = await invoke<{ title?: string }>('api_get_meeting_metadata', { meetingId }).catch(() => null);
+      setResumeTarget(meetingId, meta?.title || 'Meeting');
+      sessionStorage.setItem('autoStartRecording', 'true');
+      Analytics.trackButtonClick('resume_recording', 'meeting_details');
+      toast.success('Recording again', { description: 'It will be added to the end of this meeting, and the notes rewritten.' });
+      router.push('/');
+    } catch (error) {
+      toast.error("Couldn't resume", { description: String(error) });
+    } finally {
+      setResuming(false);
+    }
+  }, [meetingId, isRecording, resuming, router]);
 
   const handleRetranscribeComplete = useCallback(async () => {
     // Refetch transcripts to show the updated data
@@ -39,6 +65,19 @@ export function TranscriptButtonGroup({
 
   return (
     <div className="flex items-center justify-center w-full gap-2">
+      {meetingId && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="px-3"
+          onClick={() => void handleResume()}
+          disabled={isRecording || resuming}
+          title={isRecording ? 'Stop the current recording first' : 'Record again and add it to this meeting'}
+        >
+          <Mic />
+          <span>Resume</span>
+        </Button>
+      )}
       <ButtonGroup>
         <Button
           variant="outline"

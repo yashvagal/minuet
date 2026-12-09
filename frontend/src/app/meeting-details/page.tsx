@@ -10,7 +10,7 @@ import { LoaderIcon } from "lucide-react";
 import { useConfig } from "@/contexts/ConfigContext";
 import { usePaginatedTranscripts } from "@/hooks/usePaginatedTranscripts";
 import { parseSummaryContent } from "@/lib/summary-content";
-import { clearAutoNotesPending, isAutoNotesPending } from "@/lib/autoNotes";
+import { clearAutoNotesPending, isAutoNotesPending, isAutoNotesRewrite } from "@/lib/autoNotes";
 
 interface MeetingDetailsResponse {
   id: string;
@@ -34,6 +34,8 @@ function MeetingDetailsContent() {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [shouldAutoGenerate, setShouldAutoGenerate] = useState<boolean>(false);
+  // Resume added to a meeting that already had notes: write them again with the new part.
+  const [autoRewrite, setAutoRewrite] = useState<boolean>(false);
   const [hasCheckedAutoGen, setHasCheckedAutoGen] = useState<boolean>(false);
 
   // Use pagination hook for efficient transcript loading
@@ -74,6 +76,7 @@ function MeetingDetailsContent() {
       setHasCheckedAutoGen(true);
       return;
     }
+    setAutoRewrite(isAutoNotesRewrite(meetingId));
     clearAutoNotesPending(meetingId);
 
     if (!isAutoSummary) {
@@ -159,6 +162,7 @@ function MeetingDetailsContent() {
     // Reset auto-generation state to allow new meeting to be checked
     setHasCheckedAutoGen(false);
     setShouldAutoGenerate(false);
+    setAutoRewrite(false);
   }, [meetingId]);
 
   useEffect(() => {
@@ -220,8 +224,7 @@ function MeetingDetailsContent() {
       if (
         meetingDetails &&
         !isLoading &&
-        summaryResponse?.status === 'idle' &&
-        meetingSummary === null &&
+        ((summaryResponse?.status === 'idle' && meetingSummary === null) || isAutoNotesRewrite(meetingId)) &&
         meetingDetails.transcripts &&
         meetingDetails.transcripts.length > 0 &&
         !hasCheckedAutoGen
@@ -263,6 +266,7 @@ function MeetingDetailsContent() {
     meeting={meetingDetails}
     summaryData={meetingSummary}
     shouldAutoGenerate={shouldAutoGenerate}
+    autoRewrite={autoRewrite}
     onAutoGenerateComplete={() => setShouldAutoGenerate(false)}
     onMeetingUpdated={async () => {
       // Refetch meeting details to get updated title from backend

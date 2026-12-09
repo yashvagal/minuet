@@ -1084,6 +1084,29 @@ pub async fn api_save_transcript<R: Runtime>(
     }
 }
 
+/// Adds a resumed recording's transcript to an existing meeting (Resume on the transcript panel).
+#[tauri::command]
+pub async fn api_append_transcript<R: Runtime>(
+    _app: AppHandle<R>,
+    state: tauri::State<'_, AppState>,
+    meeting_id: String,
+    transcripts: Vec<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let segments: Vec<TranscriptSegment> = transcripts
+        .into_iter()
+        .map(serde_json::from_value)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("Invalid transcript data format: {}", e))?;
+    let added = TranscriptsRepository::append_transcript(state.db_manager.pool(), &meeting_id, &segments)
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::RowNotFound => format!("The meeting {} no longer exists", meeting_id),
+            other => format!("Failed to add to the meeting: {}", other),
+        })?;
+    log_info!("api_append_transcript: {} segments added to {}", added, meeting_id);
+    Ok(serde_json::json!({ "status": "success", "meeting_id": meeting_id, "added": added }))
+}
+
 /// Opens the meeting's recording folder in the system file explorer
 #[tauri::command]
 pub async fn open_meeting_folder<R: Runtime>(

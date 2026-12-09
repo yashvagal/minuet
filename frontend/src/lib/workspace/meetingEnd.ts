@@ -1,20 +1,26 @@
 /**
- * When to offer to stop a recording because the meeting seems over. Several signs together, so a quiet
- * moment in the middle of a call doesn't end it, and nothing stops without the 30-second countdown card.
+ * When to offer to stop a recording because the meeting seems over. The main sign is the call app: while Zoom,
+ * Teams, Meet or the browser still holds the microphone, the call is still on, so Minuet never asks (only the
+ * hard time limit applies). Sound is read from the live audio, not the transcript, which can run minutes
+ * behind on a slow computer. Nothing stops without the 30-second countdown card.
  */
 
 export type EndState = {
   now: number;
   startedAt: number;
-  /** Wall-clock time of the last line from you, and from anyone else (null: none yet). */
-  lastMicSpeech: number | null;
-  lastOtherSpeech: number | null;
-  /** The meeting app (or browser) was seen holding the microphone during this recording. */
-  seenOtherApp: boolean;
+  /** Wall-clock time of the last sound from you, and from the call (null: none heard yet). */
+  lastMicSound: number | null;
+  lastCallSound: number | null;
+  /** Another app (the call app or browser) holds the microphone right now. */
+  callAppActive: boolean;
+  /** The call app was seen on the microphone during this recording (since the last "Keep recording"). */
+  seenCallApp: boolean;
   /** When it let go of the microphone (null while it still holds it, or never seen). */
-  otherAppReleasedAt: number | null;
+  callAppReleasedAt: number | null;
   /** Scheduled end of the linked calendar meeting. */
   calendarEnd: number | null;
+  /** When "Keep recording" was last pressed on the card (null: never this recording). */
+  keptAt: number | null;
   maxHours: number;
 };
 
@@ -30,20 +36,20 @@ export function endReason(s: EndState): string | null {
   if (running >= s.maxHours * 60 * MIN) return `It has been recording for ${s.maxHours} hours.`;
   if (running < 2 * MIN) return null;
 
-  const lastAny = Math.max(s.startedAt, s.lastMicSpeech ?? 0, s.lastOtherSpeech ?? 0);
-  const quietAll = s.now - lastAny;
-  const quietOther = s.now - (s.lastOtherSpeech ?? s.startedAt);
-  const calendarOver = s.calendarEnd !== null && s.now >= s.calendarEnd;
+  // The call is still on.
+  if (s.callAppActive) return null;
 
-  if (s.seenOtherApp && s.otherAppReleasedAt !== null && s.now - s.otherAppReleasedAt >= 15 * SEC && quietOther >= 30 * SEC && quietAll >= 20 * SEC) {
-    return 'The call app stopped using your microphone.';
+  const since = Math.max(s.startedAt, s.keptAt ?? 0);
+  const quietCall = s.now - Math.max(since, s.lastCallSound ?? 0);
+  const quietAll = s.now - Math.max(since, s.lastCallSound ?? 0, s.lastMicSound ?? 0);
+
+  if (s.seenCallApp && s.callAppReleasedAt !== null && s.now - s.callAppReleasedAt >= 15 * SEC && quietCall >= 15 * SEC) {
+    return 'Your call app stopped using the microphone.';
   }
-  if (s.lastOtherSpeech !== null && quietOther >= 2 * MIN && (calendarOver || quietAll >= 2 * MIN)) {
-    return 'No one on the call has spoken for 2 minutes.';
+  // Once you've said "keep recording", the calendar alone doesn't ask again.
+  if (s.keptAt === null && s.calendarEnd !== null && s.now >= s.calendarEnd + 5 * MIN && quietAll >= 3 * MIN) {
+    return `It was scheduled to end at ${clock(s.calendarEnd)} and it's been quiet for 3 minutes.`;
   }
-  if (s.calendarEnd !== null && s.now >= s.calendarEnd + 5 * MIN && quietAll >= 3 * MIN) {
-    return `It was scheduled to end at ${clock(s.calendarEnd)} and it's been quiet since.`;
-  }
-  if (quietAll >= 10 * MIN) return 'No one has spoken for 10 minutes.';
+  if (quietAll >= 10 * MIN) return 'Nothing has been heard for 10 minutes.';
   return null;
 }

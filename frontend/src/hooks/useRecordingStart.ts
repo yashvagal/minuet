@@ -13,6 +13,7 @@ import {
   type ModelWithStatus,
 } from '@/lib/transcription-model-readiness';
 import { toast } from 'sonner';
+import { armResumeTarget } from '@/lib/resumeRecording';
 
 const TRANSCRIPTION_RUNTIME_START_ERROR_CODE = 'TRANSCRIPTION_RUNTIME_INITIALIZATION_FAILED';
 const TRANSCRIPTION_RUNTIME_USER_MESSAGE = 'Speech recognition could not initialize. Restart Minuet. If the problem continues, repair or reinstall the app.';
@@ -173,6 +174,7 @@ export function useRecordingStart(
         randomTitle
       );
       console.log('Backend recording started successfully');
+      armResumeTarget();
 
       // Update state after successful backend start
       // Note: RECORDING status will be set by RecordingStateContext event listener
@@ -265,6 +267,7 @@ export function useRecordingStart(
               generatedMeetingTitle
             );
             console.log('Auto-start backend recording result:', result);
+            armResumeTarget();
 
             // Update UI state after successful backend start
             // Note: RECORDING status will be set by RecordingStateContext event listener

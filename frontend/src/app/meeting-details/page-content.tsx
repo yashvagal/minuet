@@ -25,6 +25,7 @@ export default function PageContent({
   summaryData,
   initialSummary,
   shouldAutoGenerate = false,
+  autoRewrite = false,
   onAutoGenerateComplete,
   onMeetingUpdated,
   onRefetchTranscripts,
@@ -40,6 +41,7 @@ export default function PageContent({
   summaryData: MeetingSummary | null;
   initialSummary: SummaryProcessResponse | null;
   shouldAutoGenerate?: boolean;
+  autoRewrite?: boolean;
   onAutoGenerateComplete?: () => void;
   onMeetingUpdated?: () => Promise<void>;
   onRefetchTranscripts?: () => Promise<void>;
@@ -162,7 +164,8 @@ export default function PageContent({
   useEffect(() => {
     if (
       !shouldAutoGenerate
-      || summaryGeneration.summaryStatus !== 'idle'
+      || !(summaryGeneration.summaryStatus === 'idle'
+        || (autoRewrite && (summaryGeneration.summaryStatus === 'completed' || summaryGeneration.summaryStatus === 'error')))
       || isModelConfigLoading
       || meetingData.transcripts.length === 0
       || autoGenerationStartedMeetingIdRef.current === meeting.id
@@ -173,9 +176,12 @@ export default function PageContent({
     autoGenerationStartedMeetingIdRef.current = meeting.id;
     console.log(`🤖 Auto-generating summary with ${modelConfig.provider}/${modelConfig.model}...`);
     onAutoGenerateComplete?.();
-    void summaryGeneration.handleGenerateSummary('');
+    if (autoRewrite && summaryGeneration.summaryStatus !== 'idle') void summaryGeneration.handleRegenerateSummary();
+    else void summaryGeneration.handleGenerateSummary('');
   }, [
     shouldAutoGenerate,
+    autoRewrite,
+    summaryGeneration.handleRegenerateSummary,
     meeting.id,
     meetingData.transcripts.length,
     isModelConfigLoading,

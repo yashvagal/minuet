@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { listen } from '@tauri-apps/api/event';
+import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 import { useTranscripts } from '@/contexts/TranscriptContext';
 import { adoptLiveSections } from '@/lib/workspace/liveSections';
 import { markAutoNotesPending } from '@/lib/autoNotes';
+import { takeResumeTarget } from '@/lib/resumeRecording';
 import { tidyVoicesAfterRecording } from '@/lib/workspace/calendar';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { useRecordingState, RecordingStatus } from '@/contexts/RecordingStateContext';
@@ -263,23 +265,30 @@ export function useRecordingStop(
         });
 
         try {
-          const responseData = await storageService.saveMeeting(
-            savedMeetingName || meetingTitle || 'New Meeting',  // PREFER savedMeetingName (backend source)
-            freshTranscripts,
-            folderPath
-          );
-
-          const meetingId = responseData.meeting_id;
-          if (!meetingId) {
-            console.error('No meeting_id in response:', responseData);
-            throw new Error('No meeting ID received from save operation');
+          // Resume on a saved meeting: this recording joins that meeting instead of making a new one.
+          const resume = takeResumeTarget();
+          let meetingId: string | undefined;
+          if (resume) {
+            await invoke('api_append_transcript', { meetingId: resume.id, transcripts: freshTranscripts });
+            meetingId = resume.id;
+          } else {
+            const responseData = await storageService.saveMeeting(
+              savedMeetingName || meetingTitle || 'New Meeting',  // PREFER savedMeetingName (backend source)
+              freshTranscripts,
+              folderPath
+            );
+            meetingId = responseData.meeting_id;
+            if (!meetingId) {
+              console.error('No meeting_id in response:', responseData);
+              throw new Error('No meeting ID received from save operation');
+            }
+            adoptLiveSections(meetingId);
+            // Before the notes are written: voices that are really one person become one speaker.
+            await tidyVoicesAfterRecording(meetingId);
           }
-          adoptLiveSections(meetingId);
-          // Before the notes are written: voices that are really one person become one speaker.
-          await tidyVoicesAfterRecording(meetingId);
 
           let shouldDetectSummaryLanguage = false;
-          try {
+          if (!resume) try {
             shouldDetectSummaryLanguage = !(await applyPinnedSummaryLanguageToMeeting(meetingId));
           } catch (error) {
             console.warn('Failed to apply pinned summary language preference for new meeting:', error);
@@ -308,7 +317,7 @@ export function useRecordingStop(
 
           // Mark meeting as saved in IndexedDB (for recovery system)
           await markMeetingAsSaved();
-          markAutoNotesPending(meetingId);
+          markAutoNotesPending(meetingId, { rewrite: !!resume });
 
           // Clean up session storage
           sessionStorage.removeItem('last_recording_folder_path');

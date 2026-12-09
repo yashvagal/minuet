@@ -314,12 +314,15 @@ export function WorkspaceRunner() {
     if (!isRecording || isPaused || !settings.enabled) return;
     const startedAt = Date.now();
     const key = `ending:${startedAt}`;
-    let lastMic: number | null = null;
-    let lastOther: number | null = null;
-    let seenOtherApp = false;
+    // Transcript lines as a fallback where live sound levels aren't available.
+    let lastMicLine: number | null = null;
+    let lastCallLine: number | null = null;
+    let callAppActive = false;
+    let seenCallApp = false;
     let releasedAt: number | null = null;
-    let snoozeUntil = 0;
+    let keptAt: number | null = null;
     let cardShown = false;
+    let cardShownAt = 0;
 
     const hideCard = () => {
       if (!cardShown) return;
@@ -329,19 +332,18 @@ export function WorkspaceRunner() {
 
     const speech = listen<{ speaker: string; is_partial: boolean }>('transcript-update', ({ payload }) => {
       if (payload.is_partial) return;
-      if (payload.speaker === 'mic') lastMic = Date.now();
-      else lastOther = Date.now();
-      // Someone is talking again: the meeting isn't over after all.
-      hideCard();
+      if (payload.speaker === 'mic') lastMicLine = Date.now();
+      else lastCallLine = Date.now();
     });
 
     const actions = listen<{ action: string; key: string }>('meeting-popup-action', ({ payload }) => {
       if (payload.key !== key) return;
       cardShown = false;
       if (payload.action !== 'stop') {
-        snoozeUntil = Date.now() + 10 * 60_000;
-        // The call app has to be seen on the mic again before its leaving counts a second time.
-        seenOtherApp = false;
+        // Don't ask again for the same reason: the call app has to be seen on the mic and leave again, or
+        // there has to be a fresh 10 minutes of silence.
+        keptAt = Date.now();
+        seenCallApp = false;
         releasedAt = null;
       }
     });
@@ -349,30 +351,48 @@ export function WorkspaceRunner() {
     const check = async () => {
       try {
         const mic = await invoke<{ supported: boolean; in_use: boolean }>('meeting_mic_use');
-        if (mic.supported && mic.in_use) {
-          seenOtherApp = true;
+        callAppActive = mic.supported && mic.in_use;
+        if (callAppActive) {
+          seenCallApp = true;
           releasedAt = null;
-        } else if (mic.supported && seenOtherApp && releasedAt === null) {
+        } else if (mic.supported && seenCallApp && releasedAt === null) {
           releasedAt = Date.now();
         }
       } catch {
-        // No mic signal on this computer; the other signs still work.
+        callAppActive = false;
+      }
+      let lastMicSound = lastMicLine;
+      let lastCallSound = lastCallLine;
+      try {
+        const live = await invoke<{ last_mic_sound: number | null; last_call_sound: number | null }>('meeting_audio_activity');
+        lastMicSound = Math.max(lastMicSound ?? 0, live.last_mic_sound ?? 0) || null;
+        lastCallSound = Math.max(lastCallSound ?? 0, live.last_call_sound ?? 0) || null;
+      } catch {
+        // Older build or no levels: the transcript lines decide.
       }
       const now = Date.now();
-      if (cardShown || now < snoozeUntil) return;
+
+      if (cardShown) {
+        // The call came back (sound from the other side, or the call app took the mic again): not over after all.
+        if (callAppActive || (lastCallSound !== null && lastCallSound > cardShownAt)) hideCard();
+        return;
+      }
       const end = readWorkspace('pendingEvent')?.end;
       const reason = endReason({
         now,
         startedAt,
-        lastMicSpeech: lastMic,
-        lastOtherSpeech: lastOther,
-        seenOtherApp,
-        otherAppReleasedAt: releasedAt,
+        lastMicSound,
+        lastCallSound,
+        callAppActive,
+        seenCallApp,
+        callAppReleasedAt: releasedAt,
         calendarEnd: end ? new Date(end).getTime() : null,
+        keptAt,
         maxHours: readWorkspace('autoStop').maxHours,
       });
       if (!reason) return;
       cardShown = true;
+      cardShownAt = now;
       try {
         await invoke('meeting_popup_show', {
           meeting: {
@@ -387,11 +407,11 @@ export function WorkspaceRunner() {
         });
       } catch {
         cardShown = false;
-        snoozeUntil = Date.now() + 10 * 60_000;
+        keptAt = Date.now();
         void osNotify('Is your meeting over?', `${reason} Minuet is still recording.`);
       }
     };
-    const timer = setInterval(() => void check(), 10_000);
+    const timer = setInterval(() => void check(), 5_000);
 
     return () => {
       clearInterval(timer);
