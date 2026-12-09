@@ -1,6 +1,6 @@
 [package]
 name = "minuet"
-version = "0.3.1"
+version = "0.3.2"
 description = "Minuet: an AI notepad for meetings (fork of Minuet, MIT)"
 authors = ["Yash Vagal"]
 license = "MIT"
