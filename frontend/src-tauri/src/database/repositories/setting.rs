@@ -85,7 +85,8 @@ impl SettingsRepository {
             "ollama" => "ollamaApiKey",
             "groq" => "groqApiKey",
             "openrouter" => "openRouterApiKey",
-            "builtin-ai" => return Ok(()), // No API key needed
+            // Cloudflare keeps its own token in cloud-notes.json (encrypted), not in settings.
+            "builtin-ai" | "minuet-cloud" => return Ok(()), // No API key needed
             _ => {
                 return Err(sqlx::Error::Protocol(
                     format!("Invalid provider: {}", provider).into(),
@@ -123,7 +124,9 @@ impl SettingsRepository {
             "groq" => "groqApiKey",
             "claude" => "anthropicApiKey",
             "openrouter" => "openRouterApiKey",
-            "builtin-ai" => return Ok(None), // No API key needed
+            // Cloudflare keeps its own token in cloud-notes.json (encrypted), not in settings. Without this the
+            // whole model config failed to load and the app fell back to its Ollama default.
+            "builtin-ai" | "minuet-cloud" => return Ok(None), // No API key needed
             _ => {
                 return Err(sqlx::Error::Protocol(
                     format!("Invalid provider: {}", provider).into(),
@@ -249,7 +252,8 @@ impl SettingsRepository {
             "groq" => "groqApiKey",
             "claude" => "anthropicApiKey",
             "openrouter" => "openRouterApiKey",
-            "builtin-ai" => return Ok(()), // No API key needed
+            // Cloudflare keeps its own token in cloud-notes.json (encrypted), not in settings.
+            "builtin-ai" | "minuet-cloud" => return Ok(()), // No API key needed
             _ => {
                 return Err(sqlx::Error::Protocol(
                     format!("Invalid provider: {}", provider).into(),
@@ -344,5 +348,18 @@ impl SettingsRepository {
         .await?;
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn cloudflare_notes_have_no_settings_key_and_load_fine() {
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        assert_eq!(SettingsRepository::get_api_key(&pool, "minuet-cloud").await.unwrap(), None);
+        assert!(SettingsRepository::save_api_key(&pool, "minuet-cloud", "ignored").await.is_ok());
+        assert!(SettingsRepository::get_api_key(&pool, "made-up").await.is_err());
     }
 }
