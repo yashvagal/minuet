@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Copy, FolderOpen, Mic, RefreshCw } from 'lucide-react';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
-import { setResumeTarget } from '@/lib/resumeRecording';
+import { clearJustStopped, setResumeTarget } from '@/lib/resumeRecording';
 import Analytics from '@/lib/analytics';
 import { RetranscribeDialog } from './RetranscribeDialog';
 import { useConfig } from '@/contexts/ConfigContext';
@@ -47,6 +47,7 @@ export function TranscriptButtonGroup({
       setResumeTarget(meetingId, meta?.title || 'Meeting');
       sessionStorage.setItem('autoStartRecording', 'true');
       Analytics.trackButtonClick('resume_recording', 'meeting_details');
+      clearJustStopped();
       toast.success('Recording again', { description: 'It will be added to the end of this meeting, and the notes rewritten.' });
       router.push('/');
     } catch (error) {
@@ -75,7 +76,7 @@ export function TranscriptButtonGroup({
           title={isRecording ? 'Stop the current recording first' : 'Record again and add it to this meeting'}
         >
           <Mic />
-          <span>Resume</span>
+          <span>Keep recording</span>
         </Button>
       )}
       <ButtonGroup>

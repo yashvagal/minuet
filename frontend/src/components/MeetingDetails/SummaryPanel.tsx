@@ -3,6 +3,7 @@
 import { NotesSourceFinder } from './NotesSourceFinder';
 import { ShareLinkButton } from './ShareLinkButton';
 import { AskBar } from './AskBar';
+import { KeepRecordingBanner } from '@/components/KeepRecordingBanner';
 import { MeetingMetaLine } from './MeetingMetaLine';
 import { MeetingSummary, Summary, Transcript } from '@/types';
 import { BlockNoteSummaryView, BlockNoteSummaryViewRef } from '@/components/AISummary/BlockNoteSummaryView';
@@ -254,6 +255,7 @@ export function SummaryPanel({
     <div className="flex-1 min-w-0 flex flex-col bg-white dark:bg-paper overflow-hidden h-full w-full @container">
       {/* Title, when and who, then one row of actions: notes on the left, sharing and asking on the right. */}
       <div className="border-b border-gray-200 px-5 pb-3 pt-5 md:px-8">
+        <KeepRecordingBanner meetingId={meeting.id} className="mb-4" />
         <h1 className="truncate font-display text-[26px] font-extrabold leading-tight tracking-[-0.02em] text-ink" title={meetingTitle}>
           {meetingTitle || 'Untitled meeting'}
         </h1>

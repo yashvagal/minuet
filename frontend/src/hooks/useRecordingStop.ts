@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { useTranscripts } from '@/contexts/TranscriptContext';
 import { adoptLiveSections } from '@/lib/workspace/liveSections';
 import { markAutoNotesPending } from '@/lib/autoNotes';
-import { takeResumeTarget } from '@/lib/resumeRecording';
+import { keepRecordingInto, noteJustStopped, peekResumeTarget, takeKeepRecordingAfterSave, takeResumeTarget } from '@/lib/resumeRecording';
 import { tidyVoicesAfterRecording } from '@/lib/workspace/calendar';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { useRecordingState, RecordingStatus } from '@/contexts/RecordingStateContext';
@@ -345,28 +345,40 @@ export function useRecordingStop(
           // Mark as completed
           setStatus(RecordingStatus.COMPLETED);
 
-          // Show success toast with navigation option
-          toast.success('Recording saved successfully!', {
-            description: `${freshTranscripts.length} transcript segments saved.`,
-            action: {
-              label: 'View Meeting',
-              onClick: () => {
-                router.push(`/meeting-details?id=${meetingId}`);
-                Analytics.trackButtonClick('view_meeting_from_toast', 'recording_complete');
-              }
-            },
-            duration: 10000,
-          });
-
-          // Auto-navigate after a short delay with source parameter
-          setTimeout(() => {
-            router.push(`/meeting-details?id=${meetingId}&source=recording`);
-            clearTranscripts()
-            Analytics.trackPageView('meeting_details');
-
-            // Reset to IDLE after navigation
+          const savedTitle = resume?.title || savedMeetingName || meetingTitle || 'New Meeting';
+          // Stopped by mistake? The meeting page and Home offer Keep recording for the next 20 minutes.
+          noteJustStopped(meetingId, savedTitle);
+          const savedId = meetingId;
+          const keepRecording = () => {
+            clearTranscripts();
             setStatus(RecordingStatus.IDLE);
-          }, 2000);
+            Analytics.trackButtonClick('keep_recording', 'recording_complete');
+            keepRecordingInto(savedId, savedTitle, (path) => router.push(path));
+          };
+
+          if (takeKeepRecordingAfterSave()) {
+            // Keep recording was pressed while this was saving: start again on Home, joined to the same meeting.
+            toast.success('Recording again', { description: `Adding to "${savedTitle}". The notes are rewritten when you stop.` });
+            setTimeout(keepRecording, 300);
+          } else {
+            toast.success('Recording saved', {
+              description: 'Stopped by mistake? Keep recording adds to this same meeting.',
+              action: { label: 'Keep recording', onClick: keepRecording },
+              duration: 10000,
+            });
+
+            // Auto-navigate after a short delay with source parameter
+            setTimeout(() => {
+              // Keep recording was pressed in the toast: a new recording is starting, leave it alone.
+              if (peekResumeTarget()?.id === savedId) return;
+              router.push(`/meeting-details?id=${savedId}&source=recording`);
+              clearTranscripts()
+              Analytics.trackPageView('meeting_details');
+
+              // Reset to IDLE after navigation
+              setStatus(RecordingStatus.IDLE);
+            }, 2000);
+          }
           // Track meeting completion analytics
           try {
             // Calculate meeting duration from transcript timestamps
@@ -420,6 +432,7 @@ export function useRecordingStop(
 
         } catch (saveError) {
           console.error('Failed to save meeting to database:', saveError);
+          takeKeepRecordingAfterSave(); // a Keep recording pressed during this save must not fire on a later one
           setStatus(RecordingStatus.ERROR, saveError instanceof Error ? saveError.message : 'Unknown error');
           toast.error('Failed to save meeting', {
             description: saveError instanceof Error ? saveError.message : 'Unknown error'
@@ -436,6 +449,7 @@ export function useRecordingStop(
       setIsRecordingDisabled(false);
     } catch (error) {
       console.error('Error in handleRecordingStop:', error);
+      takeKeepRecordingAfterSave();
       setStatus(RecordingStatus.ERROR, error instanceof Error ? error.message : 'Unknown error');
       // isRecording already set to false at function start
       setIsRecordingDisabled(false);

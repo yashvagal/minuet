@@ -450,7 +450,7 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
                             disabled={isStopping || isPausing || isResuming || isStartingRecording}
                             aria-label="Stop recording"
                             className={`w-10 h-10 flex items-center justify-center ${isStopping || isPausing || isResuming || isStartingRecording ? 'bg-gray-500' : 'bg-[#D9483B] hover:bg-[#C23B2F]'
-                              } rounded-full text-white transition-colors relative`}
+                              } ml-2 rounded-full text-white transition-colors relative`}
                           >
                             <Square size={16} />
                             {isStopping && (
@@ -461,7 +461,7 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
                           </button>
                         </TooltipTrigger>
                         <TooltipContent>
-                          <p>Stop recording</p>
+                          <p>Stop and save (you can keep recording after)</p>
                         </TooltipContent>
                       </Tooltip>
                     </>

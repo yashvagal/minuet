@@ -88,11 +88,17 @@ export class UpdateService {
   // The update found by the last check, downloaded in the background so installing is just a restart.
   private pending: Update | null = null;
   private readyVersion: string | null = null;
+  private readyRaw: Record<string, unknown> | null = null;
   private preparing: Promise<string | null> | null = null;
 
   /** The version that's downloaded and ready to install, if any. */
   getReadyVersion(): string | null {
     return this.readyVersion;
+  }
+
+  /** The ready release's latest.json entry, for "required" and "minimum_version". */
+  getReadyRaw(): Record<string, unknown> | null {
+    return this.readyRaw;
   }
 
   /**
@@ -114,6 +120,7 @@ export class UpdateService {
       });
       this.pending = update;
       this.readyVersion = update.version;
+      this.readyRaw = update.rawJson ?? null;
       return update.version;
     })();
     try {

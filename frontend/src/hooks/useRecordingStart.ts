@@ -366,6 +366,8 @@ export function useRecordingStart(
           generatedMeetingTitle
         );
         console.log('Backend recording result:', result);
+        // Keep recording (or Resume) pressed just before: this recording joins that meeting.
+        armResumeTarget();
 
         // Update UI state after successful backend start
         // Note: RECORDING status will be set by RecordingStateContext event listener

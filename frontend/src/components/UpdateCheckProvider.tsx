@@ -2,12 +2,14 @@
 
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
-import { toast } from 'sonner';
 
 import { updateService, UpdateInfo } from '@/services/updateService';
 import { getDistribution } from '@/lib/distribution';
 import { UpdateDialog } from './UpdateDialog';
 import { setUpdateDialogCallback } from './UpdateNotification';
+import { UpdateCard, UpdateRequiredScreen } from './updates/UpdatePrompts';
+import { firstSeen, updateRule, type UpdateRule } from '@/lib/updatePolicy';
+import { useRecordingState } from '@/contexts/RecordingStateContext';
 
 interface UpdateCheckContextType {
   updateInfo: UpdateInfo | null;
@@ -21,7 +23,29 @@ interface UpdateCheckContextType {
 
 const UpdateCheckContext = createContext<UpdateCheckContextType | undefined>(undefined);
 
-const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+const CHECK_EVERY_MS = 60 * 60 * 1000;
+const FOCUS_CHECK_MS = 30 * 60 * 1000;
+const LATER_MS = 3 * 60 * 60 * 1000;
+const FAILED_SNOOZE_MS = 60 * 60 * 1000;
+const LATER_KEY = 'minuetUpdateLater';
+const BLOCK_SNOOZE_KEY = 'minuetUpdateBlockSnooze';
+
+function readUntil(key: string, version: string): number {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || 'null') as { version: string; until: number } | null;
+    return saved?.version === version ? saved.until : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeUntil(key: string, version: string, until: number) {
+  try {
+    localStorage.setItem(key, JSON.stringify({ version, until }));
+  } catch {
+    // Without storage, Later lasts until the next launch.
+  }
+}
 
 /** Tells the user through the OS when Minuet is in the background, since it often lives in the tray. */
 async function notifyInBackground(version: string) {
@@ -37,9 +61,11 @@ async function notifyInBackground(version: string) {
 }
 
 /**
- * Finds new versions on start and every 6 hours, downloads them quietly, then tells the user once (a message that
- * stays until dismissed, plus a system notification when Minuet is in the background). The sidebar keeps an
- * "Update ready" button until they install.
+ * Finds new versions on start, every hour and when Minuet comes back to the front, downloads them quietly, then shows
+ * a large card until the user updates (Later hides it for 3 hours) plus a system notification when Minuet is in the
+ * background. The sidebar keeps an "Update to X" button. When the release is marked required, or the update has been
+ * ignored for two days, a full-window screen asks for the update before Minuet can be used again (never while
+ * recording).
  */
 export function UpdateCheckProvider({ children }: { children: React.ReactNode }) {
   const [showDialog, setShowDialog] = useState(false);
@@ -48,6 +74,11 @@ export function UpdateCheckProvider({ children }: { children: React.ReactNode })
   const [isChecking, setIsChecking] = useState(false);
   const announced = useRef<string | null>(null);
   const lastCheck = useRef(0);
+  const [rule, setRule] = useState<UpdateRule>({ block: false, reason: null, requiredAt: null });
+  const [laterUntil, setLaterUntil] = useState(0);
+  const [blockSnoozedUntil, setBlockSnoozedUntil] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const { isRecording } = useRecordingState();
 
   const handleShowDialog = useCallback(() => setShowDialog(true), []);
 
@@ -62,14 +93,12 @@ export function UpdateCheckProvider({ children }: { children: React.ReactNode })
       const currentVersion = await getVersion();
       setUpdateInfo({ available: true, currentVersion, version });
       setReadyVersion(version);
+      const seen = firstSeen(version, currentVersion);
+      setRule(updateRule({ current: currentVersion, ready: version, raw: updateService.getReadyRaw(), firstSeenAt: seen, now: Date.now() }));
+      setLaterUntil(readUntil(LATER_KEY, version));
+      setBlockSnoozedUntil(readUntil(BLOCK_SNOOZE_KEY, version));
       if (announced.current !== version) {
         announced.current = version;
-        toast(`Minuet ${version} is ready`, {
-          id: 'minuet-update',
-          description: 'Restart to update. Your meetings and settings stay as they are.',
-          duration: Infinity,
-          action: { label: 'Update and restart', onClick: () => setShowDialog(true) },
-        });
         void notifyInBackground(version);
       }
       return version;
@@ -87,15 +116,45 @@ export function UpdateCheckProvider({ children }: { children: React.ReactNode })
     return () => setUpdateDialogCallback(() => {});
   }, [handleShowDialog]);
 
-  // On start (after things settle) and every 6 hours: Minuet starts with the computer and lives in the tray.
+  // On start (after things settle), every hour, and when Minuet comes back to the front after 30 minutes: it starts
+  // with the computer and lives in the tray, so a new version should reach people the same day.
   useEffect(() => {
     const first = window.setTimeout(() => void checkForUpdates(true).catch(() => null), 15_000);
     const timer = window.setInterval(() => void checkForUpdates(false), CHECK_EVERY_MS);
+    const onFocus = () => {
+      if (Date.now() - lastCheck.current > FOCUS_CHECK_MS) void checkForUpdates(true).catch(() => null);
+    };
+    window.addEventListener('focus', onFocus);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
     };
   }, [checkForUpdates]);
+
+  // The two-day deadline and Later both run out on their own; look again every minute.
+  useEffect(() => {
+    const tick = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(tick);
+  }, []);
+  const required = !!readyVersion && (rule.block || (rule.requiredAt !== null && now >= rule.requiredAt));
+  const reason = rule.reason ?? 'waited';
+  const blocking = required && !isRecording && now >= blockSnoozedUntil;
+  const showCard = !!readyVersion && !blocking && !showDialog && now >= laterUntil;
+
+  const later = useCallback(() => {
+    if (!readyVersion) return;
+    const until = Date.now() + LATER_MS;
+    writeUntil(LATER_KEY, readyVersion, until);
+    setLaterUntil(until);
+  }, [readyVersion]);
+
+  const snoozeBlock = useCallback(() => {
+    if (!readyVersion) return;
+    const until = Date.now() + FAILED_SNOOZE_MS;
+    writeUntil(BLOCK_SNOOZE_KEY, readyVersion, until);
+    setBlockSnoozedUntil(until);
+  }, [readyVersion]);
 
   // Tray menu: "Check for updates" (or "Install update" when one is ready).
   useEffect(() => {
@@ -110,6 +169,10 @@ export function UpdateCheckProvider({ children }: { children: React.ReactNode })
     <UpdateCheckContext.Provider value={{ updateInfo, readyVersion, isChecking, checkForUpdates, showUpdateDialog: handleShowDialog }}>
       {children}
       <UpdateDialog open={showDialog} onOpenChange={setShowDialog} updateInfo={updateInfo} />
+      {showCard && readyVersion && (
+        <UpdateCard version={readyVersion} requiredAt={rule.reason === 'required' ? null : rule.requiredAt} recording={isRecording} onLater={later} />
+      )}
+      {blocking && readyVersion && <UpdateRequiredScreen version={readyVersion} reason={reason} onSnooze={snoozeBlock} />}
     </UpdateCheckContext.Provider>
   );
 }

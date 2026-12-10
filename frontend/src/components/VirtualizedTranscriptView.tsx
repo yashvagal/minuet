@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useRef, useReducer, startTransition, useEffect, useState, memo } from "react";
 import { UpcomingMeetings } from '@/components/workspace/UpcomingMeetings';
+import { KeepRecordingBanner } from '@/components/KeepRecordingBanner';
 import { RecentNotes } from '@/components/workspace/RecentNotes';
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useAutoScroll } from "@/hooks/useAutoScroll";
@@ -340,6 +341,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                         </>
                     ) : (
                         <div className="mx-auto w-full max-w-xl text-left">
+                            <KeepRecordingBanner className="mb-8 mt-8" />
                             <h1 className="text-center font-display text-[40px] font-extrabold leading-[1] tracking-[-0.04em] text-ink">Ready when <span className="mn-highlight whitespace-nowrap">you are</span></h1>
                             <p className="mt-3 mb-8 text-center text-[15px] text-gray-600 [text-wrap:balance]">Press record, start notes from a meeting, or open a recent one.</p>
                             <UpcomingMeetings days={3} limit={6} />

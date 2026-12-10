@@ -396,3 +396,6 @@ html.dark .bn-root[data-color-scheme] {
 /* Notes: when a meeting has your own typed notes, the AI's additions read a step lighter than your lines. */
 .mn-has-mine .bn-block-content { color: rgb(var(--c-gray-700)); }
 ::highlight(mn-mine) { color: rgb(var(--c-ink)); text-decoration: underline 1.5px #E0B24A; text-underline-offset: 4px; }
+
+/* While the update-required screen is up, toasts that open later can't sit on top of it or be clicked. */
+.mn-update-blocking [data-sonner-toaster] { display: none !important; }
