@@ -17,9 +17,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    # windows-latest is now the Visual Studio 2026 image, where llama.cpp's Vulkan shader generator fails to build
-    # (vulkan-shaders-gen install step, "cannot find the batch label specified - VCEnd"). Pinned to windows-2022 (VS 2022; windows-2025 also moved to VS 2026).
-    runs-on: windows-2022
+    runs-on: windows-latest
     timeout-minutes: 150
     env:
       HAS_AZURE_SIGNING: ${{ secrets.AZURE_CODESIGN_ENDPOINT != '' }}
@@ -76,8 +74,7 @@ jobs:
       # Processor copy first, then the Vulkan copy (same target folder, so the cache covers both). The processor
       # copy goes in the installer; the Vulkan copy is gzipped for downloads.studiko.app and its SHA-256 is handed
       # to the app build (MINUET_GPU_HELPER_SHA256), so the app only runs that exact file.
-      # Built in C:\h: under target\release the Vulkan shader generator's nested CMake build passes the 255
-      # character path limit cl.exe can handle and fails ("cannot find the batch label specified - VCEnd").
+      # Built in C:\h to keep llama.cpp's nested CMake paths short.
       - name: Build both llama-helper copies
         run: |
           $env:CARGO_TARGET_DIR = "C:\h"
@@ -86,7 +83,14 @@ jobs:
           cargo build --release --manifest-path llama-helper/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw "llama-helper (processor) build failed" }
           Copy-Item C:/h/release/llama-helper.exe "frontend/src-tauri/binaries/llama-helper-$triple.exe"
+          # On a fresh build, llama.cpp's nested Vulkan shader generator project can run its install step before
+          # its configure step has finished (MSBuild runs the steps in parallel), failing with "Not a file:
+          # ...cmake_install.cmake". The second run finds the configured project and goes through.
           cargo build --release --manifest-path llama-helper/Cargo.toml --features vulkan
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "Vulkan engine build failed once; trying again"
+            cargo build --release --manifest-path llama-helper/Cargo.toml --features vulkan
+          }
           if ($LASTEXITCODE -ne 0) { throw "llama-helper (graphics card) build failed" }
           New-Item -ItemType Directory -Force target/gpu-helper | Out-Null
           Copy-Item C:/h/release/llama-helper.exe target/gpu-helper/llama-helper-gpu.exe
