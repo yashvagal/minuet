@@ -1,20 +1,20 @@
 {
   "name": "Meeting Notes",
-  "description": "Notes grouped by topic with who said what, the numbers and names exactly as said, decisions, and next steps owned by a person.",
+  "description": "Notes grouped by topic with the numbers and names exactly as said, decisions, and next steps owned by a person.",
   "sections": [
     {
       "title": "Notes",
-      "instruction": "Group the conversation into topics in the order they came up, as many as the meeting needs (a short call may have 2, a two-hour meeting 6-10). For each topic write a line `### <topic name>` followed by bullets. Start a bullet with the person's name and a colon when it is their view, update, intel, recommendation or correction (for example `- Yulia: don't build an EDC; Medidata has about 60% of the market`). Use indented sub-bullets for the parts of a list, model, option set or example, and to give the reason someone gave. Keep names, roles, organizations, products, numbers, percentages, prices, dates and terminology exactly as said, including any correction someone made to a term and what it should be called instead. Capture what was proposed and who preferred which option. Skip small talk, greetings and screen-sharing or tech trouble",
+      "instruction": "Group the conversation into topics in the order they came up, as many as the meeting needs (a short call may have 2, a two-hour meeting 6-10). For each topic write a line `### <topic name>` followed by bullets. Write the bullets as plain statements of what was said; do not start every bullet with a speaker's name. Name the person only when who said it matters: a commitment, a disagreement, a recommendation or a view that differs from the others (for example `- Yulia advised against building an EDC: Medidata has about 60% of the market`). Use indented sub-bullets for the parts of a list, model, option set or example, and to give the reason someone gave. Keep names, roles, organizations, products, numbers, percentages, prices, dates and terminology exactly as said, including any correction someone made to a term and what it should be called instead. Capture what was proposed and who preferred which option. Skip small talk, greetings and screen-sharing or tech trouble",
       "format": "string"
     },
     {
       "title": "People",
-      "instruction": "One bullet per person other than the user who spoke or was discussed in detail: name, role and organization, then the background they shared (years, past roles, companies, what they are working on now). Use the spellings from the context. Treat one person called by a nickname or short form (for example Titi for Titilope) as one person. Write None if no one else spoke",
+      "instruction": "One bullet per person other than the user who spoke or was discussed in detail: name, role and organization, then the background they shared (years, past roles, companies, what they are working on now). Use the spellings from the context. Treat one person called by a nickname or short form (for example Titi for Titilope) as one person. Leave this section out if no one else spoke",
       "format": "list"
     },
     {
       "title": "Decisions",
-      "instruction": "Only decisions everyone in the meeting clearly agreed to, each with who agreed and any condition. A suggestion, an idea or something someone plans to look into is not a decision. If nothing was clearly decided, write None",
+      "instruction": "Only decisions everyone in the meeting clearly agreed to, each with who agreed and any condition. A suggestion, an idea or something someone plans to look into is not a decision. If nothing was clearly decided, leave this section out",
       "format": "list"
     },
     {

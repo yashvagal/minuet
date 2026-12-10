@@ -239,18 +239,39 @@ pub fn summary_markdown_from_result(raw: &str) -> Option<String> {
 pub fn extract_action_items(md: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut inside = false;
+    let mut section_level = 0usize;
     let mut table_header_seen = false;
+    // Indent of the section's top-level bullets; deeper bullets are the reason or detail under a task, not tasks.
+    let mut top_indent: Option<usize> = None;
     for line in md.lines() {
         let t = line.trim();
         let is_heading = t.starts_with('#') || (t.starts_with("**") && t.ends_with("**") && t.len() > 4);
         if is_heading {
+            let level = if t.starts_with('#') { t.chars().take_while(|&c| c == '#').count() } else { 7 };
             let h = t.trim_start_matches('#').trim_matches('*').trim().to_lowercase();
-            inside = h.contains("action item") || h.contains("next step") || h.contains("to-do") || h.contains("todo") || h.contains("follow-up") || h.contains("follow up");
+            let is_tasks = h.contains("action item") || h.contains("next step") || h.contains("to-do") || h.contains("todo") || h.contains("follow-up") || h.contains("follow up");
+            if is_tasks {
+                inside = true;
+                section_level = level;
+            } else if inside && level > section_level {
+                // A per-person sub-heading inside Next steps (for example `### Yash`) stays in the section.
+            } else {
+                inside = false;
+            }
             table_header_seen = false;
+            top_indent = None;
             continue;
         }
         if !inside || t.is_empty() {
             continue;
+        }
+        let indent = line.len() - line.trim_start().len();
+        if !t.starts_with('|') {
+            match top_indent {
+                Some(top) if indent > top => continue,
+                Some(_) => {}
+                None => top_indent = Some(indent),
+            }
         }
         if t.starts_with('|') {
             let cells: Vec<&str> = t.trim_matches('|').split('|').map(str::trim).collect();
@@ -648,6 +669,14 @@ mod tests {
     fn action_items_from_bullets_and_checkboxes() {
         let md = "## Summary\nWe talked.\n\n## Action Items\n- [ ] **Yash** to send the deck\n* Mike books the venue\n1. Follow up with Kurt\n- None\n\n## Decisions\n- Ship Friday";
         assert_eq!(extract_action_items(md), vec!["Yash to send the deck", "Mike books the venue", "Follow up with Kurt"]);
+    }
+
+    #[test]
+    fn action_items_skip_the_reason_lines_under_each_task() {
+        let md = "## Next steps\n- **Yash**: send Gokul the Twilio credits form (Friday)\n  - To unblock the pilot\n    - more detail\n- **David**: intro to Phase Forward\n## Notes\n- not a task\n";
+        assert_eq!(extract_action_items(md), vec!["Yash: send Gokul the Twilio credits form (Friday)", "David: intro to Phase Forward"]);
+        let by_person = "## Next steps\n### Yash\n- Send the deck\n  - why\n### Lisa\n- Book a demo\n## Decisions\n- Go\n";
+        assert_eq!(extract_action_items(by_person), vec!["Send the deck", "Book a demo"]);
     }
 
     #[test]

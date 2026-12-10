@@ -16,6 +16,17 @@ fn valid_name(s: &str) -> bool {
     !t.is_empty() && t.chars().count() <= 60 && !t.chars().any(|c| c.is_control())
 }
 
+/// The meeting is saved when the recording stops, so its start is the save time minus how far into the recording
+/// the last line ended. Exports and the meeting list then show when the meeting began, not when it ended.
+fn started_at(now: chrono::DateTime<Utc>, transcripts: &[TranscriptSegment]) -> chrono::DateTime<Utc> {
+    let last_end = transcripts
+        .iter()
+        .filter_map(|t| t.audio_end_time)
+        .filter(|s| s.is_finite() && *s > 0.0 && *s < 24.0 * 3600.0)
+        .fold(0.0f64, f64::max);
+    now - chrono::Duration::milliseconds((last_end * 1000.0) as i64)
+}
+
 impl TranscriptsRepository {
     /// Saves a new meeting and its associated transcript segments.
     /// This function uses a transaction to ensure that either both the meeting
@@ -52,6 +63,7 @@ impl TranscriptsRepository {
         let mut transaction = conn.begin().await?;
 
         let now = Utc::now();
+        let started = started_at(now, transcripts);
 
         // 1. Create the new meeting
         let result = sqlx::query(
@@ -59,7 +71,7 @@ impl TranscriptsRepository {
         )
         .bind(&meeting_id)
         .bind(meeting_title)
-        .bind(now)
+        .bind(started)
         .bind(now)
         .bind(&folder_path)
         .execute(&mut *transaction)
@@ -282,6 +294,15 @@ mod append_tests {
         };
         assert_eq!(speakers(named).await, vec![Some("mic".into()), Some("Gokul".into()), None]);
         assert_eq!(speakers(plain).await, vec![Some("mic".into()), None, None]);
+    }
+
+    #[test]
+    fn a_meeting_starts_when_its_recording_began() {
+        let now = chrono::DateTime::parse_from_rfc3339("2026-12-09T18:53:00Z").unwrap().with_timezone(&Utc);
+        let lines = [seg("a", 0.0, 5.0, "mic"), seg("b", 2860.0, 2880.0, "system")];
+        assert_eq!(started_at(now, &lines).to_rfc3339(), "2026-12-09T18:05:00+00:00");
+        assert_eq!(started_at(now, &[]), now);
+        assert_eq!(started_at(now, &[seg("bad", 0.0, f64::NAN, "mic")]), now);
     }
 
     #[tokio::test]

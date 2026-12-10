@@ -165,6 +165,16 @@ export async function noteStyleExamples(meetingId: string, provider: string | nu
     .map((e) => cutAtLine(e.markdown.trim(), 1800));
 }
 
+const TITLE_FILLER = new Set(
+  'call meeting sync chat intro introduction catch catchup check weekly daily monthly quarterly standup stand review planning kickoff kick update demo discussion session mentorship onboarding interview follow and with the for x vs re'.split(' ')
+);
+
+/** Names and terms in a meeting title ("Lisa x Nightingale" gives Lisa, Nightingale), to spell exactly. */
+export function titleTerms(title: string): string[] {
+  const words = title.match(/\p{Lu}[\p{L}\p{N}'&.-]+/gu) ?? [];
+  return Array.from(new Set(words.map((w) => w.replace(/[.'-]+$/, '')).filter((w) => w.length > 2 && !TITLE_FILLER.has(w.toLowerCase()))));
+}
+
 /**
  * Context for the main notes pass: who "Me" is, who was invited (from the calendar event the meeting
  * was started from), and the names and terms to spell exactly. Without it a local model guesses names
@@ -179,26 +189,33 @@ export async function summaryContext(
   const p = readWorkspace('profile');
   const link = readWorkspace('meetingLinks')[meetingId];
   const others = (link?.attendees ?? []).filter((a) => !a.self);
+  // Without a profile name, the calendar invite still says who the user is.
+  const myName = p.name?.trim() || link?.attendees.find((a) => a.self)?.name?.trim() || '';
+  const titleWords = titleTerms(link?.title ?? title);
   const spellings = new Set<string>([...(await dictionaryTerms())]);
-  if (p.name) spellings.add(p.name);
+  if (myName) spellings.add(myName);
+  for (const w of titleWords) spellings.add(w);
   if (p.company) spellings.add(p.company);
   for (const a of others) if (a.name) spellings.add(a.name);
   const heardNames = options.transcript
     ? possibleMishearings(options.transcript, [
-        ...(p.name ? [p.name] : []),
+        ...(myName ? [myName] : []),
+        ...titleWords,
         ...others.map((a) => a.name ?? '').filter(Boolean),
         ...Array.from(spellings).filter((t) => /^\p{Lu}[\p{L}'-]{2,}$/u.test(t)),
       ])
     : [];
   const examples = await noteStyleExamples(meetingId, options.provider ?? null);
-  const me = p.name ? `${p.name}${p.role || p.company ? ` (${[p.role, p.company].filter(Boolean).join(', ')})` : ''}` : null;
+  const me = myName ? `${myName}${p.role || p.company ? ` (${[p.role, p.company].filter(Boolean).join(', ')})` : ''}` : null;
   const lines = [
     'Context from Minuet (use it; do not repeat it in the notes):',
     `- Meeting title: ${link?.title ?? title}`,
-    me && `- "Me" in the transcript is ${me}. Write their name, not "Me" or a company, as the owner of their tasks.`,
+    me
+      ? `- "Me" in the transcript is always ${me}, the person who recorded this meeting. Never credit a "Me" line to anyone else, even someone named in the meeting title. Write ${myName}, not "Me" or a company, as the owner of their tasks.`
+      : '- "Me" in the transcript is always the person who recorded this meeting (the user). Never credit a "Me" line to anyone else, even someone named in the meeting title. Call them "You" in the notes and make them the owner of the tasks they took on.',
     others.length &&
       `- Invited from the calendar: ${others.map((a) => (a.name ? `${a.name} <${a.email}>` : a.email)).join('; ')}. "Them" lines are these people; speaker labels are approximate.`,
-    '- Lines marked "Speaker 1", "Speaker 2" and so on are different voices on the call, told apart by sound. Use a real name for one only when the transcript or the invite makes it clear who it is.',
+    '- Lines marked "Speaker 1", "Speaker 2" and so on are different voices on the call, told apart by sound. Never write these labels in the notes. Work out who each is from the invite, the title, introductions, names people use for each other, and what they say about their own role or company; if that stays unclear, describe them by role ("the investor") instead of guessing a name.',
     spellings.size && `- Spell these names and terms exactly as written: ${Array.from(spellings).slice(0, 120).join(', ')}.`,
     p.about && `- About ${p.name || 'the user'}: ${p.about}`,
     link?.calla?.answers.length &&

@@ -748,20 +748,66 @@ impl SpeakerTracker {
         }
     }
 
-    fn speaker_for(&self, start_ms: f64, end_ms: f64) -> DeviceType {
-        let (mut mic, mut system) = (0.0f64, 0.0f64);
-        for &(w_start, w_end, m, sy) in &self.windows {
-            if w_end <= start_ms || w_start >= end_ms {
-                continue;
+    /// Fewer active windows than this (one second of speech) and a side has no usual level yet.
+    const MIN_ACTIVE_WINDOWS: usize = 20;
+    /// The other side counts as talking when its call audio is at least this share of its usual speech level.
+    const SYSTEM_ACTIVE: f64 = 0.25;
+
+    /// Each side's usual speaking level (power per ms, the 90th percentile of its windows with speech), from the
+    /// last few minutes. Without headphones the mic also hears the speakers, and mic boost can make that echo
+    /// louder than the call audio itself, so loudness alone calls the other person "Me". Compared against its own
+    /// usual level, the user's voice is near 1 on the mic while the echo is well below it, and the call audio is
+    /// near 1 whenever the other side talks.
+    fn usual_levels(&self) -> (Option<f64>, Option<f64>) {
+        fn level(mut powers: Vec<f64>) -> Option<f64> {
+            if powers.len() < SpeakerTracker::MIN_ACTIVE_WINDOWS {
+                return None;
             }
-            mic += m;
-            system += sy;
+            powers.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            let floor = powers[powers.len() / 10];
+            let active: Vec<f64> = powers.into_iter().filter(|&p| p > (floor * 8.0).max(1e-9)).collect();
+            if active.len() < SpeakerTracker::MIN_ACTIVE_WINDOWS {
+                return None;
+            }
+            Some(active[(active.len() * 9 / 10).min(active.len() - 1)])
+        }
+        let per_ms = |e: f64, s: f64, end: f64| e / (end - s).max(1e-3);
+        let mic = self.windows.iter().map(|&(s, e, m, _)| per_ms(m, s, e)).collect();
+        let system = self.windows.iter().map(|&(s, e, _, sy)| per_ms(sy, s, e)).collect();
+        (level(mic), level(system))
+    }
+
+    /// Me or Them for a stretch with this much mic and system energy over `span_ms`.
+    fn label(mic: f64, system: f64, span_ms: f64, levels: (Option<f64>, Option<f64>)) -> DeviceType {
+        if let (Some(mic_level), Some(system_level)) = levels {
+            let span = span_ms.max(1e-3);
+            let mic_share = mic / span / mic_level;
+            let system_share = system / span / system_level;
+            if mic_share > system_share * Self::MIC_MARGIN {
+                return DeviceType::Microphone;
+            }
+            if system_share >= Self::SYSTEM_ACTIVE {
+                return DeviceType::System;
+            }
         }
         if mic > system * Self::MIC_MARGIN {
             DeviceType::Microphone
         } else {
             DeviceType::System
         }
+    }
+
+    fn speaker_for(&self, start_ms: f64, end_ms: f64) -> DeviceType {
+        let (mut mic, mut system, mut span) = (0.0f64, 0.0f64, 0.0f64);
+        for &(w_start, w_end, m, sy) in &self.windows {
+            if w_end <= start_ms || w_start >= end_ms {
+                continue;
+            }
+            mic += m;
+            system += sy;
+            span += w_end - w_start;
+        }
+        Self::label(mic, system, span, self.usual_levels())
     }
 
     /// Bins used to find where the speaker changes inside one VAD segment.
@@ -777,25 +823,21 @@ impl SpeakerTracker {
             return vec![(start_ms, end_ms, self.speaker_for(start_ms, end_ms))];
         }
         // Label each bin; silent bins take the label before them.
+        let levels = self.usual_levels();
         let mut labels: Vec<(f64, f64, Option<DeviceType>)> = Vec::new();
         let mut t = start_ms;
         while t < end_ms {
             let bin_end = (t + Self::BIN_MS).min(end_ms);
-            let (mut mic, mut system) = (0.0f64, 0.0f64);
+            let (mut mic, mut system, mut span) = (0.0f64, 0.0f64, 0.0f64);
             for &(w_start, w_end, m, sy) in &self.windows {
                 if w_end <= t || w_start >= bin_end {
                     continue;
                 }
                 mic += m;
                 system += sy;
+                span += w_end - w_start;
             }
-            let label = if mic + system < 1e-6 {
-                None
-            } else if mic > system * Self::MIC_MARGIN {
-                Some(DeviceType::Microphone)
-            } else {
-                Some(DeviceType::System)
-            };
+            let label = if mic + system < 1e-6 { None } else { Some(Self::label(mic, system, span, levels)) };
             labels.push((t, bin_end, label));
             t = bin_end;
         }
@@ -1268,6 +1310,47 @@ mod tests {
         // Echo of the other side in the mic, without headphones, still counts as them.
         tracker.record(&vec![0.2f32; 4800], &vec![0.2f32; 4800], 48000);
         assert_eq!(tracker.speaker_for(200.0, 300.0), DeviceType::System);
+    }
+
+    #[test]
+    fn echo_from_laptop_speakers_is_them_even_when_louder_than_the_call_audio() {
+        let mut tracker = SpeakerTracker::new();
+        let w = 2400; // 50 ms windows
+        // 4 s of the user talking (mic 0.5, call silent), then 4 s of the other side: the call audio is 0.2 and
+        // the mic hears it through the speakers at 0.3 (mic boost), louder than the call audio itself.
+        for _ in 0..40 { tracker.record(&vec![0.002f32; w], &vec![0.0005f32; w], 48000); } // 2 s of pauses
+        for _ in 0..80 { tracker.record(&vec![0.5f32; w], &vec![0.001f32; w], 48000); }
+        for _ in 0..80 { tracker.record(&vec![0.3f32; w], &vec![0.2f32; w], 48000); }
+        assert_eq!(tracker.speaker_for(2000.0, 6000.0), DeviceType::Microphone);
+        assert_eq!(tracker.speaker_for(6000.0, 10_000.0), DeviceType::System, "echo must not become Me");
+        // Loudness alone would have said Me.
+        assert_eq!(SpeakerTracker::label(0.09, 0.04, 1.0, (None, None)), DeviceType::Microphone);
+    }
+
+    #[test]
+    fn a_user_who_mostly_listens_still_gets_their_own_lines() {
+        let mut tracker = SpeakerTracker::new();
+        let w = 2400;
+        for _ in 0..40 { tracker.record(&vec![0.002f32; w], &vec![0.0005f32; w], 48000); } // 2 s of pauses
+        for _ in 0..200 { tracker.record(&vec![0.3f32; w], &vec![0.2f32; w], 48000); } // 10 s of them (with echo)
+        for _ in 0..30 { tracker.record(&vec![0.6f32; w], &vec![0.001f32; w], 48000); } // 1.5 s of the user
+        assert_eq!(tracker.speaker_for(2000.0, 12_000.0), DeviceType::System);
+        assert_eq!(tracker.speaker_for(12_000.0, 13_500.0), DeviceType::Microphone);
+        // A user who barely speaks: their usual level is the echo's, and the echo still stays Them.
+        let mut quiet = SpeakerTracker::new();
+        for _ in 0..40 { quiet.record(&vec![0.002f32; w], &vec![0.0005f32; w], 48000); }
+        for _ in 0..200 { quiet.record(&vec![0.3f32; w], &vec![0.2f32; w], 48000); }
+        assert_eq!(quiet.speaker_for(2000.0, 12_000.0), DeviceType::System);
+    }
+
+    #[test]
+    fn with_headphones_nothing_changes() {
+        let mut tracker = SpeakerTracker::new();
+        let w = 2400;
+        for _ in 0..60 { tracker.record(&vec![0.4f32; w], &vec![0.0005f32; w], 48000); }
+        for _ in 0..60 { tracker.record(&vec![0.0005f32; w], &vec![0.3f32; w], 48000); }
+        assert_eq!(tracker.speaker_for(0.0, 3000.0), DeviceType::Microphone);
+        assert_eq!(tracker.speaker_for(3000.0, 6000.0), DeviceType::System);
     }
 
     #[test]
