@@ -18,8 +18,8 @@ concurrency:
 jobs:
   build:
     # windows-latest is now the Visual Studio 2026 image, where llama.cpp's Vulkan shader generator fails to build
-    # (vulkan-shaders-gen install step, "cannot find the batch label specified - VCEnd"). Pinned to the VS 2022 image.
-    runs-on: windows-2025
+    # (vulkan-shaders-gen install step, "cannot find the batch label specified - VCEnd"). Pinned to windows-2022 (VS 2022; windows-2025 also moved to VS 2026).
+    runs-on: windows-2022
     timeout-minutes: 150
     env:
       HAS_AZURE_SIGNING: ${{ secrets.AZURE_CODESIGN_ENDPOINT != '' }}
