@@ -30,7 +30,7 @@ if (-not (Test-Path (Join-Path $stage "minuet.exe"))) { throw "minuet.exe missin
 
 $assets = Join-Path $stage "Assets"
 New-Item -ItemType Directory -Force $assets | Out-Null
-foreach ($f in "StoreLogo.png", "Square44x44Logo.png", "Square71x71Logo.png", "Square150x150Logo.png", "Square310x310Logo.png") {
+foreach ($f in "StoreLogo.png", "Square44x44Logo.png", "Square71x71Logo.png", "Square150x150Logo.png") {
   Copy-Item (Join-Path $root "frontend/src-tauri/icons/$f") (Join-Path $assets $f)
 }
 (Get-Content (Join-Path $root "packaging/msix/AppxManifest.xml") -Raw).Replace("__VERSION__", $msixVersion) |
