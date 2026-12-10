@@ -11,6 +11,11 @@ fn valid_live_speaker(s: &str) -> bool {
     s == "mic" || s == "system" || s.strip_prefix("system:").map(|n| !n.is_empty() && n.len() <= 2 && n.bytes().all(|b| b.is_ascii_digit())).unwrap_or(false)
 }
 
+fn valid_name(s: &str) -> bool {
+    let t = s.trim();
+    !t.is_empty() && t.chars().count() <= 60 && !t.chars().any(|c| c.is_control())
+}
+
 impl TranscriptsRepository {
     /// Saves a new meeting and its associated transcript segments.
     /// This function uses a transaction to ensure that either both the meeting
@@ -20,6 +25,26 @@ impl TranscriptsRepository {
         meeting_title: &str,
         transcripts: &[TranscriptSegment],
         folder_path: Option<String>,
+    ) -> Result<String, SqlxError> {
+        Self::save_with_speakers(pool, meeting_title, transcripts, folder_path, false).await
+    }
+
+    /// Saves a meeting whose lines already carry people's names (Rondo live captions know exactly who spoke), so
+    /// a speaker may be "mic", a live label, or a plain name.
+    pub async fn save_named_transcript(
+        pool: &SqlitePool,
+        meeting_title: &str,
+        transcripts: &[TranscriptSegment],
+    ) -> Result<String, SqlxError> {
+        Self::save_with_speakers(pool, meeting_title, transcripts, None, true).await
+    }
+
+    async fn save_with_speakers(
+        pool: &SqlitePool,
+        meeting_title: &str,
+        transcripts: &[TranscriptSegment],
+        folder_path: Option<String>,
+        allow_names: bool,
     ) -> Result<String, SqlxError> {
         let meeting_id = format!("meeting-{}", Uuid::new_v4());
 
@@ -62,7 +87,7 @@ impl TranscriptsRepository {
             .bind(segment.audio_start_time)
             .bind(segment.audio_end_time)
             .bind(segment.duration)
-            .bind(segment.speaker.as_deref().filter(|s| valid_live_speaker(s)))
+            .bind(segment.speaker.as_deref().filter(|s| valid_live_speaker(s) || (allow_names && valid_name(s))))
             .execute(&mut *transaction)
             .await;
 
@@ -236,6 +261,27 @@ mod append_tests {
             duration: Some(end - start),
             speaker: Some(speaker.into()),
         }
+    }
+
+    #[tokio::test]
+    async fn rondo_calls_keep_peoples_names_but_ordinary_saves_do_not() {
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        sqlx::query("CREATE TABLE meetings (id TEXT PRIMARY KEY, title TEXT, created_at TEXT, updated_at TEXT, folder_path TEXT, deleted_at TEXT)")
+            .execute(&pool).await.unwrap();
+        sqlx::query("CREATE TABLE transcripts (id TEXT PRIMARY KEY, meeting_id TEXT, transcript TEXT, timestamp TEXT, audio_start_time REAL, audio_end_time REAL, duration REAL, speaker TEXT)")
+            .execute(&pool).await.unwrap();
+        let lines = [seg("hi", 0.0, 1.0, "mic"), seg("hey", 1.0, 2.0, "Gokul"), seg("x", 2.0, 3.0, "bad\nname")];
+        let named = TranscriptsRepository::save_named_transcript(&pool, "Rondo call", &lines).await.unwrap();
+        let plain = TranscriptsRepository::save_transcript(&pool, "Local", &lines, None).await.unwrap();
+        let speakers = |id: String| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query_scalar::<_, Option<String>>("SELECT speaker FROM transcripts WHERE meeting_id = ? ORDER BY audio_start_time")
+                    .bind(id).fetch_all(&pool).await.unwrap()
+            }
+        };
+        assert_eq!(speakers(named).await, vec![Some("mic".into()), Some("Gokul".into()), None]);
+        assert_eq!(speakers(plain).await, vec![Some("mic".into()), None, None]);
     }
 
     #[tokio::test]

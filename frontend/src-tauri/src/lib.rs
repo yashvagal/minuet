@@ -57,6 +57,7 @@ pub mod integrations;
 pub mod meeting_popup;
 pub mod import_meetings;
 pub mod report;
+pub mod rondo_tap;
 pub mod meeting_end;
 pub mod autostart;
 pub mod license;
@@ -462,18 +463,17 @@ pub fn run() {
 
     #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
     {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
-            log_info!(
-                "Second app instance requested with args: {:?}, cwd: {:?}",
-                args,
-                cwd
-            );
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // Never log the arguments: a Rondo captions link carries a secret key. The deep-link plugin picks the
+            // minuet:// link out of them (single-instance "deep-link" feature) and calls on_open_url below.
+            log_info!("Second app instance requested ({} args)", args.len());
 
             tray::focus_main_window(app);
         }));
     }
 
     builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
@@ -491,6 +491,31 @@ pub fn run() {
         .manage(audio::init_system_audio_state())
         .manage(summary::summary_engine::ModelManagerState(Arc::new(tokio::sync::Mutex::new(None))))
         .setup(|_app| {
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                // Windows and Linux register minuet:// at install time; this makes it work from a dev build too.
+                #[cfg(all(debug_assertions, any(windows, target_os = "linux")))]
+                if let Err(e) = _app.deep_link().register_all() {
+                    log::warn!("Could not register minuet:// links: {e}");
+                }
+                let handle = _app.handle().clone();
+                _app.deep_link().on_open_url(move |event| {
+                    for url in event.urls() {
+                        rondo_tap::handle_deep_link(&handle, url.as_str());
+                    }
+                });
+                // Minuet started by a link (it wasn't running yet).
+                if let Ok(Some(urls)) = _app.deep_link().get_current() {
+                    let handle = _app.handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        // Give the window a moment to load so it hears the request.
+                        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                        for url in urls {
+                            rondo_tap::handle_deep_link(&handle, url.as_str());
+                        }
+                    });
+                }
+            }
             #[cfg(target_os = "windows")]
             match _app.path().resolve(
                 "onnxruntime.dll",
@@ -852,6 +877,12 @@ pub fn run() {
             report::coach_meeting,
             meeting_end::meeting_mic_use,
             meeting_end::meeting_audio_activity,
+            rondo_tap::rondo_tap_pending,
+            rondo_tap::rondo_tap_prepare,
+            rondo_tap::rondo_tap_cancel,
+            rondo_tap::rondo_tap_status,
+            rondo_tap::rondo_tap_start,
+            rondo_tap::rondo_tap_stop,
             summary::run_info::summary_run_info,
             summary::run_info::summary_engine_busy,
             summary::progress::summary_progress,

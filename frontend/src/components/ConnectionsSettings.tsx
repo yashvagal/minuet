@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Copy, ExternalLink, Layers, Sparkles, Send, Trash2 } from 'lucide-react';
+import { Captions, Copy, ExternalLink, Layers, Sparkles, Send, Trash2 } from 'lucide-react';
+import Link from 'next/link';
 import { openExternal } from '@/components/workspace/CalendarConnect';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
@@ -335,6 +336,23 @@ export function ConnectionsSettings() {
         >
           <Send className="h-3.5 w-3.5" /> {busy === 'all' ? 'Sending...' : 'Send all'}
         </button>
+      </div>
+
+      {/* Rondo */}
+      <div className="flex items-start justify-between gap-6 rounded-xl border border-gray-200 bg-white p-5">
+        <div className="pr-4">
+          <div className="flex items-center gap-2 font-medium">
+            <Captions className="h-4 w-4" />
+            Rondo live captions
+          </div>
+          <div className="mt-0.5 text-sm leading-6 text-gray-600">Caption your Rondo calls with everyone's real name and save each call here as a meeting. Start it from the call's More menu.</div>
+        </div>
+        <Link
+          href="/rondo"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-gray-300 bg-white px-4 text-sm font-medium text-ink hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+        >
+          Open
+        </Link>
       </div>
     </>
   );

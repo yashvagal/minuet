@@ -31,6 +31,7 @@ import { WorkspaceRunner } from '@/components/workspace/WorkspaceRunner'
 import { CalendarWelcome } from '@/components/workspace/CalendarWelcome'
 import { AppLock } from '@/components/workspace/AppLock'
 import { AppTour } from '@/components/workspace/AppTour'
+import { RondoTapListener } from '@/components/RondoTapListener'
 
 
 // Same faces as minuet.studiko.app, bundled from src/app/fonts (SIL Open Font License; Fontsource builds), so
@@ -289,6 +290,7 @@ export default function RootLayout({
                                     <MainContent>{children}</MainContent>
                                   </div>
                                   <WorkspaceRunner />
+                                  <RondoTapListener />
                                   <CalendarWelcome />
                                   <AppTour />
                                 </>

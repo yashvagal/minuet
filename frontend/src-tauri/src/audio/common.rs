@@ -46,7 +46,8 @@ pub(crate) fn spawn_speech_model_idle_unloader() {
             let busy = crate::audio::recording_commands::is_recording().await
                 || crate::audio::import::is_import_in_progress()
                 || crate::audio::retranscription::is_retranscription_in_progress()
-                || !crate::dictation::is_idle();
+                || !crate::dictation::is_idle()
+                || crate::rondo_tap::is_active();
             let last = LAST_ENGINE_USE_MS.load(std::sync::atomic::Ordering::Relaxed);
             let done = UNLOADED_SINCE_USE.load(std::sync::atomic::Ordering::Relaxed);
             if !speech_model_idle(now_ms(), last, busy, done) {

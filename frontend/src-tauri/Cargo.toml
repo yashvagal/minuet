@@ -1,6 +1,6 @@
 [package]
 name = "minuet"
-version = "0.3.4"
+version = "0.3.5"
 description = "Minuet: an AI notepad for meetings (fork of Minuet, MIT)"
 authors = ["Yash Vagal"]
 license = "MIT"
@@ -164,12 +164,15 @@ tauri-plugin-process = "2.3.0"
 # Minuet dictation: global shortcut, clipboard and paste keystroke
 tauri-plugin-global-shortcut = "~2.3.2"  # 2.4+ needs tauri 2.12; keep in step with @tauri-apps/api
 tauri-plugin-autostart = "~2.5"  # 2.6+ needs tauri 2.12; keep in step with @tauri-apps/api
+# Rondo live captions: minuet:// links and the tap WebSocket
+tauri-plugin-deep-link = "~2.4"
+tokio-tungstenite = { version = "0.24", features = ["native-tls"] }
 arboard = "3.6"
 enigo = "0.6.1"
 
 # Desktop-only single instance guard
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
-tauri-plugin-single-instance = "=2.3.7"
+tauri-plugin-single-instance = { version = "=2.3.7", features = ["deep-link"] }
 
 # macOS-specific dependencies with Metal GPU acceleration
 [target.'cfg(target_os = "macos")'.dependencies]
