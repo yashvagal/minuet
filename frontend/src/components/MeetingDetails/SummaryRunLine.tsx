@@ -13,7 +13,7 @@ type SummaryRun = {
   model: string | null;
 };
 
-const PROVIDERS: Record<string, string> = { claude: 'Claude', openai: 'OpenAI', groq: 'Groq', openrouter: 'OpenRouter', 'custom-openai': 'your custom server' };
+const PROVIDERS: Record<string, string> = { 'minuet-cloud': 'your Cloudflare account', claude: 'Claude', openai: 'OpenAI', groq: 'Groq', openrouter: 'OpenRouter', 'custom-openai': 'your custom server' };
 
 export function duration(seconds: number): string {
   const s = Math.max(1, Math.round(seconds));
@@ -55,7 +55,7 @@ export function SummaryRunLine({ meetingId, status }: { meetingId: string; statu
     };
   }, [meetingId, status]);
 
-  if (!run) return null;
+  if (!run || !Number.isFinite(run.seconds)) return null;
   const place = where(run);
   const slow = run.engine === 'cpu' && run.seconds > 180;
   return (
