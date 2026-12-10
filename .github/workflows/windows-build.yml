@@ -70,20 +70,24 @@ jobs:
         with:
           workspaces: ". -> target"
           key: cpu-and-gpu-helpers
+          cache-directories: C:\h
       # Processor copy first, then the Vulkan copy (same target folder, so the cache covers both). The processor
       # copy goes in the installer; the Vulkan copy is gzipped for downloads.studiko.app and its SHA-256 is handed
       # to the app build (MINUET_GPU_HELPER_SHA256), so the app only runs that exact file.
+      # Built in C:\h: under target\release the Vulkan shader generator's nested CMake build passes the 255
+      # character path limit cl.exe can handle and fails ("cannot find the batch label specified - VCEnd").
       - name: Build both llama-helper copies
         run: |
+          $env:CARGO_TARGET_DIR = "C:\h"
           $triple = (rustc -vV | Select-String 'host:').ToString().Split(' ')[1]
           New-Item -ItemType Directory -Force frontend/src-tauri/binaries | Out-Null
           cargo build --release --manifest-path llama-helper/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw "llama-helper (processor) build failed" }
-          Copy-Item target/release/llama-helper.exe "frontend/src-tauri/binaries/llama-helper-$triple.exe"
+          Copy-Item C:/h/release/llama-helper.exe "frontend/src-tauri/binaries/llama-helper-$triple.exe"
           cargo build --release --manifest-path llama-helper/Cargo.toml --features vulkan
           if ($LASTEXITCODE -ne 0) { throw "llama-helper (graphics card) build failed" }
           New-Item -ItemType Directory -Force target/gpu-helper | Out-Null
-          Copy-Item target/release/llama-helper.exe target/gpu-helper/llama-helper-gpu.exe
+          Copy-Item C:/h/release/llama-helper.exe target/gpu-helper/llama-helper-gpu.exe
           $sha = (Get-FileHash target/gpu-helper/llama-helper-gpu.exe -Algorithm SHA256).Hash.ToLower()
           "MINUET_GPU_HELPER_SHA256=$sha" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           $in = [IO.File]::OpenRead("target/gpu-helper/llama-helper-gpu.exe")
