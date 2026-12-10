@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 
 import { openReportProblem } from '@/components/ReportProblemDialog';
 import { useUpdateCheckContext } from '@/components/UpdateCheckProvider';
+import { getDistribution, STORE_UPDATES_NOTE } from '@/lib/distribution';
 import { updateService } from '@/services/updateService';
 
 const POINTS = [
@@ -23,7 +24,12 @@ export function About() {
     const [licenses, setLicenses] = useState<string | null>(null);
     const [showLicenses, setShowLicenses] = useState(false);
     const [checking, setChecking] = useState(false);
+    const [fromStore, setFromStore] = useState(false);
     const { showUpdateDialog, checkForUpdates } = useUpdateCheckContext();
+
+    useEffect(() => {
+        getDistribution().then((d) => setFromStore(d === 'store'));
+    }, []);
 
     const checkNow = async () => {
         setChecking(true);
@@ -80,6 +86,9 @@ export function About() {
                         </p>
                     )}
                 </div>
+                {fromStore ? (
+                    <p className="ml-auto text-sm text-gray-600">{STORE_UPDATES_NOTE}</p>
+                ) : (
                 <button
                     onClick={() => void checkNow()}
                     disabled={checking}
@@ -88,6 +97,7 @@ export function About() {
                     {checking && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
                     Check for updates
                 </button>
+                )}
             </div>
             <p className="text-[15px] leading-relaxed text-gray-700">
                 Meeting notes and dictation that run on your own computer. Jot a few words during a call and Minuet

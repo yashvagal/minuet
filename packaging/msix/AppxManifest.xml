@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Microsoft Store package for Minuet (scripts/make-msix.ps1 fills in __VERSION__).
+  Identity values come from Partner Center > Minuet: AI Meeting Notes > Product identity and must match exactly.
+  The Store signs the package; no certificate is needed here.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+
+  <Identity
+    Name="Studiko.MinuetAIMeetingNotes"
+    Publisher="CN=838B4975-57C7-40B7-B7DB-EC961EE9733F"
+    Version="__VERSION__"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Minuet: AI Meeting Notes</DisplayName>
+    <PublisherDisplayName>Studiko</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="Minuet" Executable="minuet.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Minuet"
+        Description="Meeting notes and dictation that run on your own computer."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Square310x310Logo="Assets\Square310x310Logo.png" Square71x71Logo="Assets\Square71x71Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- Rondo's "Open in Minuet" links (minuet://rondo?...). -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="minuet">
+            <uap:DisplayName>Minuet</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
+        <!-- Start with Windows so the meeting card shows before meetings. Windows turns it on after the first
+             launch; Settings in Minuet and Windows Settings > Apps > Startup switch it off. -->
+        <desktop:Extension Category="windows.startupTask" Executable="minuet.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="MinuetStartup" Enabled="true" DisplayName="Minuet" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <DeviceCapability Name="microphone" />
+  </Capabilities>
+</Package>

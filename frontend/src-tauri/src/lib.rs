@@ -60,6 +60,7 @@ pub mod report;
 pub mod rondo_tap;
 pub mod meeting_end;
 pub mod autostart;
+pub mod distribution;
 pub mod license;
 pub mod problem_report;
 pub mod summary;
@@ -839,6 +840,7 @@ pub fn run() {
             api::debug_backend_connection,
             api::open_external_url,
             meeting_popup::meeting_popup_show,
+            distribution::app_distribution,
             autostart::autostart_get,
             autostart::autostart_set,
             meeting_popup::meeting_popup_hide,

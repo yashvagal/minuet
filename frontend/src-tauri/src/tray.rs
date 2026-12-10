@@ -389,11 +389,15 @@ fn build_menu<R: Runtime>(
         }
     }
 
-    builder
+    builder = builder
         .item(&PredefinedMenuItem::separator(app)?)
         .item(&MenuItemBuilder::with_id("open_window", "Open Main Window").build(app)?)
-        .item(&MenuItemBuilder::with_id("settings", "Settings").build(app)?)
-        .item(&MenuItemBuilder::with_id("check_updates", "Check for updates").build(app)?)
+        .item(&MenuItemBuilder::with_id("settings", "Settings").build(app)?);
+    // The Microsoft Store updates its own copy, so that copy has no update item.
+    if !crate::distribution::is_packaged() {
+        builder = builder.item(&MenuItemBuilder::with_id("check_updates", "Check for updates").build(app)?);
+    }
+    builder
         .item(&MenuItemBuilder::with_id("report_problem", "Report a problem").build(app)?)
         .item(&PredefinedMenuItem::separator(app)?)
         .item(&MenuItemBuilder::with_id("quit", "Quit").build(app)?)

@@ -5,6 +5,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import { toast } from 'sonner';
 
 import { updateService, UpdateInfo } from '@/services/updateService';
+import { getDistribution } from '@/lib/distribution';
 import { UpdateDialog } from './UpdateDialog';
 import { setUpdateDialogCallback } from './UpdateNotification';
 
@@ -51,6 +52,7 @@ export function UpdateCheckProvider({ children }: { children: React.ReactNode })
   const handleShowDialog = useCallback(() => setShowDialog(true), []);
 
   const checkForUpdates = useCallback(async (force = false): Promise<string | null> => {
+    if ((await getDistribution()) === 'store') return null;
     if (!force && Date.now() - lastCheck.current < CHECK_EVERY_MS - 60_000) return updateService.getReadyVersion();
     lastCheck.current = Date.now();
     setIsChecking(true);

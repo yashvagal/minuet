@@ -128,6 +128,18 @@ jobs:
         if: github.ref == 'refs/heads/main'
         shell: bash
         run: bash scripts/upload-release.sh windows
+      # Microsoft Store package from the same files (scripts/make-msix.ps1). Uploaded to Partner Center by hand
+      # after checking; it never goes to downloads.studiko.app.
+      - name: Make the Microsoft Store package
+        run: |
+          $version = (Get-Content frontend/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $installer = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          ./scripts/make-msix.ps1 -Installer $installer.FullName -Version $version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minuet-store
+          retention-days: 14
+          path: target/release/bundle/msix/*.msix
       - uses: actions/upload-artifact@v4
         with:
           name: minuet-windows

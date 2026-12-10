@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 
 import { SettingCard, primaryButtonClass, secondaryButtonClass } from '@/components/settings/SettingsUI';
 import { useUpdateCheckContext } from '@/components/UpdateCheckProvider';
+import { getDistribution, STORE_UPDATES_NOTE } from '@/lib/distribution';
 
 /** Settings > General: the version you have, and a button to look for a newer one right now. */
 export function UpdateSettings() {
@@ -14,9 +15,11 @@ export function UpdateSettings() {
   const [version, setVersion] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [checkedAt, setCheckedAt] = useState<Date | null>(null);
+  const [fromStore, setFromStore] = useState(false);
 
   useEffect(() => {
     getVersion().then(setVersion).catch(() => setVersion(null));
+    getDistribution().then((d) => setFromStore(d === 'store'));
   }, []);
 
   const busy = checking || isChecking;
@@ -40,6 +43,10 @@ export function UpdateSettings() {
     : checkedAt
       ? `You have the newest version (checked at ${checkedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}).`
       : 'Minuet also checks by itself when it opens and every 6 hours.';
+
+  if (fromStore) {
+    return <SettingCard title={version ? `Updates · you have ${version}` : 'Updates'} description={STORE_UPDATES_NOTE} />;
+  }
 
   return (
     <SettingCard

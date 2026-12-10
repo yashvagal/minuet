@@ -20,7 +20,7 @@ fn state_path<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
 }
 
 pub fn launched_minimized() -> bool {
-    std::env::args().any(|a| a == MINIMIZED_ARG)
+    std::env::args().any(|a| a == MINIMIZED_ARG) || crate::distribution::launched_at_startup()
 }
 
 /// Called from setup: applies the on-by-default choice once, and keeps the window hidden for login launches.
@@ -30,8 +30,9 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) {
             let _ = window.hide();
         }
     }
-    // Development builds never register themselves to start at login.
-    if cfg!(debug_assertions) {
+    // Development builds never register themselves to start at login. The Store copy's startup task is on
+    // from its manifest (Windows switches it on after the first launch), so there's nothing to write.
+    if cfg!(debug_assertions) || crate::distribution::is_packaged() {
         return;
     }
     let Some(path) = state_path(app) else { return };
@@ -54,11 +55,17 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) {
 
 #[tauri::command]
 pub async fn autostart_get<R: Runtime>(app: AppHandle<R>) -> Result<bool, String> {
+    if crate::distribution::is_packaged() {
+        return crate::distribution::startup_task_enabled();
+    }
     app.autolaunch().is_enabled().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub async fn autostart_set<R: Runtime>(app: AppHandle<R>, enabled: bool) -> Result<bool, String> {
+    if crate::distribution::is_packaged() {
+        return crate::distribution::set_startup_task(enabled);
+    }
     let manager = app.autolaunch();
     if enabled { manager.enable() } else { manager.disable() }.map_err(|e| format!("Could not change start with Windows: {e}"))?;
     manager.is_enabled().map_err(|e| e.to_string())

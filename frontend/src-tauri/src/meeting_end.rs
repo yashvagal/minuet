@@ -94,6 +94,9 @@ pub fn mic_use() -> MicUse {
                     let _ = RegCloseKey(non_packaged);
                 }
             }
+        } else if app.to_lowercase().contains("minuet") {
+            // The Store copy of Minuet is listed under its package name.
+            continue;
         } else if holding(root, &app) {
             apps.push(app.split('_').next().unwrap_or(&app).to_string());
         }
