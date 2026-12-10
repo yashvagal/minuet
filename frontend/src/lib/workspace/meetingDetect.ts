@@ -1,7 +1,7 @@
 /**
  * "Meeting detected": when another app starts using the microphone and no recording or meeting card is
  * showing, Minuet offers to take notes, so calls that aren't on the calendar aren't missed. Windows names the
- * app holding the mic; macOS only says the mic is in use.
+ * app holding the mic by its exe; macOS 14.2+ by its bundle ID (us.zoom.xos); older macOS only says it's in use.
  */
 
 const FRIENDLY: Record<string, string> = {
@@ -27,18 +27,37 @@ const FRIENDLY: Record<string, string> = {
   signal: 'Signal',
   gotomeeting: 'GoTo Meeting',
   ringcentral: 'RingCentral',
+  safari: 'Safari',
+  // macOS bundle IDs (us.zoom.xos, com.microsoft.teams2, com.tinyspeck.slackmacgap, com.google.Chrome.helper...)
+  'company.thebrowser': 'Arc',
+  edgemac: 'Edge',
+  'com.apple.webkit': 'Safari',
+  'net.whatsapp': 'WhatsApp',
+  'cisco.webex': 'Webex',
+  keepcoder: 'Telegram',
+  whispersystems: 'Signal',
 };
 
 /** Apps that hold the mic without being a call (voice typing, recorders, Minuet's own helpers). */
 const NOT_CALLS = new Set(['soundrecorder', 'voicerecorder', 'obs64', 'obs', 'audacity', 'minuet', 'llama-helper']);
+/** macOS system and recorder processes that use the mic without being a call (Siri, dictation, Voice Memos). */
+const NOT_CALL_PARTS = ['corespeech', 'com.apple.siri', 'dictation', 'voicememos', 'com.apple.speech', 'obsproject', 'audacity', 'minuet', 'pid '];
 
-const BROWSERS = new Set(['Chrome', 'Edge', 'Brave', 'Firefox', 'Arc', 'Opera']);
+const BROWSERS = new Set(['Chrome', 'Edge', 'Brave', 'Firefox', 'Arc', 'Opera', 'Safari']);
 
 export function friendlyAppName(raw: string): string {
   const base = raw.toLowerCase().replace(/\.exe$/, '').replace(/^microsoft/, '').trim();
   if (FRIENDLY[base]) return FRIENDLY[base];
-  const hit = Object.keys(FRIENDLY).find((k) => base.includes(k));
+  // Longest key first, so "com.apple.webkit" wins over shorter keys it happens to contain.
+  const hit = Object.keys(FRIENDLY)
+    .sort((a, b) => b.length - a.length)
+    .find((k) => base.includes(k));
   if (hit) return FRIENDLY[hit];
+  // An unknown macOS bundle ID: its last part reads best (com.example.MeetPro -> MeetPro).
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+){2,}$/i.test(raw)) {
+    const last = raw.split('.').filter((p) => !/^(helper|app|desktop|mac|macos|osx)$/i.test(p)).pop() || raw;
+    return last.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  }
   return raw.replace(/\.exe$/i, '').replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).trim() || 'An app';
 }
 
@@ -47,6 +66,7 @@ export function callApps(rawApps: string[], muted: string[]): string[] {
   const mutedSet = new Set(muted.map((m) => m.toLowerCase()));
   const names = rawApps
     .filter((a) => !NOT_CALLS.has(a.toLowerCase().replace(/\.exe$/, '')))
+    .filter((a) => !NOT_CALL_PARTS.some((part) => a.toLowerCase().includes(part)))
     .map(friendlyAppName)
     .filter((n) => !mutedSet.has(n.toLowerCase()));
   return Array.from(new Set(names));

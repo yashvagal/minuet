@@ -12,6 +12,7 @@ import { Button } from './ui/button';
 import { updateService, UpdateInfo, UpdateProgress } from '@/services/updateService';
 import { toast } from 'sonner';
 import { invoke } from '@tauri-apps/api/core';
+import { MacKeychainNote } from './updates/UpdatePrompts';
 
 interface UpdateDialogProps {
   open: boolean;
@@ -153,6 +154,8 @@ export function UpdateDialog({ open, onOpenChange, updateInfo }: UpdateDialogPro
                   </div>
                 )}
               </div>
+
+              <MacKeychainNote />
 
               {updateInfo.body && (
                 <div className="bg-gray-50 rounded-lg p-3 max-h-40 overflow-y-auto">

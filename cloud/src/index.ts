@@ -12,6 +12,9 @@
 //   PUT  /v1/shares/:meetingId  publish (or update) a read-only web page of one meeting's notes; returns { url }
 //   DELETE /v1/shares/:meetingId  take that page down
 //   GET  /s/:shareId            the shared notes page (notes only: never the transcript)
+//   PUT  /v1/share-sets/:key    publish a page listing several shared meetings (a folder); returns { url }
+//   DELETE /v1/share-sets/:key  take that list down (the meetings' own pages stay until unshared)
+//   GET  /c/:setId              the list page: titles and dates, each linking to its /s/ page
 
 export interface Env {
   DB: D1Database;
@@ -101,6 +104,9 @@ export function ensureSchema(db: D1Database): Promise<void> {
         db.prepare(
           "CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, meeting_id TEXT NOT NULL, title TEXT NOT NULL, date TEXT, markdown TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, UNIQUE (account_id, meeting_id))",
         ),
+        db.prepare(
+          "CREATE TABLE IF NOT EXISTS share_sets (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, set_key TEXT NOT NULL, title TEXT NOT NULL, share_ids TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, UNIQUE (account_id, set_key))",
+        ),
       ])
       .then(() => undefined)
       .catch((e) => {
@@ -159,6 +165,7 @@ async function deleteAccount(db: D1Database, account: string): Promise<Response>
     db.prepare("DELETE FROM meetings WHERE account_id = ?").bind(account),
     db.prepare("DELETE FROM briefs WHERE account_id = ?").bind(account),
     db.prepare("DELETE FROM shares WHERE account_id = ?").bind(account),
+    db.prepare("DELETE FROM share_sets WHERE account_id = ?").bind(account),
     db.prepare("DELETE FROM accounts WHERE id = ?").bind(account),
   ]);
   return json({ deleted: true });
@@ -645,6 +652,7 @@ h1{font:800 clamp(26px,5vw,34px)/1.15 "Bricolage Grotesque","Segoe UI",system-ui
 ul,ol{padding-left:22px;margin:6px 0}li{margin:4px 0}p{margin:8px 0}code{font:14px "IBM Plex Mono",ui-monospace,monospace;background:var(--paper);padding:1px 5px;border-radius:4px}
 a{color:var(--moss);text-underline-offset:3px}footer{margin-top:20px;color:var(--muted);font-size:13px;text-align:center}footer a{color:inherit}
 ::selection{background:#F3C969;color:#1E2A21}
+.list{list-style:none;padding:0;margin:4px 0 0}.list li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:12px 0;margin:0;border-top:1px solid var(--line)}.list li:first-child{border-top:0}.list a{font-weight:600}.list .date{margin:0;font-size:13px;white-space:nowrap}
 </style></head><body><main><div class="card"><h1>${esc(title)}</h1>${date ? `<p class="date">${esc(date)}</p>` : ""}${body}</div><footer>Shared from <a href="https://minuet.studiko.app" rel="noopener">Minuet</a>, the private meeting notepad. Notes only; the recording and transcript stay on the owner's computer.</footer></main></body></html>`;
   return new Response(html, {
     status,
@@ -684,6 +692,72 @@ async function showShare(db: D1Database, id: string): Promise<Response> {
   return sharePage(row.title, row.date, renderNotes(row.markdown));
 }
 
+const MAX_SETS = 50;
+const MAX_SET_ITEMS = 200;
+
+async function putShareSet(db: D1Database, account: string, key: string, body: Record<string, unknown>, origin: string): Promise<Response> {
+  const title = str(body.title, 300) ?? "Shared meetings";
+  const wanted = Array.isArray(body.shares) ? body.shares.filter((v): v is string => typeof v === "string" && SHARE_ID_RE.test(v)) : [];
+  const unique = Array.from(new Set(wanted)).slice(0, MAX_SET_ITEMS);
+  if (unique.length === 0) throw new HttpError(400, "There are no shared meetings to list.");
+  // Only this account's own shared meetings can go in its list.
+  const owned = new Set<string>();
+  for (let i = 0; i < unique.length; i += 50) {
+    const chunk = unique.slice(i, i + 50);
+    const rows = await db
+      .prepare(`SELECT id FROM shares WHERE account_id = ? AND id IN (${chunk.map(() => "?").join(",")})`)
+      .bind(account, ...chunk)
+      .all<{ id: string }>();
+    for (const r of rows.results ?? []) owned.add(r.id);
+  }
+  const ids = unique.filter((id) => owned.has(id));
+  if (ids.length === 0) throw new HttpError(400, "Those meetings aren't shared from this account.");
+  const now = Date.now();
+  const existing = await db.prepare("SELECT id FROM share_sets WHERE account_id = ? AND set_key = ?").bind(account, key).first<{ id: string }>();
+  if (existing) {
+    await db.prepare("UPDATE share_sets SET title = ?, share_ids = ?, updated_at = ? WHERE id = ?").bind(title, JSON.stringify(ids), now, existing.id).run();
+    return json({ url: `${origin}/c/${existing.id}`, updated: true, count: ids.length });
+  }
+  const count = await db.prepare("SELECT COUNT(*) AS n FROM share_sets WHERE account_id = ?").bind(account).first<{ n: number }>();
+  if ((count?.n ?? 0) >= MAX_SETS) throw new HttpError(429, `You can share up to ${MAX_SETS} folders. Stop sharing an old one first.`);
+  const id = shareId();
+  await db
+    .prepare("INSERT INTO share_sets (id, account_id, set_key, title, share_ids, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, account, key, title, JSON.stringify(ids), now, now)
+    .run();
+  return json({ url: `${origin}/c/${id}`, updated: false, count: ids.length }, 201);
+}
+
+async function showShareSet(db: D1Database, id: string): Promise<Response> {
+  if (!SHARE_ID_RE.test(id)) return sharePage("Not found", null, "<p>This link isn't valid.</p>", 404);
+  const set = await db.prepare("SELECT account_id, title, share_ids FROM share_sets WHERE id = ?").bind(id).first<{ account_id: string; title: string; share_ids: string }>();
+  if (!set) return sharePage("No longer shared", null, "<p>The owner stopped sharing this folder.</p>", 404);
+  let ids: string[] = [];
+  try {
+    ids = (JSON.parse(set.share_ids) as unknown[]).filter((v): v is string => typeof v === "string" && SHARE_ID_RE.test(v));
+  } catch {
+    ids = [];
+  }
+  const found = new Map<string, { title: string; date: string | null }>();
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = ids.slice(i, i + 50);
+    if (chunk.length === 0) continue;
+    const rows = await db
+      .prepare(`SELECT id, title, date FROM shares WHERE account_id = ? AND id IN (${chunk.map(() => "?").join(",")})`)
+      .bind(set.account_id, ...chunk)
+      .all<{ id: string; title: string; date: string | null }>();
+    for (const r of rows.results ?? []) found.set(r.id, { title: r.title, date: r.date });
+  }
+  const items = ids.filter((sid) => found.has(sid)).map((sid) => ({ id: sid, ...found.get(sid)! }));
+  const body = items.length
+    ? `<ul class="list">${items
+        .map((m) => `<li><a href="/s/${m.id}">${esc(m.title)}</a>${m.date ? ` <span class="date">${esc(m.date)}</span>` : ""}</li>`)
+        .join("")}</ul>`
+    : "<p>Nothing in this folder is shared right now.</p>";
+  const count = items.length === 1 ? "1 meeting" : `${items.length} meetings`;
+  return sharePage(set.title, count, body);
+}
+
 // ---------- router ----------
 
 export default {
@@ -698,6 +772,18 @@ export default {
       await ensureSchema(env.DB);
       const shared = /^\/s\/([^/]+)$/.exec(path);
       if (shared && req.method === "GET") return await showShare(env.DB, shared[1]);
+      const sharedSet = /^\/c\/([^/]+)$/.exec(path);
+      if (sharedSet && req.method === "GET") return await showShareSet(env.DB, sharedSet[1]);
+      const shareSet = /^\/v1\/share-sets\/([^/]+)$/.exec(path);
+      if (shareSet) {
+        const key = checkId(shareSet[1]);
+        const account = await auth(env.DB, req);
+        if (req.method === "PUT") return await putShareSet(env.DB, account, key, await readBody(req), url.origin);
+        if (req.method === "DELETE") {
+          await env.DB.prepare("DELETE FROM share_sets WHERE account_id = ? AND set_key = ?").bind(account, key).run();
+          return json({ ok: true });
+        }
+      }
       const share = /^\/v1\/shares\/([^/]+)$/.exec(path);
       if (share) {
         const meetingId = checkId(share[1]);

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Folder as FolderIcon, MessageSquare, Plus, Trash2, X } from 'lucide-react';
 import { PageShell } from '@/components/workspace/PageShell';
 import { AskPanel } from '@/components/workspace/AskPanel';
+import { ShareFolderButton } from '@/components/workspace/ShareFolderButton';
 import { Input } from '@/components/ui/input';
 import { listMeetings } from '@/lib/workspace/ai';
 import { newId, updateWorkspace, useWorkspace } from '@/lib/workspace/store';
@@ -80,6 +81,7 @@ export default function FoldersPage() {
               <button onClick={() => setAsking((v) => !v)} className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-3 py-1.5 text-xs text-gray-700 hover:border-gray-300">
                 <MessageSquare className="h-3.5 w-3.5" /> Ask this folder
               </button>
+              <ShareFolderButton folder={folder} />
               <button
                 onClick={() => {
                   updateWorkspace('folders', (list) => list.filter((f) => f.id !== folder.id));

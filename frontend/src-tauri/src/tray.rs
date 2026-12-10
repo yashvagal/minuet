@@ -115,7 +115,7 @@ fn toggle_recording_handler<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
-fn pause_recording_handler<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn pause_recording_handler<R: Runtime>(app: &AppHandle<R>) {
     // Immediately show pausing state
     set_tray_state(app, RecordingState::Pausing);
 
@@ -132,7 +132,7 @@ fn pause_recording_handler<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
-fn resume_recording_handler<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn resume_recording_handler<R: Runtime>(app: &AppHandle<R>) {
     // Immediately show resuming state
     set_tray_state(app, RecordingState::Resuming);
 
@@ -157,11 +157,32 @@ pub fn recorder_stop<R: Runtime>(app: AppHandle<R>) {
     stop_recording_handler(&app);
 }
 
+/// The record shortcut: start (brings Minuet forward, the recording starts on Home) or stop (stays out of the
+/// way, so the call keeps its window; the recording is saved and the notes start in the background).
+pub(crate) fn shortcut_toggle_recording<R: Runtime>(app: &AppHandle<R>) {
+    if crate::audio::recording_commands::is_recording_now() {
+        stop_recording_with(app, false);
+    } else {
+        toggle_recording_handler(app);
+    }
+}
+
+/// Stop without bringing Minuet forward (the record shortcut and the small timer).
+pub(crate) fn shortcut_stop_recording<R: Runtime>(app: &AppHandle<R>) {
+    stop_recording_with(app, false);
+}
+
 pub(crate) fn stop_recording_handler<R: Runtime>(app: &AppHandle<R>) {
+    stop_recording_with(app, true);
+}
+
+fn stop_recording_with<R: Runtime>(app: &AppHandle<R>, focus: bool) {
     // Immediately show stopping state
     set_tray_state(app, RecordingState::Stopping);
 
-    focus_main_window(app);
+    if focus {
+        focus_main_window(app);
+    }
     let app_clone = app.clone();
     tauri::async_runtime::spawn(async move {
         log::info!("Tray: Stopping recording...");

@@ -616,6 +616,39 @@ impl Sync {
         Ok(())
     }
 
+    /// Publishes (or updates) a page listing several shared meetings, from their /s/ links. Returns its /c/ link.
+    pub async fn put_share_set(&self, key: &str, title: &str, share_urls: &[String]) -> Result<String> {
+        let prefix = format!("{}/s/", self.base);
+        let ids: Vec<&str> = share_urls.iter().filter_map(|u| u.strip_prefix(prefix.as_str())).collect();
+        if ids.is_empty() {
+            return Err(anyhow!("There are no shared meetings to list."));
+        }
+        let r = read_json(
+            self.http
+                .put(format!("{}/v1/share-sets/{}", self.base, urlencode(key)))
+                .bearer_auth(self.key()?)
+                .json(&json!({ "title": title, "shares": ids }))
+                .send()
+                .await?,
+            "Sharing the folder",
+        )
+        .await?;
+        let url = r.get("url").and_then(Value::as_str).ok_or_else(|| anyhow!("Minuet Sync did not return a link"))?;
+        if !url.starts_with(&format!("{}/c/", self.base)) {
+            return Err(anyhow!("Minuet Sync returned an unexpected link"));
+        }
+        Ok(url.to_string())
+    }
+
+    pub async fn delete_share_set(&self, key: &str) -> Result<()> {
+        read_json(
+            self.http.delete(format!("{}/v1/share-sets/{}", self.base, urlencode(key))).bearer_auth(self.key()?).send().await?,
+            "Stopping the shared folder",
+        )
+        .await?;
+        Ok(())
+    }
+
     pub fn connector_url(&self) -> String {
         format!("{}/mcp", self.base)
     }

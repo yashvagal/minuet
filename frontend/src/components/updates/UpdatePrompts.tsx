@@ -10,6 +10,20 @@ import { useInstallUpdate } from './useInstallUpdate';
 
 const RELEASES_URL = 'https://minuet.studiko.app/releases';
 
+/**
+ * Until Minuet is signed with an Apple developer account, each Mac update looks like a new app to the Keychain,
+ * so macOS asks once whether Minuet may use its key. Deny leaves meetings locked (not lost) until it's allowed.
+ */
+export function MacKeychainNote({ className = '' }: { className?: string }) {
+  if (!isMac()) return null;
+  return (
+    <p className={`rounded-lg border border-honey/60 bg-honey/15 px-3 py-2 text-left text-xs leading-relaxed text-gray-700 ${className}`}>
+      After it restarts, your Mac asks once whether Minuet can use its key in your Keychain. Choose{' '}
+      <b className="font-semibold text-ink">Always Allow</b> so your meetings open. Your Mac password may be needed.
+    </p>
+  );
+}
+
 function whenLabel(at: number): string {
   const date = new Date(at);
   const sameDay = date.toDateString() === new Date().toDateString();
@@ -72,6 +86,8 @@ export function UpdateCard({
           </button>
         )}
       </div>
+
+      <MacKeychainNote className="mt-3" />
 
       {state === 'downloading' && progress && (
         <div className="mt-4 space-y-1">
@@ -158,6 +174,8 @@ export function UpdateRequiredScreen({
             : `Minuet ${version} has been ready for two days. Updating takes under a minute.`}{' '}
           Your meetings, notes and settings stay as they are.
         </p>
+
+        <MacKeychainNote className="mx-auto mt-5 max-w-sm" />
 
         <div className="mx-auto mt-8 max-w-xs">
           <button

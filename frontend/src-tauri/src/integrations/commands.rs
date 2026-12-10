@@ -162,6 +162,33 @@ pub async fn unshare_meeting_link<R: Runtime>(app: AppHandle<R>, meeting_id: Str
     Ok(())
 }
 
+/// Shares a folder: a page listing meetings already shared with share_meeting_link (their links in share_urls).
+#[tauri::command]
+pub async fn share_folder_link<R: Runtime>(app: AppHandle<R>, folder_key: String, title: String, share_urls: Vec<String>) -> Result<String, String> {
+    let s = logic::load_settings(&data_dir(&app)?);
+    if s.sync.key.is_none() {
+        return Err("Share a meeting first, then the folder.".into());
+    }
+    let url = Sync::new(&s.sync)
+        .map_err(|e| e.to_string())?
+        .put_share_set(&folder_key, &title, &share_urls)
+        .await
+        .map_err(|e| e.to_string())?;
+    crate::assistant::audit::record(&app, "folder_shared_as_link", &format!("folder {} shared as a web link ({} meetings)", folder_key, share_urls.len()));
+    Ok(url)
+}
+
+#[tauri::command]
+pub async fn unshare_folder_link<R: Runtime>(app: AppHandle<R>, folder_key: String) -> Result<(), String> {
+    let s = logic::load_settings(&data_dir(&app)?);
+    if s.sync.key.is_none() {
+        return Ok(());
+    }
+    Sync::new(&s.sync).map_err(|e| e.to_string())?.delete_share_set(&folder_key).await.map_err(|e| e.to_string())?;
+    crate::assistant::audit::record(&app, "folder_link_stopped", &format!("stopped sharing folder {}", folder_key));
+    Ok(())
+}
+
 /// Turns Minuet Sync on, making a sync account the first time.
 #[tauri::command]
 pub async fn integrations_enable_sync<R: Runtime>(app: AppHandle<R>, include_transcript: bool) -> Result<ConnectionsView, String> {

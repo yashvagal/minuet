@@ -51,8 +51,12 @@ export interface WorkspaceData {
   meetingDetect: { enabled: boolean; mutedApps: string[] };
   /** Move Minuet into a column beside the call when notes start from a meeting card. */
   dockBesideCall: boolean;
+  /** Small always-on-top recording timer while Minuet is in the background. */
+  miniRecorder: boolean;
   /** Meetings shared as a read-only web page, by meeting id. */
   sharedLinks: Record<string, string>;
+  /** Folders shared as one link: the page, and the meetings that sharing the folder shared (unshared with it). */
+  sharedFolders: Record<string, { url: string; added: string[] }>;
   /** Agents run on their own only for meetings after this time (set on first run), so a new build doesn't
    * work through days of old meetings at once. */
   agentsAutoSince: string | null;
@@ -95,7 +99,9 @@ export const DEFAULTS: WorkspaceData = {
   autoStop: { enabled: true, maxHours: 3 },
   meetingDetect: { enabled: true, mutedApps: [] },
   dockBesideCall: true,
+  miniRecorder: true,
   sharedLinks: {},
+  sharedFolders: {},
   agentsAutoSince: null,
   liveReading: true,
   cloudNotesNudged: false,

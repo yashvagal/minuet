@@ -18,7 +18,7 @@ pub struct MicUse {
     /// False where the system can't tell (then the other signs decide).
     pub supported: bool,
     pub in_use: bool,
-    /// Apps holding the mic, when the system names them (Windows does, macOS doesn't).
+    /// Apps holding the mic, when the system names them (Windows exe names; macOS 14.2+ bundle IDs).
     pub apps: Vec<String>,
 }
 
@@ -109,11 +109,87 @@ pub fn mic_use() -> MicUse {
 
 #[cfg(target_os = "macos")]
 pub fn mic_use() -> MicUse {
+    // macOS 14.2+ lists which processes are using audio input (Core Audio process objects), so the
+    // "Meeting detected" card can name Zoom or Teams and "Not for this app" works. Older versions only say the
+    // mic is in use.
+    if let Some(apps) = mac_input_apps() {
+        return MicUse { supported: true, in_use: !apps.is_empty(), apps };
+    }
     use objc2_av_foundation::{AVCaptureDevice, AVMediaTypeAudio};
     let Some(audio) = (unsafe { AVMediaTypeAudio }) else { return MicUse::default() };
     let Some(device) = (unsafe { AVCaptureDevice::defaultDeviceWithMediaType(audio) }) else { return MicUse::default() };
     let in_use = unsafe { device.isInUseByAnotherApplication() };
     MicUse { supported: true, in_use, apps: Vec::new() }
+}
+
+/// Bundle IDs of other processes running audio input right now, or None where the system can't tell.
+#[cfg(target_os = "macos")]
+fn mac_input_apps() -> Option<Vec<String>> {
+    use objc2::rc::Retained;
+    use objc2_foundation::NSString;
+    use std::ffi::c_void;
+
+    #[repr(C)]
+    struct Address {
+        selector: u32,
+        scope: u32,
+        element: u32,
+    }
+    #[link(name = "CoreAudio", kind = "framework")]
+    extern "C" {
+        fn AudioObjectGetPropertyDataSize(object: u32, address: *const Address, qualifier_size: u32, qualifier: *const c_void, size: *mut u32) -> i32;
+        fn AudioObjectGetPropertyData(object: u32, address: *const Address, qualifier_size: u32, qualifier: *const c_void, size: *mut u32, data: *mut c_void) -> i32;
+    }
+    const fn code(c: &[u8; 4]) -> u32 {
+        ((c[0] as u32) << 24) | ((c[1] as u32) << 16) | ((c[2] as u32) << 8) | (c[3] as u32)
+    }
+    const SYSTEM_OBJECT: u32 = 1;
+    let global = code(b"glob");
+    let address = |selector: u32| Address { selector, scope: global, element: 0 };
+
+    let list = address(code(b"prs#"));
+    let mut size: u32 = 0;
+    // Not supported before macOS 14.2: fall back to the yes/no answer.
+    if unsafe { AudioObjectGetPropertyDataSize(SYSTEM_OBJECT, &list, 0, std::ptr::null(), &mut size) } != 0 {
+        return None;
+    }
+    let count = size as usize / std::mem::size_of::<u32>();
+    let mut objects = vec![0u32; count];
+    if count > 0 && unsafe { AudioObjectGetPropertyData(SYSTEM_OBJECT, &list, 0, std::ptr::null(), &mut size, objects.as_mut_ptr().cast()) } != 0 {
+        return None;
+    }
+    objects.truncate(size as usize / std::mem::size_of::<u32>());
+
+    let own_pid = std::process::id() as i32;
+    let mut apps = Vec::new();
+    for object in objects {
+        let mut running: u32 = 0;
+        let mut len = std::mem::size_of::<u32>() as u32;
+        let addr = address(code(b"piri"));
+        if unsafe { AudioObjectGetPropertyData(object, &addr, 0, std::ptr::null(), &mut len, (&mut running as *mut u32).cast()) } != 0 || running == 0 {
+            continue;
+        }
+        let mut pid: i32 = 0;
+        let mut len = std::mem::size_of::<i32>() as u32;
+        let addr = address(code(b"ppid"));
+        if unsafe { AudioObjectGetPropertyData(object, &addr, 0, std::ptr::null(), &mut len, (&mut pid as *mut i32).cast()) } == 0 && pid == own_pid {
+            continue;
+        }
+        let mut bundle: *mut NSString = std::ptr::null_mut();
+        let mut len = std::mem::size_of::<*mut NSString>() as u32;
+        let addr = address(code(b"pbid"));
+        let status = unsafe { AudioObjectGetPropertyData(object, &addr, 0, std::ptr::null(), &mut len, (&mut bundle as *mut *mut NSString).cast()) };
+        // The CFString comes back retained (toll-free bridged to NSString); Retained releases it.
+        let name = if status == 0 { unsafe { Retained::from_raw(bundle) }.map(|s| s.to_string()) } else { None };
+        match name {
+            Some(id) if !id.is_empty() && !id.to_lowercase().contains("minuet") => apps.push(id),
+            Some(_) => {}
+            None => apps.push(format!("pid {pid}")),
+        }
+    }
+    apps.sort();
+    apps.dedup();
+    Some(apps)
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]

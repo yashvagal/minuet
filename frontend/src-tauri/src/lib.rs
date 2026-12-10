@@ -61,6 +61,8 @@ pub mod rondo_tap;
 pub mod window_dock;
 pub mod meeting_speakers;
 pub mod meeting_end;
+pub mod recorder_shortcut;
+pub mod recorder_mini;
 pub mod autostart;
 pub mod distribution;
 pub mod license;
@@ -649,6 +651,7 @@ pub fn run() {
 
             // Minuet dictation: hidden overlay + global shortcut
             dictation::init(_app.handle());
+            recorder_shortcut::init(_app.handle());
             audio::common::spawn_speech_model_idle_unloader();
 
             // Meeting-coming-up card (hidden until a calendar meeting is near)
@@ -704,6 +707,8 @@ pub fn run() {
             meeting_speakers::meeting_speakers_apply,
             integrations::share_meeting_link,
             integrations::unshare_meeting_link,
+            integrations::share_folder_link,
+            integrations::unshare_folder_link,
             assistant::app_licenses,
             assistant::workspace_store::workspace_load,
             assistant::workspace_store::workspace_save,
@@ -855,6 +860,11 @@ pub fn run() {
             meeting_popup::meeting_popup_hide,
             meeting_popup::meeting_popup_action,
             tray::recorder_stop,
+            recorder_shortcut::recorder_shortcut_get,
+            recorder_shortcut::recorder_shortcut_set,
+            recorder_mini::recorder_mini_show,
+            recorder_mini::recorder_mini_hide,
+            recorder_mini::recorder_mini_action,
             // Custom OpenAI commands
             api::api_save_custom_openai_config,
             api::api_get_custom_openai_config,

@@ -4,6 +4,7 @@ import { Switch } from '@/components/ui/switch';
 import { SettingRow, SettingsCard } from '@/components/settings/SettingsUI';
 import { ChoiceSelect } from '@/components/ui/choice-select';
 import { useWorkspace } from '@/lib/workspace/store';
+import { RecorderShortcutSetting } from '@/components/RecorderShortcutSetting';
 
 const LIMITS = [1, 2, 3, 4, 6];
 
@@ -13,8 +14,15 @@ export function AutoStopSettings() {
   const [detect, setDetect] = useWorkspace('meetingDetect');
   const muted = detect.mutedApps ?? [];
   const [dock, setDock] = useWorkspace('dockBesideCall');
+  const [mini, setMini] = useWorkspace('miniRecorder');
   return (
     <SettingsCard>
+      <RecorderShortcutSetting />
+      <SettingRow
+        title="Show a small recording timer over other apps"
+        description="While Minuet records and you're in another app, a small timer with Pause and Stop stays at the top of the screen. It never takes focus from your call."
+        control={<Switch checked={mini} onCheckedChange={(on) => void setMini(on)} aria-label="Show a small recording timer over other apps" />}
+      />
       <SettingRow
         title="Offer to take notes when a call starts"
         description="When Zoom, Teams, a browser call or another app starts using your microphone and nothing is recording, a card asks whether to take notes. Calls that aren't on your calendar get notes too."

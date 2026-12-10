@@ -254,3 +254,43 @@ test("shared notes pages: publish, update, view without a key, escape, take down
   assert.equal((await call("GET", path)).status, 404);
   assert.equal((await call("GET", "/s/not-a-real-id")).status, 404);
 });
+
+test("shared folders: list only the owner's shared meetings, update, take down", async () => {
+  const { key } = await (await call("POST", "/v1/accounts", { body: {}, ip: "9.9.8.1" })).json();
+  const other = (await (await call("POST", "/v1/accounts", { body: {}, ip: "9.9.8.2" })).json()).key;
+  const share = async (k, id, title) => new URL((await (await call("PUT", `/v1/shares/${id}`, { key: k, body: { title, date: "Dec 9", markdown: "- x" } })).json()).url).pathname.slice(3);
+  const a = await share(key, "f1", "Kickoff <one>");
+  const b = await share(key, "f2", "Pricing");
+  const theirs = await share(other, "z1", "Not yours");
+
+  assert.equal((await call("PUT", "/v1/share-sets/folder-1", { body: { shares: [a] } })).status, 401);
+  assert.equal((await call("PUT", "/v1/share-sets/folder-1", { key, body: { shares: [] } })).status, 400);
+  assert.equal((await call("PUT", "/v1/share-sets/folder-1", { key, body: { shares: [theirs] } })).status, 400);
+
+  const made = await call("PUT", "/v1/share-sets/folder-1", { key, body: { title: "Acme <deal>", shares: [a, b, theirs, "bad id"] } });
+  assert.equal(made.status, 201);
+  const { url, count } = await made.json();
+  assert.equal(count, 2);
+  assert.match(url, /\/c\/[A-Za-z0-9_-]{22}$/);
+  const path = new URL(url).pathname;
+  const page = await call("GET", path);
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get("x-robots-tag"), "noindex, nofollow");
+  const html = await page.text();
+  assert.match(html, /<title>Acme &lt;deal&gt;<\/title>/);
+  assert.match(html, new RegExp(`href="/s/${a}">Kickoff &lt;one&gt;`));
+  assert.match(html, /2 meetings/);
+  assert.doesNotMatch(html, /Not yours/);
+
+  // Unsharing a meeting drops it from the list; same key keeps the link.
+  await call("DELETE", "/v1/shares/f2", { key });
+  assert.doesNotMatch(await (await call("GET", path)).text(), /Pricing/);
+  const again = await (await call("PUT", "/v1/share-sets/folder-1", { key, body: { title: "Acme", shares: [a] } })).json();
+  assert.equal(again.url, url);
+
+  await call("DELETE", "/v1/share-sets/folder-1", { key: other });
+  assert.equal((await call("GET", path)).status, 200);
+  assert.equal((await call("DELETE", "/v1/share-sets/folder-1", { key })).status, 200);
+  assert.equal((await call("GET", path)).status, 404);
+  assert.equal((await call("GET", "/c/nope")).status, 404);
+});

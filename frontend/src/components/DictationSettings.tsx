@@ -128,7 +128,7 @@ function Row({ title, text, checked, onChange, disabled }: { title: string; text
   );
 }
 
-function ShortcutPicker({ value, onChange, disabled, presets }: { value: string; onChange: (v: string) => void; disabled?: boolean; presets: string[] }) {
+export function ShortcutPicker({ value, onChange, disabled, presets }: { value: string; onChange: (v: string) => void; disabled?: boolean; presets: string[] }) {
   const [custom, setCustom] = useState(presets.includes(value) ? '' : value);
   return (
     <div className="space-y-2">

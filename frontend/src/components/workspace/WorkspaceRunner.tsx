@@ -21,6 +21,7 @@ import { endReason } from '@/lib/workspace/meetingEnd';
 import { useTranscripts } from '@/contexts/TranscriptContext';
 import { liveSectionsTick, resetLiveSections } from '@/lib/workspace/liveSections';
 import { dictionaryEntries } from '@/lib/workspace/ai';
+import { useMiniRecorder } from '@/hooks/useMiniRecorder';
 
 const CALENDAR_EVERY_MS = 5 * 60_000;
 const TICK_MS = 20_000;
@@ -146,6 +147,7 @@ async function osNotify(title: string, body: string) {
 export function WorkspaceRunner() {
   const router = useRouter();
   const { isRecording, isPaused } = useRecordingState();
+  useMiniRecorder();
   const recordingRef = useRef(isRecording);
   recordingRef.current = isRecording;
   const { transcripts } = useTranscripts();
