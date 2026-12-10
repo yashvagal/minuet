@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useRef, useReducer, startTransition, useEffect, useState, memo } from "react";
 import { UpcomingMeetings } from '@/components/workspace/UpcomingMeetings';
+import { RecentNotes } from '@/components/workspace/RecentNotes';
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useAutoScroll } from "@/hooks/useAutoScroll";
 import { useTranscriptStreaming } from "@/hooks/useTranscriptStreaming";
@@ -11,6 +12,7 @@ import { RecordingStatusBar } from "./RecordingStatusBar";
 import { motion, AnimatePresence } from "framer-motion";
 import { TranscriptSegmentData } from "@/types";
 import { speakerDisplay, unnamedVoices } from '@/lib/speakers';
+import { Copy, Trash2 } from 'lucide-react';
 
 export interface VirtualizedTranscriptViewProps {
     /** Transcript segments to display */
@@ -36,6 +38,32 @@ export interface VirtualizedTranscriptViewProps {
     totalCount?: number;
     loadedCount?: number;
     onLoadMore?: () => void;
+
+    /** Words to highlight (transcript search). */
+    highlight?: string;
+    /** Line to scroll to and mark (search result or "Find in transcript"). */
+    focusId?: string | null;
+    /** Per-line actions, shown on hover and keyboard focus. */
+    onCopyLine?: (segment: TranscriptSegmentData) => void;
+    onDeleteLine?: (segment: TranscriptSegmentData) => void;
+}
+
+function Highlighted({ text, query }: { text: string; query?: string }) {
+    const q = query?.trim();
+    if (!q) return <>{text}</>;
+    const lower = text.toLowerCase();
+    const needle = q.toLowerCase();
+    const parts: React.ReactNode[] = [];
+    let from = 0;
+    let at = lower.indexOf(needle);
+    while (at !== -1) {
+        if (at > from) parts.push(text.slice(from, at));
+        parts.push(<mark key={at} className="rounded-sm bg-honey/60 px-0.5 text-ink">{text.slice(at, at + q.length)}</mark>);
+        from = at + q.length;
+        at = lower.indexOf(needle, from);
+    }
+    parts.push(text.slice(from));
+    return <>{parts}</>;
 }
 
 // Threshold for enabling virtualization (below this, use simple rendering)
@@ -82,6 +110,10 @@ const TranscriptSegment = memo(function TranscriptSegment({
     isStreaming,
     showConfidence,
     speakerLabel,
+    highlight,
+    focused,
+    onCopy,
+    onDelete,
 }: {
     id: string;
     timestamp: number;
@@ -91,11 +123,15 @@ const TranscriptSegment = memo(function TranscriptSegment({
     showConfidence: boolean;
     /** Shown when the speaker changes from the previous line. */
     speakerLabel?: string | null;
+    highlight?: string;
+    focused?: boolean;
+    onCopy?: () => void;
+    onDelete?: () => void;
 }) {
     const displayText = cleanStopWords(text) || (text.trim() === '' ? '[Silence]' : text);
 
     return (
-        <div id={`segment-${id}`} className="mb-3">
+        <div id={`segment-${id}`} className={`group relative mb-3 rounded-lg transition-colors ${focused ? 'bg-sage/70 ring-1 ring-moss/40' : ''}`}>
             {speakerLabel && (
                 <p className={`mb-1 ml-[58px] font-mono text-[11px] uppercase tracking-[0.08em] ${speakerLabel === 'Me' ? 'text-moss' : 'text-gray-500'}`}>
                     {speakerLabel}
@@ -120,9 +156,23 @@ const TranscriptSegment = memo(function TranscriptSegment({
                             <p className="text-base text-gray-800 leading-relaxed">{displayText}</p>
                         </div>
                     ) : (
-                        <p className="text-base text-gray-800 leading-relaxed">{displayText}</p>
+                        <p className="text-base text-gray-800 leading-relaxed"><Highlighted text={displayText} query={highlight} /></p>
                     )}
                 </div>
+                {(onCopy || onDelete) && !isStreaming && (
+                    <div className="absolute right-1 top-0 flex gap-0.5 rounded-md border border-gray-200 bg-paper p-0.5 opacity-0 shadow-[0_2px_8px_rgba(0,0,0,0.08)] transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                        {onCopy && (
+                            <button type="button" onClick={onCopy} className="flex h-7 w-7 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss" aria-label="Copy this line" title="Copy this line">
+                                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                        )}
+                        {onDelete && (
+                            <button type="button" onClick={onDelete} className="flex h-7 w-7 items-center justify-center rounded-md text-gray-500 hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss" aria-label="Delete this line" title="Delete this line">
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                        )}
+                    </div>
+                )}
             </div>
         </div>
     );
@@ -142,6 +192,10 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
     totalCount = 0,
     loadedCount = 0,
     onLoadMore,
+    highlight,
+    focusId,
+    onCopyLine,
+    onDeleteLine,
 }) => {
     // Create scroll ref first - shared between virtualizer and auto-scroll hook
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -243,6 +297,15 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
     // Use simple rendering for small lists, virtualization for large lists
     const useVirtualization = segments.length >= VIRTUALIZATION_THRESHOLD;
 
+    // Bring the focused line (search result, or "Find in transcript" from the notes) into view.
+    useEffect(() => {
+        if (!focusId) return;
+        const index = segments.findIndex((seg) => seg.id === focusId);
+        if (index < 0) return;
+        if (useVirtualization) virtualizer.scrollToIndex(index, { align: 'center' });
+        else document.getElementById(`segment-${focusId}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, [focusId, segments, useVirtualization, virtualizer]);
+
     return (
         <div ref={scrollRef} className="flex flex-col h-full overflow-y-auto px-4 py-2">
             {/* Recording Status Bar - Sticky at top, always visible when recording */}
@@ -276,10 +339,11 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                             </p>
                         </>
                     ) : (
-                        <div className="mx-auto max-w-xl text-left">
+                        <div className="mx-auto w-full max-w-xl text-left">
                             <h1 className="text-center font-display text-[40px] font-extrabold leading-[1] tracking-[-0.04em] text-ink">Ready when <span className="mn-highlight whitespace-nowrap">you are</span></h1>
-                            <p className="mt-3 mb-8 text-center text-[15px] text-gray-600">Press record, or start notes from a meeting below.</p>
+                            <p className="mt-3 mb-8 text-center text-[15px] text-gray-600 [text-wrap:balance]">Press record, start notes from a meeting, or open a recent one.</p>
                             <UpcomingMeetings days={3} limit={6} />
+                            <RecentNotes />
                         </div>
                     )}
                 </motion.div>
@@ -319,6 +383,10 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         isStreaming={isStreaming}
                                         showConfidence={showConfidence}
                                         speakerLabel={label}
+                                        highlight={highlight}
+                                        focused={focusId === segment.id}
+                                        onCopy={onCopyLine ? () => onCopyLine(segment) : undefined}
+                                        onDelete={onDeleteLine && !isRecording ? () => onDeleteLine(segment) : undefined}
                                     />
                                 </div>
                             );
@@ -377,6 +445,10 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         isStreaming={isStreaming}
                                         showConfidence={showConfidence}
                                         speakerLabel={label}
+                                        highlight={highlight}
+                                        focused={focusId === segment.id}
+                                        onCopy={onCopyLine ? () => onCopyLine(segment) : undefined}
+                                        onDelete={onDeleteLine && !isRecording ? () => onDeleteLine(segment) : undefined}
                                     />
                                 </motion.div>
                             );

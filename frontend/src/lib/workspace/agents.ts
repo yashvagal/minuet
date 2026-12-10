@@ -74,8 +74,8 @@ export const AGENTS: AgentDefinition[] = [
     id: 'brief',
     name: 'Pre-meeting brief',
     scope: 'event',
-    description: 'Before a meeting, recaps your history with the attendees and what is still open.',
-    autoByDefault: false,
+    description: 'Before a meeting with people from outside your company, recaps your history with them and what is still open. Runs on its own when notes use your Cloudflare account; otherwise press Brief me.',
+    autoByDefault: true,
   },
   {
     id: 'daily',
@@ -234,6 +234,39 @@ export async function runBrief(event: CalendarEvent): Promise<string> {
   return reply.text;
 }
 
+/** Upcoming meetings (next 3 hours) with someone from another company and no brief yet. */
+export function meetingsNeedingBriefs(events: CalendarEvent[], now: number, done: Record<string, unknown>): CalendarEvent[] {
+  return events.filter((event) => {
+    const start = new Date(event.start).getTime();
+    if (!Number.isFinite(start) || start < now || start - now > 3 * 3_600_000 || done[event.key]) return false;
+    const mine = event.attendees.find((a) => a.self)?.email.split('@')[1]?.toLowerCase();
+    const others = event.attendees.filter((a) => !a.self);
+    return others.some((a) => {
+      const domain = a.email.split('@')[1]?.toLowerCase();
+      return !!domain && domain !== mine && !domain.endsWith('calendar.google.com') && !domain.includes('resource.');
+    });
+  });
+}
+
+/** Briefs only run on their own on the user's Cloudflare account: on the built-in model they'd take minutes each. */
+async function autoBriefs(max: number): Promise<number> {
+  const cloud = await invoke<{ connected: boolean }>('cloud_notes_status').catch(() => null);
+  if (!cloud?.connected) return 0;
+  const due = meetingsNeedingBriefs(readWorkspace('calendarCache').events, Date.now(), readWorkspace('agentRuns').brief ?? {}).slice(0, max);
+  let ran = 0;
+  for (const event of due) {
+    if (await engineBusy()) break;
+    try {
+      await runBrief(event);
+      ran++;
+    } catch (error) {
+      console.warn('Pre-meeting brief failed', error);
+      break;
+    }
+  }
+  return ran;
+}
+
 export async function runWeekly(): Promise<string> {
   const { text, used } = await gatherContext('', { sinceDays: 7, maxMeetings: 20, maxChars: 150_000 });
   if (!used.length) {
@@ -377,6 +410,7 @@ export async function runAutoAgents(): Promise<number> {
     }
     if (await engineBusy()) return ran;
     if (isAgentOn('actions')) ran += await autoDraftOverdue(2);
+    if (isAgentOn('brief')) ran += await autoBriefs(2);
     if (isAgentOn('daily')) {
       const now = new Date();
       if (now.getHours() >= 7 && !readWorkspace('agentRuns').daily?.[isoDay(now)]) {

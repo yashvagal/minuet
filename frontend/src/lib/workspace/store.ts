@@ -47,6 +47,12 @@ export interface WorkspaceData {
   coachNudges: boolean;
   /** Offer to stop the recording when the meeting seems over (countdown card), and a hard limit in hours. */
   autoStop: { enabled: boolean; maxHours: number };
+  /** Offer to take notes when another app (Zoom, Teams, a browser call...) starts using the mic. */
+  meetingDetect: { enabled: boolean; mutedApps: string[] };
+  /** Move Minuet into a column beside the call when notes start from a meeting card. */
+  dockBesideCall: boolean;
+  /** Meetings shared as a read-only web page, by meeting id. */
+  sharedLinks: Record<string, string>;
   /** Agents run on their own only for meetings after this time (set on first run), so a new build doesn't
    * work through days of old meetings at once. */
   agentsAutoSince: string | null;
@@ -87,6 +93,9 @@ export const DEFAULTS: WorkspaceData = {
   decisionConflicts: [],
   coachNudges: false,
   autoStop: { enabled: true, maxHours: 3 },
+  meetingDetect: { enabled: true, mutedApps: [] },
+  dockBesideCall: true,
+  sharedLinks: {},
   agentsAutoSince: null,
   liveReading: true,
   cloudNotesNudged: false,

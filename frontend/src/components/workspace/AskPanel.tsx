@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowUp, CalendarPlus, Copy, Loader2, Mail, Send, Slash, Trash2 } from 'lucide-react';
+import { ArrowUp, CalendarPlus, Check, Copy, FilePenLine, Loader2, Mail, Send, Slash, Sparkles, Trash2 } from 'lucide-react';
+import { APPLY_NOTES_EVENT, cleanEditedNotes, isNotesEdit, notesEditPrompt } from '@/lib/workspace/notesEdit';
 import { toast } from 'sonner';
 import { BASE_SYSTEM, complete, gatherContext, loadMeeting, meetingAsText } from '@/lib/workspace/ai';
 import { BUILT_IN_RECIPES, STAGE_LABELS, findRecipe } from '@/lib/workspace/recipes';
@@ -21,11 +22,11 @@ function threadId(scope: Scope) {
 
 const SUGGESTIONS: Record<Scope['kind'], string[]> = {
   all: ['What did I commit to this week?', 'What are the open questions across my meetings?', 'Who have I met with most this month?'],
-  meeting: ['What were the key decisions?', 'What do I need to do next?', 'What did they push back on?'],
+  meeting: ['What were the key decisions?', 'What do I need to do next?', 'Add more detail to the notes', 'Make the notes shorter'],
   folder: ['Summarize where this stands', 'What is still unresolved?', 'What changed over time?'],
 };
 
-export function AskPanel({ scope, compact = false }: { scope: Scope; compact?: boolean }) {
+export function AskPanel({ scope, compact = false, autoAsk = null }: { scope: Scope; compact?: boolean; autoAsk?: { text: string; nonce: number } | null }) {
   const router = useRouter();
   const id = threadId(scope);
   const [chats] = useWorkspace('chats');
@@ -47,6 +48,17 @@ export function AskPanel({ scope, compact = false }: { scope: Scope; compact?: b
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [messages.length, busy]);
 
+  // A question sent from the Ask bar under the notes (or a recipe typed there as /slug).
+  const autoAskedRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!autoAsk || autoAskedRef.current === autoAsk.nonce) return;
+    autoAskedRef.current = autoAsk.nonce;
+    const recipe = autoAsk.text.startsWith('/') ? findRecipe(autoAsk.text.slice(1).trim(), custom) : undefined;
+    if (recipe) void ask(recipe.prompt, recipe);
+    else void ask(autoAsk.text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoAsk]);
+
   const append = (message: ChatMessage) =>
     updateWorkspace('chats', (all) => {
       const thread = all[id] ?? { id, scope: scope.kind, scopeId: scope.kind === 'meeting' ? scope.meetingId : scope.kind === 'folder' ? scope.folderId : undefined, messages: [] };
@@ -66,6 +78,17 @@ export function AskPanel({ scope, compact = false }: { scope: Scope; compact?: b
         const meeting = await loadMeeting(scope.meetingId);
         if (!meeting) throw new Error('This meeting no longer exists.');
         context = meetingAsText(meeting, readWorkspace('meetingLinks')[scope.meetingId]);
+        // "Add more detail on pricing", "make it shorter": write a new version of the notes to apply.
+        if (!recipe && meeting.summary_markdown?.trim() && isNotesEdit(text)) {
+          const reply = await complete(BASE_SYSTEM, `${context}\n\n${notesEditPrompt(meeting.summary_markdown, text)}`);
+          const notes = cleanEditedNotes(reply.text);
+          await append(
+            notes
+              ? { role: 'assistant', text: notes, at: new Date().toISOString(), notesEdit: true }
+              : { role: 'assistant', text: 'No new version came back. Try again.', at: new Date().toISOString() }
+          );
+          return;
+        }
       } else {
         const folder = scope.kind === 'folder' ? readWorkspace('folders').find((f) => f.id === scope.folderId) : undefined;
         const sinceDays = recipe?.slug === 'weekly' ? 7 : undefined;
@@ -163,7 +186,33 @@ export function AskPanel({ scope, compact = false }: { scope: Scope; compact?: b
             </div>
           ) : (
             <div key={index} className="group">
-              <Markdown text={message.text} />
+              {message.notesEdit && (
+                <p className="mb-2 flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.08em] text-moss">
+                  <FilePenLine className="h-3.5 w-3.5" aria-hidden="true" /> New version of the notes
+                </p>
+              )}
+              <div className={message.notesEdit ? 'max-h-80 overflow-y-auto rounded-xl border border-gray-200 bg-white px-4 py-3' : ''}>
+                <Markdown text={message.text} />
+              </div>
+              {message.notesEdit && scope.kind === 'meeting' && (
+                <button
+                  type="button"
+                  disabled={message.applied}
+                  onClick={async () => {
+                    window.dispatchEvent(new CustomEvent(APPLY_NOTES_EVENT, { detail: { meetingId: scope.meetingId, markdown: message.text } }));
+                    await updateWorkspace('chats', (all) => {
+                      const thread = all[id];
+                      if (!thread) return all;
+                      const messages = thread.messages.map((m, i) => (i === index ? { ...m, applied: true } : m));
+                      return { ...all, [id]: { ...thread, messages } };
+                    });
+                  }}
+                  className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13px] font-medium text-paper hover:bg-moss disabled:cursor-default disabled:bg-sage disabled:text-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2"
+                >
+                  {message.applied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
+                  {message.applied ? 'Applied to the notes' : 'Apply to notes'}
+                </button>
+              )}
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 {(sources[index] ?? []).map((source) => (
                   <button key={source.id} onClick={() => router.push(`/meeting-details?id=${source.id}`)} className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 hover:bg-gray-200">
@@ -269,6 +318,21 @@ export function AskPanel({ scope, compact = false }: { scope: Scope; compact?: b
             className="max-h-40 min-h-[2.25rem] flex-1 resize-none bg-transparent px-2 py-1.5 text-sm outline-none placeholder:text-gray-400"
             aria-label="Ask Minuet"
           />
+          {!input && !busy && (() => {
+            // One suggested recipe for where you are: a follow-up email on a meeting, open commitments elsewhere.
+            const chip = findRecipe(scope.kind === 'meeting' ? 'follow-up' : 'commitments', custom);
+            if (!chip) return null;
+            return (
+              <button
+                type="button"
+                onClick={() => runRecipe(chip)}
+                className="hidden flex-none items-center gap-1.5 self-center rounded-full border border-gray-200 px-3 py-1 text-xs font-medium text-gray-700 hover:border-gray-300 hover:bg-gray-50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss sm:inline-flex"
+              >
+                <Sparkles className="h-3 w-3 text-moss" aria-hidden="true" />
+                {chip.name}
+              </button>
+            );
+          })()}
           {messages.length > 0 && (
             <button onClick={clear} className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700" aria-label="Clear conversation">
               <Trash2 className="h-4 w-4" />

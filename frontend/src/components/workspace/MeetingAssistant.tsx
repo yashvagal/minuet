@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { ASK_MEETING_EVENT } from '@/lib/workspace/notesEdit';
 import { invoke } from '@tauri-apps/api/core';
 import { SnapshotStrip } from './SnapshotStrip';
 import { Bot, CalendarCheck, Copy, Download, Folder as FolderIcon, Loader2, Mail, MessageSquare, NotebookPen, Send, Share2, Sparkles, Users } from 'lucide-react';
@@ -50,6 +51,20 @@ export function MeetingAssistant({ meetingId }: { meetingId: string }) {
   const link = links[meetingId];
   const followUp = runs['follow-up']?.[meetingId]?.output;
   const others = link?.attendees.filter((a) => !a.self) ?? [];
+  const [pendingAsk, setPendingAsk] = useState<{ text: string; nonce: number } | null>(null);
+
+  // The Ask bar under the notes opens this panel on Ask with the question already sent.
+  useEffect(() => {
+    const onAsk = (event: Event) => {
+      const detail = (event as CustomEvent<{ meetingId: string; question: string }>).detail;
+      if (!detail || detail.meetingId !== meetingId) return;
+      setTab('ask');
+      setOpen(true);
+      setPendingAsk({ text: detail.question, nonce: Date.now() });
+    };
+    window.addEventListener(ASK_MEETING_EVENT, onAsk);
+    return () => window.removeEventListener(ASK_MEETING_EVENT, onAsk);
+  }, [meetingId]);
 
   const run = async (agentId: string) => {
     setBusy(agentId);
@@ -175,7 +190,7 @@ export function MeetingAssistant({ meetingId }: { meetingId: string }) {
               </div>
             )}
 
-            {tab === 'ask' && <AskPanel scope={{ kind: 'meeting', meetingId }} />}
+            {tab === 'ask' && <AskPanel scope={{ kind: 'meeting', meetingId }} autoAsk={pendingAsk} />}
 
             {tab === 'follow-up' && (
               <div className="space-y-3">

@@ -27,6 +27,15 @@
     return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   }
 
+  // "Meeting detected": another app started using the mic with no calendar meeting card showing.
+  // Goes away after 2 minutes if nobody answers.
+  var DETECTED_EXPIRE_MS = 2 * 60 * 1000;
+  function updateDetected() {
+    var left = DETECTED_EXPIRE_MS - (Date.now() - shownAt);
+    if (left <= 0) { send('expire'); return; }
+    $('progress').style.width = ((1 - left / DETECTED_EXPIRE_MS) * 100).toFixed(1) + '%';
+  }
+
   // "Looks like your meeting ended": counts down, then stops the recording unless you keep it going.
   var endsAt = 0;
   var countdownFrom = 30;
@@ -40,6 +49,7 @@
   function update() {
     if (!meeting) return;
     if (meeting.kind === 'ending') return updateEnding();
+    if (meeting.kind === 'detected') return updateDetected();
     var start = new Date(meeting.start).getTime();
     var now = Date.now();
     var mins = Math.round((start - now) / 60000);
@@ -63,7 +73,28 @@
       meeting = m;
       shownAt = Date.now();
       var ending = m.kind === 'ending';
+      var detected = m.kind === 'detected';
       card.classList.toggle('ending', ending);
+      card.classList.toggle('now', detected);
+      $('mute').classList.toggle('hidden', !detected || !m.sourceLabel);
+      if (detected) {
+        $('title').textContent = m.title || 'Meeting detected';
+        $('meta').textContent = m.people || 'Another app is using your microphone.';
+        $('whenText').textContent = 'Now';
+        $('open').classList.add('hidden');
+        $('join').classList.add('hidden');
+        $('startOnly').classList.add('hidden');
+        $('stopNow').classList.add('hidden');
+        $('keep').classList.add('hidden');
+        $('start').classList.remove('hidden');
+        $('mute').textContent = 'Not for ' + m.sourceLabel;
+        card.classList.remove('on');
+        update();
+        if (timer) clearInterval(timer);
+        timer = setInterval(update, 1000);
+        requestAnimationFrame(function () { card.classList.add('on'); });
+        return;
+      }
       if (ending) {
         countdownFrom = Math.max(5, m.countdownSecs || 30);
         endsAt = shownAt + countdownFrom * 1000;
@@ -114,6 +145,7 @@
   $('close').addEventListener('click', function () { send(meeting && meeting.kind === 'ending' ? 'keep' : 'dismiss'); });
   $('stopNow').addEventListener('click', function () { send('stop'); });
   $('keep').addEventListener('click', function () { send('keep'); });
+  $('mute').addEventListener('click', function () { send('mute'); });
   $('join').addEventListener('click', function () { send('join'); });
   $('start').addEventListener('click', function () { send('start'); });
   $('startOnly').addEventListener('click', function () { send('start'); });

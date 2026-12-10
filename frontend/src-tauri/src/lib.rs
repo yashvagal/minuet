@@ -58,6 +58,8 @@ pub mod meeting_popup;
 pub mod import_meetings;
 pub mod report;
 pub mod rondo_tap;
+pub mod window_dock;
+pub mod meeting_speakers;
 pub mod meeting_end;
 pub mod autostart;
 pub mod distribution;
@@ -695,6 +697,13 @@ pub fn run() {
             dictation::dictation_set_privacy,
             assistant::assistant_model_location,
             assistant::assistant_purge_transcripts,
+            assistant::transcript_delete_line,
+            window_dock::window_dock_beside_call,
+            window_dock::window_undock,
+            meeting_speakers::meeting_speakers_start,
+            meeting_speakers::meeting_speakers_apply,
+            integrations::share_meeting_link,
+            integrations::unshare_meeting_link,
             assistant::app_licenses,
             assistant::workspace_store::workspace_load,
             assistant::workspace_store::workspace_save,

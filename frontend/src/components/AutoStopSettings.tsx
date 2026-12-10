@@ -7,11 +7,52 @@ import { useWorkspace } from '@/lib/workspace/store';
 
 const LIMITS = [1, 2, 3, 4, 6];
 
-/** Settings > Recordings: stop on its own when the meeting is over. */
+/** Settings > Recordings: start when a call starts, stop on its own when the meeting is over. */
 export function AutoStopSettings() {
   const [settings, setSettings] = useWorkspace('autoStop');
+  const [detect, setDetect] = useWorkspace('meetingDetect');
+  const muted = detect.mutedApps ?? [];
+  const [dock, setDock] = useWorkspace('dockBesideCall');
   return (
     <SettingsCard>
+      <SettingRow
+        title="Offer to take notes when a call starts"
+        description="When Zoom, Teams, a browser call or another app starts using your microphone and nothing is recording, a card asks whether to take notes. Calls that aren't on your calendar get notes too."
+        control={
+          <Switch
+            checked={detect.enabled}
+            onCheckedChange={(enabled) => void setDetect({ ...detect, enabled })}
+            aria-label="Offer to take notes when a call starts"
+          />
+        }
+      />
+      <SettingRow
+        title="Move Minuet beside the call"
+        description="When you take notes from a meeting card, Minuet moves into a narrow column on the right of the screen so the call keeps most of it. Undo puts the window back."
+        control={<Switch checked={dock} onCheckedChange={(on) => void setDock(on)} aria-label="Move Minuet beside the call" />}
+      />
+      {muted.length > 0 && (
+        <SettingRow
+          title="Never ask for"
+          description="Apps you chose Not for on the card."
+          control={
+            <div className="flex flex-wrap justify-end gap-2">
+              {muted.map((app) => (
+                <button
+                  key={app}
+                  type="button"
+                  onClick={() => void setDetect({ ...detect, mutedApps: muted.filter((m) => m !== app) })}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-gray-300 px-3 text-sm text-ink hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss"
+                  aria-label={`Ask again for ${app}`}
+                >
+                  {app}
+                  <span aria-hidden="true" className="text-gray-500">&#x2715;</span>
+                </button>
+              ))}
+            </div>
+          }
+        />
+      )}
       <SettingRow
         title="Stop when the meeting ends"
         description="When the call app lets go of your microphone, the other side goes quiet for 2 minutes, or a calendar meeting is past its end and quiet, a card counts down 30 seconds and then stops and saves. Press Keep recording to carry on."

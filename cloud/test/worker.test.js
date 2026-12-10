@@ -214,3 +214,43 @@ test("problem reports: saved, queued for the support agent, rate limited", async
   const alone = await worker.fetch(new Request("https://minuet-sync.studiko.app/v1/reports", { method: "POST", headers: { "cf-connecting-ip": "8.8.8.1" }, body: JSON.stringify({ description: "still saved" }) }), env);
   assert.equal(alone.status, 201);
 });
+
+test("shared notes pages: publish, update, view without a key, escape, take down", async () => {
+  const { key } = await (await call("POST", "/v1/accounts", { body: {}, ip: "9.9.9.1" })).json();
+  const other = (await (await call("POST", "/v1/accounts", { body: {}, ip: "9.9.9.2" })).json()).key;
+  assert.equal((await call("PUT", "/v1/shares/m1", { body: { markdown: "x" } })).status, 401);
+  assert.equal((await call("PUT", "/v1/shares/m1", { key, body: { title: "x" } })).status, 400);
+
+  const made = await call("PUT", "/v1/shares/m1", {
+    key,
+    body: { title: "Pricing <call>", date: "Dec 10, 2026", markdown: "## Notes\n- Pricing is **4%**\n  - pilot in <b>January</b>\n- [site](https://example.com) [bad](javascript:alert(1))\n\n## Next steps\n1. Send the deck" },
+  });
+  assert.equal(made.status, 201);
+  const { url } = await made.json();
+  assert.match(url, /^https:\/\/minuet-sync\.studiko\.app\/s\/[A-Za-z0-9_-]{22}$/);
+  const path = new URL(url).pathname;
+
+  const page = await call("GET", path);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("content-security-policy"), /default-src 'none'/);
+  assert.equal(page.headers.get("x-robots-tag"), "noindex, nofollow");
+  const html = await page.text();
+  assert.match(html, /<title>Pricing &lt;call&gt;<\/title>/);
+  assert.match(html, /<strong>4%<\/strong>/);
+  assert.match(html, /pilot in &lt;b&gt;January&lt;\/b&gt;/);
+  assert.match(html, /<a href="https:\/\/example.com"/);
+  assert.doesNotMatch(html, /href="javascript/);
+  assert.match(html, /<ol><li>Send the deck/);
+
+  // Same meeting again keeps the link and updates the page.
+  const again = await (await call("PUT", "/v1/shares/m1", { key, body: { title: "Pricing call", markdown: "- updated" } })).json();
+  assert.equal(again.url, url);
+  assert.match(await (await call("GET", path)).text(), /updated/);
+
+  // Another account can't take it down; the owner can.
+  await call("DELETE", "/v1/shares/m1", { key: other });
+  assert.equal((await call("GET", path)).status, 200);
+  assert.equal((await call("DELETE", "/v1/shares/m1", { key })).status, 200);
+  assert.equal((await call("GET", path)).status, 404);
+  assert.equal((await call("GET", "/s/not-a-real-id")).status, 404);
+});

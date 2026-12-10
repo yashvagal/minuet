@@ -118,6 +118,50 @@ pub async fn integrations_test_cairn<R: Runtime>(app: AppHandle<R>) -> Result<Ve
     c.test().await.map_err(|e| e.to_string())
 }
 
+/// Shares one meeting's notes as a read-only web page on Minuet Sync and returns the link. Makes a sync key the
+/// first time without turning on meeting sync: only the notes passed here leave this computer.
+#[tauri::command]
+pub async fn share_meeting_link<R: Runtime>(
+    app: AppHandle<R>,
+    meeting_id: String,
+    title: String,
+    date: Option<String>,
+    markdown: String,
+) -> Result<String, String> {
+    if markdown.trim().is_empty() {
+        return Err("There are no notes to share yet.".into());
+    }
+    let dir = data_dir(&app)?;
+    let s = {
+        let _g = lock().lock().await;
+        let mut s = logic::load_settings(&dir);
+        if s.sync.key.as_deref().map(logic::valid_sync_key) != Some(true) {
+            let key = Sync::new(&s.sync).map_err(|e| e.to_string())?.create_account().await.map_err(|e| e.to_string())?;
+            s.sync.key = Some(key);
+            save(&dir, &s)?;
+        }
+        s
+    };
+    let url = Sync::new(&s.sync)
+        .map_err(|e| e.to_string())?
+        .put_share(&meeting_id, &title, date.as_deref(), &markdown)
+        .await
+        .map_err(|e| e.to_string())?;
+    crate::assistant::audit::record(&app, "notes_shared_as_link", &format!("notes of meeting {} shared as a web link", meeting_id));
+    Ok(url)
+}
+
+#[tauri::command]
+pub async fn unshare_meeting_link<R: Runtime>(app: AppHandle<R>, meeting_id: String) -> Result<(), String> {
+    let s = logic::load_settings(&data_dir(&app)?);
+    if s.sync.key.is_none() {
+        return Ok(());
+    }
+    Sync::new(&s.sync).map_err(|e| e.to_string())?.delete_share(&meeting_id).await.map_err(|e| e.to_string())?;
+    crate::assistant::audit::record(&app, "notes_link_stopped", &format!("stopped sharing meeting {}", meeting_id));
+    Ok(())
+}
+
 /// Turns Minuet Sync on, making a sync account the first time.
 #[tauri::command]
 pub async fn integrations_enable_sync<R: Runtime>(app: AppHandle<R>, include_transcript: bool) -> Result<ConnectionsView, String> {

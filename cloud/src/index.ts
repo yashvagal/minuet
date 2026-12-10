@@ -9,6 +9,9 @@
 //   DELETE /v1/meetings/:id     remove one meeting
 //   GET  /v1/meetings           list recent meetings (id, title, date)
 //   POST /mcp                   MCP over Streamable HTTP (stateless, JSON responses), Authorization: Bearer mk_...
+//   PUT  /v1/shares/:meetingId  publish (or update) a read-only web page of one meeting's notes; returns { url }
+//   DELETE /v1/shares/:meetingId  take that page down
+//   GET  /s/:shareId            the shared notes page (notes only: never the transcript)
 
 export interface Env {
   DB: D1Database;
@@ -95,6 +98,9 @@ export function ensureSchema(db: D1Database): Promise<void> {
           "CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, version TEXT, os TEXT, email TEXT, description TEXT NOT NULL, details TEXT NOT NULL DEFAULT '{}', lines TEXT NOT NULL DEFAULT '[]', ip_hash TEXT NOT NULL)",
         ),
         db.prepare("CREATE INDEX IF NOT EXISTS reports_by_ip ON reports (ip_hash, created_at)"),
+        db.prepare(
+          "CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, meeting_id TEXT NOT NULL, title TEXT NOT NULL, date TEXT, markdown TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, UNIQUE (account_id, meeting_id))",
+        ),
       ])
       .then(() => undefined)
       .catch((e) => {
@@ -152,6 +158,7 @@ async function deleteAccount(db: D1Database, account: string): Promise<Response>
     db.prepare("DELETE FROM meetings_fts WHERE account_id = ?").bind(account),
     db.prepare("DELETE FROM meetings WHERE account_id = ?").bind(account),
     db.prepare("DELETE FROM briefs WHERE account_id = ?").bind(account),
+    db.prepare("DELETE FROM shares WHERE account_id = ?").bind(account),
     db.prepare("DELETE FROM accounts WHERE id = ?").bind(account),
   ]);
   return json({ deleted: true });
@@ -559,6 +566,124 @@ export async function receiveReport(env: Env, req: Request): Promise<Response> {
   return json({ ok: true, id }, 201);
 }
 
+// ---------- shared notes pages ----------
+
+const SHARE_ID_RE = /^[A-Za-z0-9_-]{22}$/;
+const MAX_SHARES = 500;
+
+function shareId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+/** Inline Markdown on already-escaped text: bold, italic, code and https links. Nothing else becomes HTML. */
+function inline(text: string): string {
+  return esc(text)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\((https:\/\/[^\s)"]+)\)/g, '<a href="$2" rel="noopener noreferrer nofollow">$1</a>');
+}
+
+/** The small part of Markdown that meeting notes use: headings, nested bullets, numbered lists, paragraphs. */
+export function renderNotes(markdown: string): string {
+  const out: string[] = [];
+  const stack: { tag: "ul" | "ol"; indent: number }[] = [];
+  const close = (toIndent: number) => {
+    while (stack.length && stack[stack.length - 1].indent >= toIndent) out.push(`</li></${stack.pop()!.tag}>`);
+  };
+  let openItem = false;
+  for (const raw of markdown.replace(/\r/g, "").split("\n")) {
+    if (!raw.trim()) continue;
+    const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(raw);
+    if (item) {
+      const indent = item[1].replace(/\t/g, "  ").length;
+      const tag = /\d/.test(item[2]) ? "ol" : "ul";
+      const top = stack[stack.length - 1];
+      if (!top || indent > top.indent) {
+        out.push(`<${tag}><li>`);
+        stack.push({ tag, indent });
+      } else {
+        close(indent + 1);
+        const cur = stack[stack.length - 1];
+        if (cur && cur.indent === indent && cur.tag === tag) out.push("</li><li>");
+        else {
+          if (cur && cur.indent === indent) out.push(`</li></${stack.pop()!.tag}>`);
+          out.push(`<${tag}><li>`);
+          stack.push({ tag, indent });
+        }
+      }
+      out.push(inline(item[3].replace(/^\[[ xX]\]\s+/, "")));
+      openItem = true;
+      continue;
+    }
+    close(0);
+    openItem = false;
+    const heading = /^(#{1,6})\s+(.*)$/.exec(raw.trim());
+    if (heading) {
+      const level = Math.min(heading[1].length + 1, 4);
+      out.push(`<h${level}>${inline(heading[2])}</h${level}>`);
+    } else {
+      out.push(`<p>${inline(raw.trim())}</p>`);
+    }
+  }
+  close(0);
+  void openItem;
+  return out.join("");
+}
+
+function sharePage(title: string, date: string | null, body: string, status = 200): Response {
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${esc(title)}</title><style>
+:root{--paper:#F6F3EC;--ink:#1E2A21;--moss:#3D5A3A;--muted:#5B665D;--line:#E2DDD1;--card:#FFFFFF}
+@media (prefers-color-scheme:dark){:root{--paper:#161D18;--ink:#EDEAE2;--moss:#A9C3A2;--muted:#A3ADA5;--line:#2C362F;--card:#1D2620}}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 "IBM Plex Sans",-apple-system,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:760px;margin:0 auto;padding:40px 16px 64px}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px 24px}
+h1{font:800 clamp(26px,5vw,34px)/1.15 "Bricolage Grotesque","Segoe UI",system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 6px}
+.date{color:var(--muted);font-size:14px;margin:0 0 20px}h2,h3,h4{line-height:1.3;margin:28px 0 8px}h2{font-size:20px}h3{font-size:17px}h4{font-size:15px}
+ul,ol{padding-left:22px;margin:6px 0}li{margin:4px 0}p{margin:8px 0}code{font:14px "IBM Plex Mono",ui-monospace,monospace;background:var(--paper);padding:1px 5px;border-radius:4px}
+a{color:var(--moss);text-underline-offset:3px}footer{margin-top:20px;color:var(--muted);font-size:13px;text-align:center}footer a{color:inherit}
+::selection{background:#F3C969;color:#1E2A21}
+</style></head><body><main><div class="card"><h1>${esc(title)}</h1>${date ? `<p class="date">${esc(date)}</p>` : ""}${body}</div><footer>Shared from <a href="https://minuet.studiko.app" rel="noopener">Minuet</a>, the private meeting notepad. Notes only; the recording and transcript stay on the owner's computer.</footer></main></body></html>`;
+  return new Response(html, {
+    status,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "x-robots-tag": "noindex, nofollow",
+      "referrer-policy": "no-referrer",
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    },
+  });
+}
+
+async function putShare(db: D1Database, account: string, meetingId: string, body: Record<string, unknown>, origin: string): Promise<Response> {
+  const markdown = str(body.markdown, MAX_TEXT_BYTES);
+  if (!markdown) throw new HttpError(400, "There are no notes to share yet.");
+  const title = str(body.title, 300) ?? "Meeting notes";
+  const date = str(body.date, 80);
+  const now = Date.now();
+  const existing = await db.prepare("SELECT id FROM shares WHERE account_id = ? AND meeting_id = ?").bind(account, meetingId).first<{ id: string }>();
+  if (existing) {
+    await db.prepare("UPDATE shares SET title = ?, date = ?, markdown = ?, updated_at = ? WHERE id = ?").bind(title, date, markdown, now, existing.id).run();
+    return json({ url: `${origin}/s/${existing.id}`, updated: true });
+  }
+  const count = await db.prepare("SELECT COUNT(*) AS n FROM shares WHERE account_id = ?").bind(account).first<{ n: number }>();
+  if ((count?.n ?? 0) >= MAX_SHARES) throw new HttpError(429, `You can share up to ${MAX_SHARES} meetings. Stop sharing an old one first.`);
+  const id = shareId();
+  await db.prepare("INSERT INTO shares (id, account_id, meeting_id, title, date, markdown, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(id, account, meetingId, title, date, markdown, now, now).run();
+  return json({ url: `${origin}/s/${id}`, updated: false }, 201);
+}
+
+async function showShare(db: D1Database, id: string): Promise<Response> {
+  if (!SHARE_ID_RE.test(id)) return sharePage("Not found", null, "<p>This link isn't valid.</p>", 404);
+  const row = await db.prepare("SELECT title, date, markdown FROM shares WHERE id = ?").bind(id).first<{ title: string; date: string | null; markdown: string }>();
+  if (!row) return sharePage("No longer shared", null, "<p>The owner stopped sharing these notes.</p>", 404);
+  return sharePage(row.title, row.date, renderNotes(row.markdown));
+}
+
 // ---------- router ----------
 
 export default {
@@ -571,6 +696,18 @@ export default {
       }
       if (path === "/v1/waitlist" && req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
       await ensureSchema(env.DB);
+      const shared = /^\/s\/([^/]+)$/.exec(path);
+      if (shared && req.method === "GET") return await showShare(env.DB, shared[1]);
+      const share = /^\/v1\/shares\/([^/]+)$/.exec(path);
+      if (share) {
+        const meetingId = checkId(share[1]);
+        const account = await auth(env.DB, req);
+        if (req.method === "PUT") return await putShare(env.DB, account, meetingId, await readBody(req), url.origin);
+        if (req.method === "DELETE") {
+          await env.DB.prepare("DELETE FROM shares WHERE account_id = ? AND meeting_id = ?").bind(account, meetingId).run();
+          return json({ ok: true });
+        }
+      }
       if (path === "/v1/waitlist" && req.method === "POST") {
         try {
           return await joinWaitlist(env.DB, req);

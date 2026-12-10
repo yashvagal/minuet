@@ -16,6 +16,7 @@ import { loadWorkspace, readWorkspace, updateWorkspace, writeWorkspace } from '@
 import type { CalendarEvent, DecisionConflict } from '@/lib/workspace/types';
 import type { Snapshot } from '@/lib/workspace/store';
 import { startNotesFor } from './UpcomingMeetings';
+import { callApps, detectedTitle, relatedEvent } from '@/lib/workspace/meetingDetect';
 import { endReason } from '@/lib/workspace/meetingEnd';
 import { useTranscripts } from '@/contexts/TranscriptContext';
 import { liveSectionsTick, resetLiveSections } from '@/lib/workspace/liveSections';
@@ -97,6 +98,34 @@ async function showMeetingPopup(event: CalendarEvent): Promise<boolean> {
     console.warn('Meeting popup unavailable', error);
     return false;
   }
+}
+
+/** Notes started from a meeting card: put Minuet in a column beside the call (Settings > Recordings), with Undo. */
+async function dockBesideCall() {
+  if (!readWorkspace('dockBesideCall')) return;
+  try {
+    await invoke('window_dock_beside_call');
+    toast('Minuet is beside your call', {
+      duration: 6_000,
+      action: { label: 'Undo', onClick: () => void invoke('window_undock').catch(() => undefined) },
+    });
+  } catch {
+    // the window stays where it was
+  }
+}
+
+/** Starts a recording that isn't tied to a calendar meeting (from the "Meeting detected" card). */
+function startAdhocNotes(router: ReturnType<typeof useRouter>) {
+  if (window.location.pathname === '/') {
+    window.dispatchEvent(new CustomEvent('start-recording-from-sidebar'));
+    return;
+  }
+  try {
+    sessionStorage.setItem('autoStartRecording', 'true');
+  } catch {
+    // without sessionStorage the user presses record themselves
+  }
+  router.push('/');
 }
 
 async function osNotify(title: string, body: string) {
@@ -276,7 +305,10 @@ export function WorkspaceRunner() {
       if (popupKeyRef.current === payload.key) popupKeyRef.current = null;
       if (payload.action !== 'join' && payload.action !== 'start') return;
       const event = readWorkspace('calendarCache').events.find((e: CalendarEvent) => e.key === payload.key);
-      if (event && !recordingRef.current) startNotesFor(event, router);
+      if (event && !recordingRef.current) {
+        startNotesFor(event, router);
+        void dockBesideCall();
+      }
     });
 
     return () => {
@@ -285,6 +317,77 @@ export function WorkspaceRunner() {
       void stopListening.then((stop) => stop());
     };
   }, [router]);
+
+  // Meeting detected: another app started using the mic while nothing records and no meeting card shows, so
+  // calls that aren't on the calendar still get notes. Asked once per app each time it picks up the mic.
+  const detectRef = useRef<{ key: string; app: string | null; event: CalendarEvent | null } | null>(null);
+  useEffect(() => {
+    if (isRecording) {
+      if (detectRef.current) {
+        detectRef.current = null;
+        void invoke('meeting_popup_hide').catch(() => undefined);
+      }
+      return;
+    }
+    let holdingSince: number | null = null;
+    const asked = new Set<string>();
+    const timer = setInterval(async () => {
+      const settings = readWorkspace('meetingDetect');
+      if (!settings?.enabled || recordingRef.current) return;
+      const mic = await invoke<{ supported: boolean; in_use: boolean; apps: string[] }>('meeting_mic_use').catch(() => null);
+      if (!mic?.supported) return;
+      const apps = callApps(mic.apps ?? [], settings.mutedApps ?? []);
+      const holding = mic.apps?.length ? apps.length > 0 : mic.in_use;
+      if (!holding) {
+        holdingSince = null;
+        asked.clear();
+        if (detectRef.current) {
+          detectRef.current = null;
+          void invoke('meeting_popup_hide').catch(() => undefined);
+        }
+        return;
+      }
+      if (holdingSince === null) holdingSince = Date.now();
+      // A few seconds of holding the mic: a quick voice memo or a mic test shouldn't pop a card.
+      if (Date.now() - holdingSince < 8_000) return;
+      const app = apps[0] ?? null;
+      const id = app ?? 'mic';
+      if (asked.has(id) || detectRef.current || popupKeyRef.current) return;
+      asked.add(id);
+      const event = relatedEvent(readWorkspace('calendarCache').events as CalendarEvent[], Date.now());
+      const { title, meta } = detectedTitle(app);
+      const key = `detected:${Date.now()}`;
+      detectRef.current = { key, app, event };
+      const now = new Date().toISOString();
+      try {
+        await invoke('meeting_popup_show', {
+          meeting: { key, title: event ? event.title : title, start: now, end: now, meetingUrl: null, people: meta, sourceLabel: app, kind: 'detected' },
+        });
+      } catch {
+        detectRef.current = null;
+      }
+    }, 4_000);
+    const actions = listen<{ action: string; key: string }>('meeting-popup-action', async ({ payload }) => {
+      const detected = detectRef.current;
+      if (!detected || detected.key !== payload.key) return;
+      detectRef.current = null;
+      if (payload.action === 'mute' && detected.app) {
+        await updateWorkspace('meetingDetect', (d) => ({ ...d, mutedApps: Array.from(new Set([...(d.mutedApps ?? []), detected.app as string])) }));
+        toast(`Minuet won't ask about ${detected.app} again`, {
+          description: 'Turn it back on in Settings > Recordings.',
+        });
+        return;
+      }
+      if (payload.action !== 'start' || recordingRef.current) return;
+      if (detected.event) startNotesFor(detected.event, router);
+      else startAdhocNotes(router);
+      void dockBesideCall();
+    });
+    return () => {
+      clearInterval(timer);
+      void actions.then((stop) => stop());
+    };
+  }, [isRecording, router]);
 
   // Live coaching hints (opt-in): a long stretch of you talking, and a nudge to settle next steps near the end.
   useEffect(() => {

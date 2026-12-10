@@ -240,6 +240,8 @@ export function dayLabel(iso: string, now = Date.now()): string {
 
 /** A recording just started: cap its voices to the people on the invite it belongs to, when there is one. */
 export async function expectVoicesNow(): Promise<void> {
+  // Speaker names from Zoom, Teams or Meet's own labels (Windows), whether or not the call is on the calendar.
+  void invoke('meeting_speakers_start').catch(() => undefined);
   const pending = readWorkspace('pendingEvent');
   let link: MeetingLink | null = null;
   if (pending && Date.now() - new Date(pending.startedAt).getTime() < 10 * 60_000) {
@@ -264,6 +266,8 @@ export async function tidyVoicesAfterRecording(meetingId: string): Promise<void>
     const voices = voicesFor(meeting ? inviteFor(meeting) : null);
     const changed = await invoke<number>('speaker_tidy_voices', { meetingId, expected: voices?.tidy ?? null });
     if (changed) console.log(`Speakers tidied: ${changed} labels folded or renumbered`);
+    const named = await invoke<number>('meeting_speakers_apply', { meetingId }).catch(() => 0);
+    if (named) console.log(`Speakers named from the call app: ${named} lines`);
   } catch (error) {
     console.warn('Could not tidy speakers', error);
   }

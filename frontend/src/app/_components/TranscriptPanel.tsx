@@ -105,7 +105,7 @@ export function TranscriptPanel({
       {/* Transcript content */}
       <div className="pb-20">
         <div className="flex justify-center">
-          <div className="w-2/3 max-w-[750px]">
+          <div className="w-full max-w-[750px] px-4 lg:w-2/3 lg:px-0">
             <VirtualizedTranscriptView
               segments={segments}
               isRecording={isRecording}

@@ -1,5 +1,9 @@
 "use client";
 
+import { NotesSourceFinder } from './NotesSourceFinder';
+import { ShareLinkButton } from './ShareLinkButton';
+import { AskBar } from './AskBar';
+import { MeetingMetaLine } from './MeetingMetaLine';
 import { MeetingSummary, Summary, Transcript } from '@/types';
 import { BlockNoteSummaryView, BlockNoteSummaryViewRef } from '@/components/AISummary/BlockNoteSummaryView';
 import { EmptyStateSummary } from '@/components/EmptyStateSummary';
@@ -248,9 +252,13 @@ export function SummaryPanel({
 
   return (
     <div className="flex-1 min-w-0 flex flex-col bg-white dark:bg-paper overflow-hidden h-full w-full @container">
-      {/* Top-level actions — always visible, same pattern as TranscriptPanel */}
-      <div className="p-4 border-b border-gray-200">
-        <div className="flex items-center justify-center w-full min-w-0 gap-2 flex-wrap">
+      {/* Title, when and who, then one row of actions: notes on the left, sharing and asking on the right. */}
+      <div className="border-b border-gray-200 px-5 pb-3 pt-5 md:px-8">
+        <h1 className="truncate font-display text-[26px] font-extrabold leading-tight tracking-[-0.02em] text-ink" title={meetingTitle}>
+          {meetingTitle || 'Untitled meeting'}
+        </h1>
+        <MeetingMetaLine meetingId={meeting.id} createdAt={meeting.created_at} />
+        <div className="mt-3 flex w-full min-w-0 flex-wrap items-center gap-2">
           <div className="flex-shrink-0 min-w-0">
             <SummaryGeneratorButtonGroup
               modelConfig={modelConfig}
@@ -271,7 +279,22 @@ export function SummaryPanel({
             />
           </div>
 
+          <div className="ml-auto" aria-hidden="true" />
           {extraActions && <div className="flex-shrink-0">{extraActions}</div>}
+
+          {hasSummary && !isSummaryLoading && (
+            <div className="flex-shrink-0">
+              <ShareLinkButton
+                meetingId={meeting.id}
+                title={meetingTitle}
+                date={meeting.created_at}
+                getMarkdown={async () => {
+                  const fromEditor = await summaryRef.current?.getMarkdown().catch(() => '');
+                  return fromEditor || (aiSummary as { markdown?: string } | null)?.markdown || '';
+                }}
+              />
+            </div>
+          )}
 
           {hasSummary && !isSummaryLoading && (
             <div className="flex-shrink-0">
@@ -298,6 +321,7 @@ export function SummaryPanel({
       ) : (
         <div className="flex-1 overflow-y-auto overflow-x-auto min-h-0">
           <div className="mx-auto w-full max-w-[820px] px-6 py-8 md:px-10">
+            <NotesSourceFinder meetingId={meeting.id}>
             <BlockNoteSummaryView
               ref={summaryRef}
               summaryData={aiSummary}
@@ -316,8 +340,10 @@ export function SummaryPanel({
                 created_at: meeting.created_at
               }}
             />
+            </NotesSourceFinder>
             <SummaryRunLine meetingId={meeting.id} status={summaryStatus} />
           </div>
+          <AskBar meetingId={meeting.id} />
           {summaryStatus !== 'idle' && (
             <div className={`mt-4 p-4 rounded-lg ${summaryStatus === 'error' ? 'bg-red-100 text-red-700' :
               summaryStatus === 'completed' ? 'bg-green-100 text-green-700' :

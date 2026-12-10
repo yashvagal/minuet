@@ -392,3 +392,7 @@ html.dark .bn-root[data-color-scheme] {
 .dark .bg-blue-50, .dark .bg-blue-100 { background-color: rgb(140 170 220 / 0.14); }
 .dark .text-blue-700, .dark .text-blue-800 { color: #B8CCF0; }
 .dark .mn-highlight { background-image: none; color: #F3C969; }
+
+/* Notes: when a meeting has your own typed notes, the AI's additions read a step lighter than your lines. */
+.mn-has-mine .bn-block-content { color: rgb(var(--c-gray-700)); }
+::highlight(mn-mine) { color: rgb(var(--c-ink)); text-decoration: underline 1.5px #E0B24A; text-underline-offset: 4px; }

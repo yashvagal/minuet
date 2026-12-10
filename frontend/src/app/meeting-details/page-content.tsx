@@ -1,4 +1,5 @@
 "use client";
+import { APPLY_NOTES_EVENT } from '@/lib/workspace/notesEdit';
 import { useState, useEffect, useRef } from 'react';
 import { MeetingAssistant } from '@/components/workspace/MeetingAssistant';
 import { motion } from 'framer-motion';
@@ -7,7 +8,7 @@ import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import Analytics from '@/lib/analytics';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
-import { TranscriptPanel } from '@/components/MeetingDetails/TranscriptPanel';
+import { FIND_IN_TRANSCRIPT_EVENT, TranscriptPanel } from '@/components/MeetingDetails/TranscriptPanel';
 import { SummaryPanel } from '@/components/MeetingDetails/SummaryPanel';
 import { MeetingDetailsSplitView, type MeetingDetailsTab } from '@/components/MeetingDetails/MeetingDetailsSplitView';
 import { ModelConfig } from '@/components/ModelSettingsModal';
@@ -160,6 +161,42 @@ export default function PageContent({
     }
   }, [meeting.id, meetingData.aiSummary, summaryGeneration.summaryStatus]);
 
+  // Ask Minuet's "Apply to notes": save the new version, with Undo back to the one before.
+  useEffect(() => {
+    const apply = async (event: Event) => {
+      const { meetingId, markdown } = (event as CustomEvent<{ meetingId: string; markdown: string }>).detail ?? {};
+      if (meetingId !== meeting.id || !markdown?.trim()) return;
+      const before = meetingData.aiSummary;
+      try {
+        await meetingData.handleSaveSummary({ markdown });
+        meetingData.setAiSummary({ markdown });
+        toast.success('Notes updated', {
+          duration: 10_000,
+          action: before
+            ? {
+                label: 'Undo',
+                onClick: async () => {
+                  await meetingData.handleSaveSummary(before);
+                  meetingData.setAiSummary(before);
+                },
+              }
+            : undefined,
+        });
+      } catch (error) {
+        toast.error(`Couldn't update the notes: ${String(error)}`);
+      }
+    };
+    window.addEventListener(APPLY_NOTES_EVENT, apply);
+    return () => window.removeEventListener(APPLY_NOTES_EVENT, apply);
+  }, [meeting.id, meetingData]);
+
+  // "Show in transcript" from the notes: on a narrow window, switch to the transcript tab to show it.
+  useEffect(() => {
+    const show = () => setActiveTab('transcript');
+    window.addEventListener(FIND_IN_TRANSCRIPT_EVENT, show);
+    return () => window.removeEventListener(FIND_IN_TRANSCRIPT_EVENT, show);
+  }, []);
+
   // Auto-generate only after the model configuration has settled.
   useEffect(() => {
     if (
@@ -225,6 +262,7 @@ export default function PageContent({
               meetingId={meeting.id}
               meetingFolderPath={meeting.folder_path}
               onRefetchTranscripts={onRefetchTranscripts}
+              onRewriteNotes={() => void summaryGeneration.handleRegenerateSummary()}
             />
           }
           summary={

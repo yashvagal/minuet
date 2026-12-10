@@ -588,6 +588,34 @@ impl Sync {
         Ok(())
     }
 
+    /// Publishes a read-only web page of one meeting's notes (never the transcript) and returns its link.
+    pub async fn put_share(&self, meeting_id: &str, title: &str, date: Option<&str>, markdown: &str) -> Result<String> {
+        let r = read_json(
+            self.http
+                .put(format!("{}/v1/shares/{}", self.base, urlencode(meeting_id)))
+                .bearer_auth(self.key()?)
+                .json(&json!({ "title": title, "date": date, "markdown": markdown }))
+                .send()
+                .await?,
+            "Sharing the notes",
+        )
+        .await?;
+        let url = r.get("url").and_then(Value::as_str).ok_or_else(|| anyhow!("Minuet Sync did not return a link"))?;
+        if !url.starts_with(&format!("{}/s/", self.base)) {
+            return Err(anyhow!("Minuet Sync returned an unexpected link"));
+        }
+        Ok(url.to_string())
+    }
+
+    pub async fn delete_share(&self, meeting_id: &str) -> Result<()> {
+        read_json(
+            self.http.delete(format!("{}/v1/shares/{}", self.base, urlencode(meeting_id))).bearer_auth(self.key()?).send().await?,
+            "Stopping the shared link",
+        )
+        .await?;
+        Ok(())
+    }
+
     pub fn connector_url(&self) -> String {
         format!("{}/mcp", self.base)
     }

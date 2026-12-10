@@ -60,7 +60,16 @@ export type PendingEvent = MeetingLink & { startedAt: string };
 
 export type Folder = { id: string; name: string; meetingIds: string[]; createdAt: string };
 
-export type ChatMessage = { role: 'user' | 'assistant'; text: string; at: string; recipe?: string };
+export type ChatMessage = {
+  role: 'user' | 'assistant';
+  text: string;
+  at: string;
+  recipe?: string;
+  /** An edited version of the meeting's notes, offered with Apply to notes. */
+  notesEdit?: boolean;
+  /** Set once applied, so the button shows it. */
+  applied?: boolean;
+};
 
 export type ChatThread = { id: string; scope: 'all' | 'meeting' | 'folder'; scopeId?: string; messages: ChatMessage[] };
 

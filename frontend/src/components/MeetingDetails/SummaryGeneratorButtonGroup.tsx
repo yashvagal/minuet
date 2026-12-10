@@ -135,10 +135,11 @@ export function SummaryGeneratorButtonGroup({
           <Button
             variant="outline"
             size="sm"
-            title="Summary Settings"
+            title="Notes model"
+            aria-label="Notes model"
           >
             <Settings />
-            <span className="hidden @[40rem]:inline">Model</span>
+            <span className="hidden @[54rem]:inline">Model</span>
           </Button>
         </DialogTrigger>
         <DialogContent

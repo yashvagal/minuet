@@ -220,6 +220,40 @@ pub async fn assistant_purge_transcripts<R: Runtime>(
     Ok(removed)
 }
 
+/// Deletes one line of a meeting's transcript (something said that shouldn't be kept), including the copy the
+/// notes step stored. The notes are not changed here; the meeting page offers to rewrite them without it.
+#[tauri::command]
+pub async fn transcript_delete_line<R: Runtime>(
+    app: AppHandle<R>,
+    state: tauri::State<'_, AppState>,
+    meeting_id: String,
+    transcript_id: String,
+) -> Result<(), String> {
+    let pool = state.db_manager.pool();
+    let text: Option<String> = sqlx::query_scalar("SELECT transcript FROM transcripts WHERE id = ? AND meeting_id = ?")
+        .bind(&transcript_id)
+        .bind(&meeting_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| format!("Couldn't find that line: {}", e))?;
+    let Some(text) = text else { return Err("That line is no longer in the transcript.".to_string()) };
+    sqlx::query("DELETE FROM transcripts WHERE id = ? AND meeting_id = ?")
+        .bind(&transcript_id)
+        .bind(&meeting_id)
+        .execute(pool)
+        .await
+        .map_err(|e| format!("Couldn't delete that line: {}", e))?;
+    if text.trim().chars().count() >= 3 {
+        let _ = sqlx::query("UPDATE transcript_chunks SET transcript_text = REPLACE(transcript_text, ?, '') WHERE meeting_id = ?")
+            .bind(text.trim())
+            .bind(&meeting_id)
+            .execute(pool)
+            .await;
+    }
+    crate::assistant::audit::record(&app, "transcript_line_deleted", &format!("1 transcript line from meeting {}", meeting_id));
+    Ok(())
+}
+
 /// License texts shown under About > Open-source licenses. Bundled at build time so the app works offline.
 #[tauri::command]
 pub fn app_licenses() -> String {

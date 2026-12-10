@@ -32,6 +32,7 @@ pub struct PopupMeeting {
     #[serde(default)]
     pub open_line: Option<String>,
     /// "ending": the "looks like your meeting ended" card, which stops the recording when its countdown runs out.
+    /// "detected": another app started using the mic with no calendar meeting (Take notes, or never for that app).
     #[serde(default)]
     pub kind: Option<String>,
     #[serde(default)]
@@ -131,8 +132,8 @@ pub async fn meeting_popup_hide<R: Runtime>(app: AppHandle<R>) -> Result<(), Str
     Ok(())
 }
 
-/// Called by the card's buttons. `action`: "join" | "start" | "dismiss" | "expire", or on the ending card
-/// "stop" (button or countdown) | "keep".
+/// Called by the card's buttons. `action`: "join" | "start" | "dismiss" | "expire", on the ending card
+/// "stop" (button or countdown) | "keep", and on the detected card "mute" (don't ask for this app again).
 #[tauri::command]
 pub async fn meeting_popup_action<R: Runtime>(app: AppHandle<R>, action: String, key: String) -> Result<(), String> {
     let meeting = {
@@ -148,6 +149,7 @@ pub async fn meeting_popup_action<R: Runtime>(app: AppHandle<R>, action: String,
     let action = match action.as_str() {
         "join" | "start" | "dismiss" | "expire" | "keep" => action,
         "stop" if meeting.kind.as_deref() == Some("ending") => action,
+        "mute" if meeting.kind.as_deref() == Some("detected") => action,
         _ => "dismiss".to_string(),
     };
     if action == "join" {
