@@ -48,7 +48,7 @@ export function TranscriptButtonGroup({
       sessionStorage.setItem('autoStartRecording', 'true');
       Analytics.trackButtonClick('resume_recording', 'meeting_details');
       clearJustStopped();
-      toast.success('Recording again', { description: 'It will be added to the end of this meeting, and the notes rewritten.' });
+      toast.success('Recording again', { description: 'It joins the end of this meeting. When you stop, Minuet asks before rewriting the notes.' });
       router.push('/');
     } catch (error) {
       toast.error("Couldn't resume", { description: String(error) });

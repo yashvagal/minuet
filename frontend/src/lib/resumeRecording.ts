@@ -1,3 +1,5 @@
+import { invoke } from '@tauri-apps/api/core';
+
 /**
  * Resume on a saved meeting: start a new recording whose transcript joins that meeting when it stops, instead
  * of making a new meeting. The target is kept in sessionStorage so it survives the jump to the home page.
@@ -122,7 +124,7 @@ export function takeKeepRecordingAfterSave(now = Date.now()): boolean {
 }
 
 /**
- * Record again and add it to the end of a saved meeting (its notes are rewritten after). Starts right away on Home,
+ * Record again and add it to the end of a saved meeting (the meeting page asks before rewriting its notes). Starts right away on Home,
  * or goes to Home and starts there.
  */
 export function keepRecordingInto(id: string, title: string, navigate: (path: string) => void) {
@@ -138,4 +140,9 @@ export function keepRecordingInto(id: string, title: string, navigate: (path: st
     // without sessionStorage the user presses record on Home themselves; the target is still set
   }
   navigate('/');
+}
+
+/** Stop the recording from any page, the same way the tray does; the recording is saved wherever the user is. */
+export async function stopRecordingAnywhere(): Promise<void> {
+  await invoke('recorder_stop');
 }

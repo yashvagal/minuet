@@ -15,7 +15,7 @@ function agoLabel(at: number, now: number): string {
 
 /**
  * For 20 minutes after a recording stops: "Stopped by mistake? Keep recording" adds a new recording to the end of the
- * same meeting (the notes are rewritten when it stops). With meetingId, shows only on that meeting's page.
+ * same meeting (when it stops, Minuet asks before rewriting the notes). With meetingId, shows only on that meeting's page.
  */
 export function KeepRecordingBanner({ meetingId, className = '' }: { meetingId?: string; className?: string }) {
   const router = useRouter();

@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { useTranscripts } from '@/contexts/TranscriptContext';
 import { adoptLiveSections } from '@/lib/workspace/liveSections';
 import { markAutoNotesPending } from '@/lib/autoNotes';
+import { markNotesNeedRewrite } from '@/lib/notesStale';
 import { keepRecordingInto, noteJustStopped, peekResumeTarget, takeKeepRecordingAfterSave, takeResumeTarget } from '@/lib/resumeRecording';
 import { tidyVoicesAfterRecording } from '@/lib/workspace/calendar';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
@@ -317,7 +318,10 @@ export function useRecordingStop(
 
           // Mark meeting as saved in IndexedDB (for recovery system)
           await markMeetingAsSaved();
-          markAutoNotesPending(meetingId, { rewrite: !!resume });
+          // A first recording gets its notes on its own. More recorded into a meeting that already has notes: the
+          // meeting page asks before remaking them (and writes them if there were none yet).
+          markAutoNotesPending(meetingId);
+          if (resume) markNotesNeedRewrite(meetingId);
 
           // Clean up session storage
           sessionStorage.removeItem('last_recording_folder_path');
@@ -358,7 +362,7 @@ export function useRecordingStop(
 
           if (takeKeepRecordingAfterSave()) {
             // Keep recording was pressed while this was saving: start again on Home, joined to the same meeting.
-            toast.success('Recording again', { description: `Adding to "${savedTitle}". The notes are rewritten when you stop.` });
+            toast.success('Recording again', { description: `Adding to "${savedTitle}". When you stop, Minuet asks before rewriting the notes.` });
             setTimeout(keepRecording, 300);
           } else {
             toast.success('Recording saved', {

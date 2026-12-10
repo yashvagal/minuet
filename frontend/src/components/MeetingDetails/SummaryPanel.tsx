@@ -4,6 +4,7 @@ import { NotesSourceFinder } from './NotesSourceFinder';
 import { ShareLinkButton } from './ShareLinkButton';
 import { AskBar } from './AskBar';
 import { KeepRecordingBanner } from '@/components/KeepRecordingBanner';
+import { MeetingRecorderButton, RewriteNotesPrompt } from './MeetingRecorder';
 import { MeetingMetaLine } from './MeetingMetaLine';
 import { MeetingSummary, Summary, Transcript } from '@/types';
 import { BlockNoteSummaryView, BlockNoteSummaryViewRef } from '@/components/AISummary/BlockNoteSummaryView';
@@ -256,10 +257,23 @@ export function SummaryPanel({
       {/* Title, when and who, then one row of actions: notes on the left, sharing and asking on the right. */}
       <div className="border-b border-gray-200 px-5 pb-3 pt-5 md:px-8">
         <KeepRecordingBanner meetingId={meeting.id} className="mb-4" />
-        <h1 className="truncate font-display text-[26px] font-extrabold leading-tight tracking-[-0.02em] text-ink" title={meetingTitle}>
-          {meetingTitle || 'Untitled meeting'}
-        </h1>
-        <MeetingMetaLine meetingId={meeting.id} createdAt={meeting.created_at} />
+        <RewriteNotesPrompt
+          meetingId={meeting.id}
+          hasSummary={hasSummary}
+          isSummaryLoading={isSummaryLoading}
+          onRewrite={() => onGenerateSummary(customPrompt)}
+        />
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate font-display text-[26px] font-extrabold leading-tight tracking-[-0.02em] text-ink" title={meetingTitle}>
+              {meetingTitle || 'Untitled meeting'}
+            </h1>
+            <MeetingMetaLine meetingId={meeting.id} createdAt={meeting.created_at} />
+          </div>
+          <div className="pt-1.5">
+            <MeetingRecorderButton meetingId={meeting.id} title={meetingTitle || 'Meeting'} />
+          </div>
+        </div>
         <div className="mt-3 flex w-full min-w-0 flex-wrap items-center gap-2">
           <div className="flex-shrink-0 min-w-0">
             <SummaryGeneratorButtonGroup

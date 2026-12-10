@@ -854,6 +854,7 @@ pub fn run() {
             autostart::autostart_set,
             meeting_popup::meeting_popup_hide,
             meeting_popup::meeting_popup_action,
+            tray::recorder_stop,
             // Custom OpenAI commands
             api::api_save_custom_openai_config,
             api::api_get_custom_openai_config,

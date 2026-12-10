@@ -14,7 +14,8 @@ import Analytics from '@/lib/analytics';
 import { invoke } from '@tauri-apps/api/core';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { toast } from 'sonner';
-import { useRecordingState } from '@/contexts/RecordingStateContext';
+import { RecordingStatus, useRecordingState } from '@/contexts/RecordingStateContext';
+import { stopRecordingAnywhere } from '@/lib/resumeRecording';
 import { useImportDialog } from '@/contexts/ImportDialogContext';
 import { useConfig } from '@/contexts/ConfigContext';
 
@@ -73,7 +74,25 @@ const Sidebar: React.FC = () => {
   } = useSidebar();
 
   // Get recording state from RecordingStateContext (single source of truth)
-  const { isRecording } = useRecordingState();
+  const { isRecording, isPaused, status } = useRecordingState();
+  const [stopRequested, setStopRequested] = useState(false);
+  const recorderBusy =
+    stopRequested ||
+    status === RecordingStatus.STARTING ||
+    status === RecordingStatus.STOPPING ||
+    status === RecordingStatus.PROCESSING_TRANSCRIPTS ||
+    status === RecordingStatus.SAVING;
+  useEffect(() => {
+    if (!isRecording) setStopRequested(false);
+  }, [isRecording]);
+  const stopFromSidebar = () => {
+    setStopRequested(true);
+    Analytics.trackButtonClick('stop_recording', 'sidebar');
+    void stopRecordingAnywhere().catch((error) => {
+      setStopRequested(false);
+      toast.error("Couldn't stop the recording", { description: String(error) });
+    });
+  };
   const { openImportDialog } = useImportDialog();
   const { betaFeatures } = useConfig();
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set(['meetings']));
@@ -522,13 +541,13 @@ const Sidebar: React.FC = () => {
           <Tooltip>
             <TooltipTrigger asChild>
               <button
-                onClick={handleRecordingToggle}
-                disabled={isRecording}
-                aria-label={isRecording ? 'Recording in progress' : 'Start recording'}
-                className={`relative p-2.5 rounded-full transition-colors duration-150 shadow-[0_2px_6px_rgba(30,42,33,0.18)] ${isRecording ? 'bg-red-600 cursor-not-allowed' : 'bg-ink hover:bg-moss'}`}
+                onClick={isRecording ? stopFromSidebar : handleRecordingToggle}
+                disabled={recorderBusy}
+                aria-label={isRecording ? 'Stop recording' : 'Start recording'}
+                className={`relative p-2.5 rounded-full transition-colors duration-150 shadow-[0_2px_6px_rgba(30,42,33,0.18)] disabled:cursor-wait ${isRecording ? 'bg-[#D9483B] hover:bg-[#C23B2F]' : recorderBusy ? 'bg-gray-500' : 'bg-ink hover:bg-moss'}`}
               >
                 {isRecording ? (
-                  <Square className="w-4 h-4 text-white" />
+                  <Square className="w-4 h-4 text-[#ffffff]" />
                 ) : (
                   <Mic className="w-4 h-4 text-white" />
                 )}
@@ -536,7 +555,7 @@ const Sidebar: React.FC = () => {
               </button>
             </TooltipTrigger>
             <TooltipContent side="right">
-              <p>{isRecording ? "Recording in progress..." : "Start Recording"}</p>
+              <p>{isRecording ? 'Stop recording' : recorderBusy ? 'Saving the recording...' : 'Start recording'}</p>
             </TooltipContent>
           </Tooltip>
 
@@ -831,17 +850,24 @@ const Sidebar: React.FC = () => {
         {!isCollapsed && (
 
           <div className="flex-shrink-0 px-3 pt-3 pb-2 border-t border-gray-200">
+            {/* One recorder button, like Granola's: Start recording, and while it runs, Stop (saved from any page). */}
             <button
-              onClick={handleRecordingToggle}
-              disabled={isRecording}
+              onClick={isRecording ? stopFromSidebar : handleRecordingToggle}
+              disabled={recorderBusy}
               data-tour="record"
-              className={`w-full min-h-[40px] flex items-center justify-center gap-2 px-4 text-sm font-semibold text-white rounded-full transition-colors shadow-[0_2px_8px_rgba(30,42,33,0.16)] ${isRecording ? 'bg-red-700 cursor-not-allowed' : 'bg-ink hover:bg-moss'}`}
+              aria-label={isRecording ? 'Stop recording' : 'Start recording'}
+              className={`group w-full min-h-[40px] flex items-center justify-center gap-2 px-4 text-sm font-semibold text-white rounded-full transition-colors shadow-[0_2px_8px_rgba(30,42,33,0.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-80 ${isRecording ? 'bg-[#D9483B] text-[#ffffff] hover:bg-[#C23B2F]' : recorderBusy ? 'bg-gray-500' : 'bg-ink hover:bg-moss'}`}
             >
               {isRecording ? (
                 <>
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-white animate-pulse" />
-                  <span>Recording</span>
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#ffffff] motion-safe:animate-pulse" />
+                  <span>{isPaused ? 'Paused' : 'Recording'}</span>
+                  <span aria-hidden="true" className="ml-1 inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-xs">
+                    <Square className="h-3 w-3 fill-current" /> Stop
+                  </span>
                 </>
+              ) : recorderBusy ? (
+                <span>Saving the recording...</span>
               ) : (
                 <>
                   <Mic className="w-4 h-4" />

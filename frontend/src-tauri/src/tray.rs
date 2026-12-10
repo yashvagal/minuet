@@ -150,6 +150,13 @@ fn resume_recording_handler<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
+/// Stop the recording from anywhere in the app (the sidebar's recorder button), exactly as the tray does: the
+/// frontend's post-processing listener saves it from whatever page is open.
+#[tauri::command]
+pub fn recorder_stop<R: Runtime>(app: AppHandle<R>) {
+    stop_recording_handler(&app);
+}
+
 pub(crate) fn stop_recording_handler<R: Runtime>(app: &AppHandle<R>) {
     // Immediately show stopping state
     set_tray_state(app, RecordingState::Stopping);
