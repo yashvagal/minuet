@@ -6,7 +6,10 @@
 param(
   [Parameter(Mandatory = $true)][string]$Installer,
   [Parameter(Mandatory = $true)][string]$Version,
-  [string]$OutDir = "target/release/bundle/msix"
+  [string]$OutDir = "target/release/bundle/msix",
+  # The graphics card notes engine. The direct installer leaves it out and downloads it on first use; the Store
+  # package carries it next to minuet.exe, where the app finds it (engine_choice.rs).
+  [string]$GpuHelper = ""
 )
 $ErrorActionPreference = "Stop"
 
@@ -27,6 +30,10 @@ if ($LASTEXITCODE -ne 0) { throw "7-Zip could not unpack $Installer" }
 Remove-Item -Recurse -Force (Join-Path $stage '$PLUGINSDIR') -ErrorAction SilentlyContinue
 Get-ChildItem $stage -Filter "uninstall*.exe" | Remove-Item -Force
 if (-not (Test-Path (Join-Path $stage "minuet.exe"))) { throw "minuet.exe missing from the unpacked installer" }
+if ($GpuHelper) {
+  if (-not (Test-Path $GpuHelper)) { throw "Graphics card engine not found: $GpuHelper" }
+  Copy-Item $GpuHelper (Join-Path $stage "llama-helper-gpu.exe")
+}
 
 $assets = Join-Path $stage "Assets"
 New-Item -ItemType Directory -Force $assets | Out-Null

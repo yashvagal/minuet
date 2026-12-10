@@ -62,9 +62,17 @@ interface OnboardingContextType {
   setPermissionStatus: (permission: keyof OnboardingPermissions, status: PermissionStatus) => void;
   setPermissionsSkipped: (skipped: boolean) => void;
   completeOnboarding: () => Promise<void>;
+  /** Where notes get written: the user's free Cloudflare account (nothing big to download) or this computer. */
+  notesChoice: NotesChoice;
+  setNotesChoice: (value: NotesChoice) => void;
   startBackgroundDownloads: (options: StartBackgroundDownloadsOptions) => Promise<void>;
   retryParakeetDownload: () => Promise<void>;
 }
+
+export type NotesChoice = 'cloud' | 'local';
+
+/** Set when setup finishes with cloud notes, so the app opens the Cloudflare setup once. */
+export const OPEN_CLOUD_NOTES_SETUP_KEY = 'minuet.openCloudNotesSetup';
 
 interface StartBackgroundDownloadsOptions {
   includeParakeet: boolean;
@@ -77,6 +85,7 @@ const OnboardingContext = createContext<OnboardingContextType | undefined>(undef
 export function OnboardingProvider({ children }: { children: React.ReactNode }) {
   const [currentStep, setCurrentStep] = useState(1);
   const [completed, setCompleted] = useState(false);
+  const [notesChoice, setNotesChoice] = useState<NotesChoice>('cloud');
   const [parakeetDownloaded, setParakeetDownloaded] = useState(false);
   const [parakeetProgress, setParakeetProgress] = useState(0);
   const [parakeetProgressInfo, setParakeetProgressInfo] = useState<ParakeetProgressInfo>({
@@ -490,8 +499,17 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
         refresh: true,
       });
       setSummaryModelDownloaded(selectedModelReady);
-      if (!selectedModelReady) {
+      // The local notes model is 1-2.6 GB, so it only downloads when the user chose notes on this computer.
+      const wantsLocal = notesChoice === 'local';
+      if (!selectedModelReady && wantsLocal) {
         requestSummaryModelDownload(modelToSave);
+      }
+      if (!selectedModelReady && !wantsLocal) {
+        try {
+          localStorage.setItem(OPEN_CLOUD_NOTES_SETUP_KEY, '1');
+        } catch {
+          /* storage off: the one-time cloud notes tip still points there */
+        }
       }
 
       // Onboarding always uses builtin-ai with selected model
@@ -634,6 +652,8 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
         setPermissionStatus,
         setPermissionsSkipped,
         completeOnboarding,
+        notesChoice,
+        setNotesChoice,
         startBackgroundDownloads,
         retryParakeetDownload,
       }}

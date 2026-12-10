@@ -13,8 +13,10 @@ pub struct EngineStatus {
     pub mode: Mode,
     /// Where the next summary will run.
     pub active: Engine,
-    /// This install carries the graphics card engine.
+    /// This install has the graphics card engine, or can download it.
     pub gpu_available: bool,
+    /// The graphics card engine is downloading now.
+    pub gpu_downloading: bool,
     /// Automatic mode has not tested yet (it will on the next summary).
     pub pending_test: bool,
     pub gpu_name: Option<String>,
@@ -35,7 +37,8 @@ fn status_for(app_data_dir: &std::path::Path) -> Result<EngineStatus, String> {
     Ok(EngineStatus {
         mode: settings.mode,
         active,
-        gpu_available: engine_choice::gpu_helper_for(&cpu_helper).is_some(),
+        gpu_available: engine_choice::gpu_helper_for(app_data_dir, &cpu_helper).is_some() || super::gpu_download::available(),
+        gpu_downloading: super::gpu_download::is_downloading(),
         pending_test: engine_choice::needs_test(app_data_dir, &cpu_helper),
         gpu_name: settings.gpu_name,
         gpu_secs: settings.gpu_secs,
@@ -61,6 +64,9 @@ pub async fn summary_engine_set<R: Runtime>(app: AppHandle<R>, mode: Mode) -> Re
     settings.mode = mode;
     engine_choice::save(&dir, &settings);
     reset_sidecar_manager().await;
+    if let Ok(cpu_helper) = SidecarManager::resolve_helper_binary() {
+        engine_choice::fetch_gpu_helper_if_useful(&dir, &cpu_helper);
+    }
     status_for(&dir)
 }
 
@@ -74,6 +80,12 @@ pub async fn summary_engine_test<R: Runtime>(app: AppHandle<R>) -> Result<Engine
         .max_by_key(|m| super::commands::summary_model_priority(&m.name))
         .ok_or_else(|| "Download a summary model first (Settings > Summaries).".to_string())?;
     let model_path = models::get_model_path(&dir, &model_def.name).map_err(|e| e.to_string())?;
+    let cpu_helper = SidecarManager::resolve_helper_binary().map_err(|e| e.to_string())?;
+    if engine_choice::gpu_helper_for(&dir, &cpu_helper).is_none() && super::gpu_download::available() {
+        super::gpu_download::download(&dir)
+            .await
+            .map_err(|e| format!("Couldn't get the graphics card engine: {e}"))?;
+    }
     reset_sidecar_manager().await;
     run_speed_test(&dir, &model_def, &model_path)
         .await

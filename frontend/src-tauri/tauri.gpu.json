@@ -1,9 +1,0 @@
-{
-  "bundle": {
-    "externalBin": [
-      "binaries/llama-helper",
-      "binaries/llama-helper-gpu",
-      "binaries/ffmpeg"
-    ]
-  }
-}

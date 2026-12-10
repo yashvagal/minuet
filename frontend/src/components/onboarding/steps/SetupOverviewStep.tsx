@@ -30,12 +30,12 @@ export function SetupOverviewStep() {
     {
       number: 1,
       type: 'transcription',
-      title: 'Download Transcription Engine',
+      title: 'Download the speech engine (about 670 MB)',
     },
     {
       number: 2,
       type: 'summarization',
-      title: 'Download Summarization Engine',
+      title: 'Choose where notes are written',
     },
   ];
 
@@ -46,7 +46,7 @@ export function SetupOverviewStep() {
   return (
     <OnboardingContainer
       title="Setup Overview"
-      description="Minuet requires that you download the Transcription & Summarization AI models for the software to work."
+      description="Minuet turns speech into text on this computer. Notes can be written free on your own Cloudflare account or on this computer."
       step={2}
       totalSteps={isMac ? 4 : 3}
     >
@@ -73,8 +73,7 @@ export function SetupOverviewStep() {
                                 </button>
                                 </TooltipTrigger>
                                 <TooltipContent className="max-w-xs text-sm">
-                                You can also select external AI providers like OpenAI, Claude, or
-                                Ollama for summary generation in settings.
+                                Free cloud notes need no big download. Notes on this computer need a 1-2.6 GB model. You can switch later in Settings &gt; Summary.
                                 </TooltipContent>
                             </Tooltip>
                             </TooltipProvider>

@@ -28,6 +28,8 @@ case "$platform" in
     exe=$(first "$bundle/nsis/*-setup.exe")
     up "$exe" Minuet-Setup-Windows.exe application/vnd.microsoft.portable-executable
     if [ -f "$exe.sig" ]; then up "$exe.sig" Minuet-Setup-Windows.exe.sig text/plain; fi
+    # The graphics card notes engine, fetched by the app on first use (gpu_download.rs).
+    up target/gpu-helper/llama-helper-gpu-windows.exe.gz llama-helper-gpu-windows.exe.gz application/gzip
     ;;
   mac)
     up "$(first "$bundle/dmg/*.dmg")" Minuet-Mac-AppleSilicon.dmg application/x-apple-diskimage

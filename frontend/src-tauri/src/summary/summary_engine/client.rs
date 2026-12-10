@@ -412,7 +412,7 @@ pub async fn run_speed_test(
     settings.gpu_secs = None;
     settings.cpu_secs = None;
 
-    let Some(gpu_helper) = engine_choice::gpu_helper_for(&cpu_helper) else {
+    let Some(gpu_helper) = engine_choice::gpu_helper_for(app_data_dir, &cpu_helper) else {
         settings.auto_pick = Some(Engine::Cpu);
         settings.gpu_name = None;
         settings.note = Some("This copy of Minuet has no graphics card engine, so summaries run on the processor.".into());

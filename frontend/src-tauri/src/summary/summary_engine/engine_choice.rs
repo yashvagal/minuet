@@ -1,7 +1,7 @@
 // Picks where the built-in AI writes summaries: the graphics card or the processor.
 //
-// The Windows installer carries two copies of llama-helper: the processor copy (runs on every PC) and a
-// graphics-card copy built with Vulkan (llama-helper-gpu-<triple>.exe). In automatic mode Minuet runs a short
+// Windows has two copies of llama-helper: the processor copy in the installer (runs on every PC) and a
+// graphics-card copy built with Vulkan, downloaded on first use (gpu_download.rs) or shipped next to the app. In automatic mode Minuet runs a short
 // speed test the first time it writes a summary and keeps the faster copy. If the graphics copy can't start
 // (no Vulkan driver) or crashes, Minuet switches to the processor and says why in Settings. People can also
 // force either one.
@@ -126,8 +126,19 @@ pub fn save(app_data_dir: &Path, settings: &EngineSettings) {
     }
 }
 
-/// The graphics-card copy next to the processor copy, if this install has one.
-pub fn gpu_helper_for(cpu_helper: &Path) -> Option<PathBuf> {
+/// The graphics-card copy: next to the processor copy (older installers, the Store package) or downloaded.
+pub fn gpu_helper_for(app_data_dir: &Path, cpu_helper: &Path) -> Option<PathBuf> {
+    bundled_gpu_helper(cpu_helper).or_else(|| super::gpu_download::ready_path(app_data_dir))
+}
+
+/// Fetch the graphics card copy in the background when it could be used and isn't here yet.
+pub fn fetch_gpu_helper_if_useful(app_data_dir: &Path, cpu_helper: &Path) {
+    if load(app_data_dir).mode != Mode::Cpu && !GPU_FAILED_THIS_RUN.load(Ordering::SeqCst) && gpu_helper_for(app_data_dir, cpu_helper).is_none() {
+        super::gpu_download::ensure_in_background(app_data_dir);
+    }
+}
+
+fn bundled_gpu_helper(cpu_helper: &Path) -> Option<PathBuf> {
     if let Ok(path) = std::env::var("MINUET_LLAMA_HELPER_GPU") {
         let path = PathBuf::from(path);
         if path.exists() {
@@ -146,12 +157,12 @@ pub fn needs_test(app_data_dir: &Path, cpu_helper: &Path) -> bool {
     settings.mode == Mode::Auto
         && (settings.auto_pick.is_none() || settings.test_version < TEST_VERSION)
         && !GPU_FAILED_THIS_RUN.load(Ordering::SeqCst)
-        && gpu_helper_for(cpu_helper).is_some()
+        && gpu_helper_for(app_data_dir, cpu_helper).is_some()
 }
 
 /// Which copy to run now. Until the speed test has run, automatic mode uses the processor (always safe).
 pub fn choose(app_data_dir: &Path, cpu_helper: &Path) -> (PathBuf, Engine) {
-    let Some(gpu_helper) = gpu_helper_for(cpu_helper) else {
+    let Some(gpu_helper) = gpu_helper_for(app_data_dir, cpu_helper) else {
         return (cpu_helper.to_path_buf(), Engine::Cpu);
     };
     if GPU_FAILED_THIS_RUN.load(Ordering::SeqCst) {
@@ -242,10 +253,11 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let cpu = dir.join("llama-helper-x86_64-pc-windows-msvc.exe");
         std::fs::write(&cpu, b"").unwrap();
-        assert!(gpu_helper_for(&cpu).is_none());
+        assert!(bundled_gpu_helper(&cpu).is_none());
         let gpu = dir.join("llama-helper-gpu-x86_64-pc-windows-msvc.exe");
         std::fs::write(&gpu, b"").unwrap();
-        assert_eq!(gpu_helper_for(&cpu), Some(gpu));
+        assert_eq!(bundled_gpu_helper(&cpu), Some(gpu.clone()));
+        assert_eq!(gpu_helper_for(&dir, &cpu), Some(gpu));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

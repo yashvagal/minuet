@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Mic, Sparkles, Check, Loader2, Download } from 'lucide-react';
+import { Mic, Sparkles, Check, Loader2, Download, Cloud, Laptop } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { OnboardingContainer } from '../OnboardingContainer';
 import { useOnboarding } from '@/contexts/OnboardingContext';
@@ -34,6 +34,8 @@ export function DownloadProgressStep() {
     setSummaryModelDownloaded,
     startBackgroundDownloads,
     completeOnboarding,
+    notesChoice,
+    setNotesChoice,
   } = useOnboarding();
 
   const [isMac, setIsMac] = useState(false);
@@ -185,14 +187,27 @@ export function DownloadProgressStep() {
     });
   }, []);
 
-  // Start the selected summary model only after the backend recommendation is known.
+  // The notes model (1-2.6 GB) only downloads when the user picks notes on this computer.
   useEffect(() => {
+    if (notesChoice !== 'local') return;
     if (summaryDownloadStartedRef.current) return;
     if (!selectedSummaryModel) return;
     summaryDownloadStartedRef.current = true;
 
     startSummaryDownload();
-  }, [selectedSummaryModel]);
+  }, [selectedSummaryModel, notesChoice]);
+
+  const chooseNotes = async (choice: 'cloud' | 'local') => {
+    if (choice === notesChoice) return;
+    setNotesChoice(choice);
+    if (choice === 'cloud' && summaryDownloadStartedRef.current && !summaryModelDownloaded) {
+      summaryDownloadStartedRef.current = false;
+      setSummaryState((prev) => ({ ...prev, status: 'waiting', progress: 0, downloadedMb: 0, speedMbps: 0 }));
+      if (selectedSummaryModel) {
+        await invoke('builtin_ai_cancel_download', { modelName: selectedSummaryModel }).catch(() => undefined);
+      }
+    }
+  };
 
   // Listen to Parakeet download progress
   useEffect(() => {
@@ -366,7 +381,7 @@ export function DownloadProgressStep() {
 
     // Check if downloads are complete for toast notification
     const downloadsComplete = parakeetState.status === 'completed' &&
-      summaryState.status === 'completed';
+      (notesChoice === 'cloud' || summaryState.status === 'completed');
 
     // Show toast if downloads still in progress
     if (!downloadsComplete) {
@@ -491,7 +506,7 @@ export function DownloadProgressStep() {
   return (
     <OnboardingContainer
       title="Getting things ready"
-      description="You can start using Minuet after downloading the Transcription Engine."
+      description="Minuet needs its speech engine (about 670 MB). You can start as soon as it's ready."
       step={3}
       totalSteps={isMac ? 4 : 3}
     >
@@ -505,18 +520,75 @@ export function DownloadProgressStep() {
             '~670 MB'
           )}
 
-          {renderDownloadCard(
-            'Summary Engine',
-            <Sparkles className="w-5 h-5 text-gray-600" />,
-            summaryState,
-            getSummaryModelSizeLabel(selectedSummaryModel || recommendedSummaryModel),
-            'MiB'
+
+          {!summaryModelDownloaded && (
+            <div className="bg-white rounded-xl border border-gray-200 p-5">
+              <h3 className="font-medium text-gray-900">Where should Minuet write your notes?</h3>
+              <div role="radiogroup" aria-label="Where notes are written" className="mt-3 grid gap-2">
+                {([
+                  {
+                    id: 'cloud' as const,
+                    icon: <Cloud className="w-5 h-5 text-gray-600" />,
+                    title: 'Free cloud notes',
+                    tag: 'Recommended',
+                    body: 'Notes in seconds on your own free Cloudflare account. Nothing big to download; you connect it in about 3 minutes after setup.',
+                  },
+                  {
+                    id: 'local' as const,
+                    icon: <Laptop className="w-5 h-5 text-gray-600" />,
+                    title: 'On this computer',
+                    tag: getSummaryModelSizeLabel(selectedSummaryModel || recommendedSummaryModel).replace('~', '') + ' download',
+                    body: 'Nothing leaves your computer. Slower on most laptops.',
+                  },
+                ]).map((option) => {
+                  const selected = notesChoice === option.id;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => chooseNotes(option.id)}
+                      className={`flex items-start gap-3 rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 ${
+                        selected ? 'border-gray-900 bg-gray-50' : 'border-gray-200 hover:bg-gray-50'
+                      }`}
+                    >
+                      <span className="mt-0.5 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-gray-100">{option.icon}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-x-2">
+                          <span className="font-medium text-gray-900">{option.title}</span>
+                          <span className="text-xs text-gray-600">{option.tag}</span>
+                        </span>
+                        <span className="mt-0.5 block text-sm text-gray-600">{option.body}</span>
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className={`mt-1 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full border ${selected ? 'border-gray-900' : 'border-gray-400'}`}
+                      >
+                        {selected && <span className="h-2 w-2 rounded-full bg-gray-900" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-3 text-xs text-gray-600">You can change this anytime in Settings &gt; Summary.</p>
+            </div>
           )}
+
+          {summaryModelDownloaded || notesChoice === 'local' ? (
+            renderDownloadCard(
+              'Summary Engine',
+              <Sparkles className="w-5 h-5 text-gray-600" />,
+              summaryState,
+              getSummaryModelSizeLabel(selectedSummaryModel || recommendedSummaryModel),
+              'MiB'
+            )
+          ) : null}
         </div>
 
         {/* Info Message - Only show when Parakeet is downloaded */}
         <AnimatePresence>
-          {parakeetDownloaded && !summaryModelDownloaded && (
+          {parakeetDownloaded && notesChoice === 'local' && !summaryModelDownloaded && (
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}

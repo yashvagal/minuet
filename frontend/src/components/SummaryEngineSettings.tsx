@@ -12,6 +12,7 @@ interface EngineStatus {
   mode: Mode;
   active: Engine;
   gpu_available: boolean;
+  gpu_downloading?: boolean;
   pending_test: boolean;
   gpu_name: string | null;
   gpu_secs: number | null;
@@ -31,7 +32,8 @@ function engineLabel(engine: Engine, gpuName: string | null) {
   return gpuName ? `the graphics card (${gpuName})` : 'the graphics card';
 }
 
-/** Settings > Summaries: where the built-in AI writes notes. Hidden in builds without the graphics card engine. */
+/** Settings > Summaries: where the built-in AI writes notes. Hidden where there's no graphics card engine to use
+ * or download (Mac, where Metal is always used). */
 export function SummaryEngineSettings() {
   const [status, setStatus] = useState<EngineStatus | null>(null);
   const [busy, setBusy] = useState<'save' | 'test' | null>(null);
@@ -80,7 +82,9 @@ export function SummaryEngineSettings() {
         <div>
           <h3 className="text-[15px] font-semibold leading-6 text-ink">Where summaries run</h3>
           <p className="mt-0.5 text-sm leading-6 text-gray-600">
-            {status.pending_test
+            {status.gpu_downloading
+              ? 'Getting the graphics card engine (about 10 MB). Minuet then tests which option is faster.'
+              : status.pending_test
               ? 'Minuet runs a short speed test with your first summary, then keeps the faster option.'
               : `Summaries run on ${engineLabel(status.active, status.gpu_name)}.`}
           </p>

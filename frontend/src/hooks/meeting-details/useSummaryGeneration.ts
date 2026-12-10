@@ -504,7 +504,7 @@ export function useSummaryGeneration({
           );
         });
         if (!isReady) {
-          showPreflightError('Built-in AI model is not ready. Please check model settings.');
+          showPreflightError('Notes need somewhere to run. Connect free cloud notes (your own Cloudflare account, nothing to download) or download the notes model in Settings > Summary.');
           onOpenModelSettings?.();
           return;
         }

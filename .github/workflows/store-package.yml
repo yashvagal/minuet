@@ -25,8 +25,17 @@ jobs:
           if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 0.3.6" }
           curl.exe -fL --retry 5 -o installer.exe "https://downloads.studiko.app/minuet/$v/Minuet-Setup-Windows.exe"
           if ($LASTEXITCODE -ne 0) { throw "Installer for $v not found" }
+          # From 0.3.8 the graphics card engine sits next to the installer instead of inside it.
+          curl.exe -fL --retry 5 -o gpu.exe.gz "https://downloads.studiko.app/minuet/$v/llama-helper-gpu-windows.exe.gz"
+          if ($LASTEXITCODE -eq 0) {
+            $in = [IO.File]::OpenRead("gpu.exe.gz"); $out = [IO.File]::Create("llama-helper-gpu.exe")
+            $gz = New-Object IO.Compression.GZipStream($in, [IO.Compression.CompressionMode]::Decompress)
+            $gz.CopyTo($out); $gz.Dispose(); $out.Dispose(); $in.Dispose()
+          }
       - name: Make the Microsoft Store package
-        run: ./scripts/make-msix.ps1 -Installer (Resolve-Path installer.exe).Path -Version "${{ inputs.version }}"
+        run: |
+          $gpu = if (Test-Path llama-helper-gpu.exe) { (Resolve-Path llama-helper-gpu.exe).Path } else { "" }
+          ./scripts/make-msix.ps1 -Installer (Resolve-Path installer.exe).Path -Version "${{ inputs.version }}" -GpuHelper $gpu
       - uses: actions/upload-artifact@v4
         with:
           name: minuet-store

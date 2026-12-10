@@ -105,6 +105,7 @@ impl SidecarManager {
     /// Create a new sidecar manager, running the graphics-card or processor copy picked in Settings.
     pub fn new(app_data_dir: PathBuf) -> Result<Self> {
         let cpu_helper = Self::resolve_helper_binary()?;
+        engine_choice::fetch_gpu_helper_if_useful(&app_data_dir, &cpu_helper);
         let (helper_binary_path, engine) = engine_choice::choose(&app_data_dir, &cpu_helper);
         Ok(Self::with_binary(helper_binary_path, engine))
     }

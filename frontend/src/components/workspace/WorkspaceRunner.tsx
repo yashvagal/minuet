@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { OPEN_CLOUD_NOTES_SETUP_KEY } from '@/contexts/OnboardingContext';
 import { listen } from '@tauri-apps/api/event';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -120,6 +121,20 @@ export function WorkspaceRunner() {
   recordingRef.current = isRecording;
   const { transcripts } = useTranscripts();
   const liveReadRef = useRef<{ on: boolean; dictionary: Awaited<ReturnType<typeof dictionaryEntries>>; lastTick: number } | null>(null);
+
+  // Setup finished with "Free cloud notes": open the Cloudflare setup once.
+  useEffect(() => {
+    let pending = false;
+    try {
+      pending = localStorage.getItem(OPEN_CLOUD_NOTES_SETUP_KEY) === '1';
+      if (pending) localStorage.removeItem(OPEN_CLOUD_NOTES_SETUP_KEY);
+    } catch {
+      return;
+    }
+    if (!pending) return;
+    void writeWorkspace('cloudNotesNudged', true).catch(() => undefined);
+    router.push('/settings?tab=summaryModels');
+  }, [router]);
 
   // One-time tip: notes in seconds with the user's own free Cloudflare account.
   useEffect(() => {

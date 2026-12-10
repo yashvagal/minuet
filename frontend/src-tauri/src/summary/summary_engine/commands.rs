@@ -186,6 +186,11 @@ pub async fn builtin_ai_download_model<R: Runtime>(
                     "status": "completed"
                 }),
             );
+            // Someone who keeps notes on this computer may want the graphics card engine; get it now so it's
+            // ready for the first speed test.
+            if let (Ok(dir), Ok(cpu_helper)) = (app.path().app_data_dir(), super::sidecar::SidecarManager::resolve_helper_binary()) {
+                super::engine_choice::fetch_gpu_helper_if_useful(&dir, &cpu_helper);
+            }
             Ok(())
         },
         Err(e) => {
