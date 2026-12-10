@@ -83,7 +83,7 @@ export function SummaryEngineSettings() {
           <h3 className="text-[15px] font-semibold leading-6 text-ink">Where summaries run</h3>
           <p className="mt-0.5 text-sm leading-6 text-gray-600">
             {status.gpu_downloading
-              ? 'Getting the graphics card engine (about 10 MB). Minuet then tests which option is faster.'
+              ? 'Getting the graphics card engine (about 20 MB). Minuet then tests which option is faster.'
               : status.pending_test
               ? 'Minuet runs a short speed test with your first summary, then keeps the faster option.'
               : `Summaries run on ${engineLabel(status.active, status.gpu_name)}.`}

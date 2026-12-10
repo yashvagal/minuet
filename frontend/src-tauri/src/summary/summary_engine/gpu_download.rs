@@ -1,7 +1,7 @@
 // The graphics card copy of the notes engine (llama-helper built with Vulkan, about 60 MB) is no longer in every
 // installer: most people write notes on Cloudflare or never use the graphics card. On Windows it is downloaded
 // the first time the local notes engine is used (or the graphics card is picked in Settings), from the same
-// release folder as the installer, gzipped (about 10 MB). The build pins its SHA-256 (MINUET_GPU_HELPER_SHA256,
+// release folder as the installer, gzipped (about 20 MB). The build pins its SHA-256 (MINUET_GPU_HELPER_SHA256,
 // set by the Windows workflow), and a file that doesn't match is thrown away. Builds without the pin (local dev,
 // Mac, Linux) never download. A copy shipped next to the app (the Microsoft Store package) is used as is.
 
