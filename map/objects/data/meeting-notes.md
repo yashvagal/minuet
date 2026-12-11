@@ -3,7 +3,7 @@ type: object
 cluster: data
 universe: live
 status: verified
-verified: 2026-12-06 @ 347f6bd
+verified: 2026-12-11 @ 6aa00db
 entity: frontend/src-tauri/migrations/20251223000000_add_meeting_notes.sql:2
 description: "Table meeting_notes: meeting_id, notes_markdown, notes_json, created_at, updated_at"
 ---
@@ -30,7 +30,7 @@ Citations: `frontend/src-tauri/migrations/20251223000000_add_meeting_notes.sql:2
 
 ## If you change this
 
-- **Hits:** `frontend/src-tauri/src/database/repositories/meeting.rs:305`; `frontend/src-tauri/src/integrations/logic.rs:733`; readers `frontend/src-tauri/src/database/repositories/meeting.rs:305`; `frontend/src-tauri/src/dictation/meeting_context.rs:102`; `frontend/src-tauri/src/integrations/logic.rs:158`
+- **Hits:** `frontend/src-tauri/src/database/repositories/meeting.rs:305`; `frontend/src-tauri/src/integrations/logic.rs:823`; readers `frontend/src-tauri/src/database/repositories/meeting.rs:305`; `frontend/src-tauri/src/dictation/meeting_context.rs:102`; `frontend/src-tauri/src/integrations/logic.rs:158`
 - **Does not hit:** tables not named in those queries.
 
 ## See

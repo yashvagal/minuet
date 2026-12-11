@@ -3,9 +3,9 @@ type: object
 cluster: site
 universe: live
 status: verified
-verified: 2026-12-06 @ 347f6bd
+verified: 2026-12-11 @ 6aa00db
 entity: frontend/src/app/agents/page.tsx
-description: "Every page or screen route (11) and the file that renders it"
+description: "Every page or screen route (12) and the file that renders it"
 ---
 
 # Pages
@@ -26,6 +26,7 @@ The routes people can open, from the files in the repo.
 | `/promises` | `frontend/src/app/promises/page.tsx` |
 | `/recently-deleted` | `frontend/src/app/recently-deleted/page.tsx` |
 | `/report` | `frontend/src/app/report/page.tsx` |
+| `/rondo` | `frontend/src/app/rondo/page.tsx` |
 | `/settings` | `frontend/src/app/settings/page.tsx` |
 
 ## If you change this

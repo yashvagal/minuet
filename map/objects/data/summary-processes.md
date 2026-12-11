@@ -3,7 +3,7 @@ type: object
 cluster: data
 universe: live
 status: verified
-verified: 2026-12-06 @ 347f6bd
+verified: 2026-12-11 @ 6aa00db
 entity: frontend/src-tauri/migrations/20250916100000_initial_schema.sql:22
 description: "Table summary_processes: meeting_id, status, created_at, updated_at, error, result"
 ---
@@ -30,7 +30,7 @@ Citations: `frontend/src-tauri/migrations/20250916100000_initial_schema.sql:22`
 
 ## If you change this
 
-- **Hits:** `frontend/src-tauri/src/database/repositories/meeting.rs:293`; `frontend/src-tauri/src/database/repositories/summary.rs:50`; `frontend/src-tauri/src/import_meetings.rs:162`; `frontend/src-tauri/src/integrations/logic.rs:726`; readers `frontend/src-tauri/src/database/repositories/meeting.rs:293`; `frontend/src-tauri/src/database/repositories/summary.rs:15`; `frontend/src-tauri/src/dictation/meeting_context.rs:102`; `frontend/src-tauri/src/integrations/logic.rs:150`; `frontend/src-tauri/src/report.rs:162`
+- **Hits:** `frontend/src-tauri/src/database/repositories/meeting.rs:293`; `frontend/src-tauri/src/database/repositories/summary.rs:50`; `frontend/src-tauri/src/import_meetings.rs:162`; `frontend/src-tauri/src/integrations/logic.rs:816`; readers `frontend/src-tauri/src/database/repositories/meeting.rs:293`; `frontend/src-tauri/src/database/repositories/summary.rs:15`; `frontend/src-tauri/src/dictation/meeting_context.rs:102`; `frontend/src-tauri/src/integrations/logic.rs:150`; `frontend/src-tauri/src/report.rs:162`
 - **Does not hit:** tables not named in those queries.
 
 ## See

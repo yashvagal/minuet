@@ -3,8 +3,8 @@ type: object
 cluster: data
 universe: live
 status: verified
-verified: 2026-12-06 @ 347f6bd
-entity: cloud/src/index.ts:90
+verified: 2026-12-11 @ 6aa00db
+entity: cloud/src/index.ts:96
 description: "Table signups: ip_hash, at"
 ---
 
@@ -20,7 +20,7 @@ No comment or key in the schema explains this table; read its writers before cha
 
 - Columns: `ip_hash`, `at`
 
-Citations: `cloud/src/index.ts:90`
+Citations: `cloud/src/index.ts:96`
 
 ## Connected to
 
@@ -30,7 +30,7 @@ Citations: `cloud/src/index.ts:90`
 
 ## If you change this
 
-- **Hits:** `cloud/src/index.ts:144`; readers `cloud/src/index.ts:137`
+- **Hits:** `cloud/src/index.ts:156`; readers `cloud/src/index.ts:149`
 - **Does not hit:** tables not named in those queries.
 
 ## See

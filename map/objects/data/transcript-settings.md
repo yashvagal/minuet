@@ -3,7 +3,7 @@ type: object
 cluster: data
 universe: live
 status: verified
-verified: 2026-12-06 @ 347f6bd
+verified: 2026-12-11 @ 6aa00db
 entity: frontend/src-tauri/migrations/20250916100000_initial_schema.sql:63
 description: "Table transcript_settings: id, provider, model, whisperApiKey, deepgramApiKey, elevenLabsApiKey"
 ---
@@ -30,7 +30,7 @@ Citations: `frontend/src-tauri/migrations/20250916100000_initial_schema.sql:63`
 
 ## If you change this
 
-- **Hits:** `frontend/src-tauri/src/database/repositories/setting.rs:160`; readers `frontend/src-tauri/src/audio/import.rs:850`; `frontend/src-tauri/src/audio/retranscription.rs:595`; `frontend/src-tauri/src/database/repositories/setting.rs:146`
+- **Hits:** `frontend/src-tauri/src/database/repositories/setting.rs:163`; readers `frontend/src-tauri/src/audio/import.rs:850`; `frontend/src-tauri/src/audio/retranscription.rs:595`; `frontend/src-tauri/src/database/repositories/setting.rs:149`
 - **Does not hit:** tables not named in those queries.
 
 ## See

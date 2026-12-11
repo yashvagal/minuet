@@ -3,7 +3,7 @@ type: object
 cluster: data
 universe: live
 status: verified
-verified: 2026-12-06 @ 347f6bd
+verified: 2026-12-11 @ 6aa00db
 entity: frontend/src-tauri/migrations/20261124010000_add_activity_log_copy.sql:3
 description: "Table activity_log: seq, at, event, detail, prev, hash"
 ---

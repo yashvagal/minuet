@@ -3,7 +3,7 @@ type: object
 cluster: data
 universe: live
 status: verified
-verified: 2026-12-06 @ 347f6bd
+verified: 2026-12-11 @ 6aa00db
 entity: frontend/src-tauri/migrations/20250916100000_initial_schema.sql:2
 description: "Table meetings: id, title, created_at, updated_at"
 ---
@@ -30,7 +30,7 @@ Citations: `frontend/src-tauri/migrations/20250916100000_initial_schema.sql:2`
 
 ## If you change this
 
-- **Hits:** `cloud/src/index.ts:153`; `frontend/src-tauri/src/audio/import.rs:708`; `frontend/src-tauri/src/database/repositories/meeting.rs:52`; `frontend/src-tauri/src/database/repositories/summary.rs:61`; `frontend/src-tauri/src/database/repositories/transcript.rs:33` and more; readers `cloud/src/index.ts:153`; `frontend/src-tauri/src/api/api.rs:1100`; `frontend/src-tauri/src/assistant/commands.rs:201`; `frontend/src-tauri/src/database/repositories/meeting.rs:12`; `frontend/src-tauri/src/database/repositories/summary.rs:28` and more
+- **Hits:** `cloud/src/index.ts:165`; `frontend/src-tauri/src/audio/import.rs:708`; `frontend/src-tauri/src/database/repositories/meeting.rs:52`; `frontend/src-tauri/src/database/repositories/summary.rs:61`; `frontend/src-tauri/src/database/repositories/transcript.rs:70` and more; readers `cloud/src/index.ts:165`; `frontend/src-tauri/src/api/api.rs:1123`; `frontend/src-tauri/src/assistant/commands.rs:201`; `frontend/src-tauri/src/database/repositories/meeting.rs:12`; `frontend/src-tauri/src/database/repositories/summary.rs:28` and more
 - **Does not hit:** tables not named in those queries.
 
 ## See

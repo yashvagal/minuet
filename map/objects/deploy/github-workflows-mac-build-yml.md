@@ -3,7 +3,7 @@ type: object
 cluster: deploy
 universe: live
 status: verified
-verified: 2026-12-06 @ 347f6bd
+verified: 2026-12-11 @ 6aa00db
 entity: .github/workflows/mac-build.yml
 description: "GitHub Actions workflow mac-build.yml: runs on manual"
 ---
