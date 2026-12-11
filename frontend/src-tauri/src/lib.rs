@@ -865,6 +865,8 @@ pub fn run() {
             recorder_mini::recorder_mini_show,
             recorder_mini::recorder_mini_hide,
             recorder_mini::recorder_mini_action,
+            recorder_mini::recorder_mini_drag,
+            recorder_mini::recorder_mini_reset_position,
             // Custom OpenAI commands
             api::api_save_custom_openai_config,
             api::api_get_custom_openai_config,

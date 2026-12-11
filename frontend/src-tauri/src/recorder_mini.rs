@@ -1,11 +1,16 @@
 //! A small always-on-top recording timer, shown while Minuet records and the user is in another app (a call,
 //! usually). It never takes focus. Pause/Resume and Stop work like the tray's; clicking the time opens Minuet.
 //! The page is public/recorder-mini.html; it reads the time from get_recording_state itself.
+//! It can be dragged anywhere; the spot is remembered (recorder-mini.json) and used next time if that screen is
+//! still there.
 
-use tauri::{AppHandle, Manager, PhysicalPosition, Runtime, WebviewUrl, WebviewWindowBuilder};
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager, PhysicalPosition, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 pub const LABEL: &str = "recorder-mini";
-const WIDTH: f64 = 248.0;
+const WIDTH: f64 = 276.0;
 const HEIGHT: f64 = 60.0;
 const MARGIN: f64 = 8.0;
 
@@ -26,13 +31,65 @@ fn ensure<R: Runtime>(app: &AppHandle<R>) {
         .focusable(false)
         .visible(false)
         .build();
-    if let Err(e) = built {
-        log::warn!("Recording timer window could not be created: {e}");
+    match built {
+        Ok(window) => {
+            let handle = app.clone();
+            window.on_window_event(move |event| {
+                if let WindowEvent::Moved(pos) = event {
+                    save_position(&handle, pos.x, pos.y);
+                }
+            });
+        }
+        Err(e) => log::warn!("Recording timer window could not be created: {e}"),
     }
 }
 
-/// Top centre of the primary screen's work area: clear of the meeting card (top right) and most call controls.
+#[derive(Serialize, Deserialize, Clone, Copy)]
+struct Saved {
+    x: i32,
+    y: i32,
+}
+
+fn saved_path<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("recorder-mini.json"))
+}
+
+fn save_position<R: Runtime>(app: &AppHandle<R>, x: i32, y: i32) {
+    let Some(path) = saved_path(app) else { return };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(text) = serde_json::to_string(&Saved { x, y }) {
+        let _ = std::fs::write(path, text);
+    }
+}
+
+fn saved_position<R: Runtime>(app: &AppHandle<R>) -> Option<Saved> {
+    let text = std::fs::read_to_string(saved_path(app)?).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+/// True when a 40x20 px corner of the timer at (x, y) is on one of the screens now connected, so a spot saved on
+/// a monitor that's since been unplugged isn't used.
+fn on_a_screen<R: Runtime>(app: &AppHandle<R>, x: i32, y: i32) -> bool {
+    let Ok(monitors) = app.available_monitors() else { return false };
+    monitors.iter().any(|m| {
+        let area = m.work_area();
+        let (left, top) = (area.position.x, area.position.y);
+        let (right, bottom) = (left + area.size.width as i32, top + area.size.height as i32);
+        x + 40 > left && x < right - 40 && y >= top - 4 && y + 20 < bottom
+    })
+}
+
+/// Where the user last dragged it, or the top centre of the primary screen's work area (clear of the meeting card
+/// in the top right and of most call controls).
 fn place<R: Runtime>(app: &AppHandle<R>, window: &tauri::WebviewWindow<R>) {
+    if let Some(saved) = saved_position(app) {
+        if on_a_screen(app, saved.x, saved.y) {
+            let _ = window.set_position(PhysicalPosition::new(saved.x, saved.y));
+            return;
+        }
+    }
     let monitor = app.primary_monitor().ok().flatten().or_else(|| window.current_monitor().ok().flatten());
     let Some(monitor) = monitor else { return };
     let scale = monitor.scale_factor();
@@ -63,6 +120,26 @@ pub async fn recorder_mini_hide<R: Runtime>(app: AppHandle<R>) -> Result<(), Str
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.eval("window.minuetMini && window.minuetMini.stop();");
         let _ = window.hide();
+    }
+    Ok(())
+}
+
+/// Dragging the timer: the page calls this while the mouse button is held down on it, and the system moves the
+/// window from there. Runs on the main thread (a sync command), as the window system needs.
+#[tauri::command]
+pub fn recorder_mini_drag<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    let window = app.get_webview_window(LABEL).ok_or("The recording timer is not open.")?;
+    window.start_dragging().map_err(|e| e.to_string())
+}
+
+/// Puts the timer back at the top centre (double-click on it).
+#[tauri::command]
+pub fn recorder_mini_reset_position<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    if let Some(path) = saved_path(&app) {
+        let _ = std::fs::remove_file(path);
+    }
+    if let Some(window) = app.get_webview_window(LABEL) {
+        place(&app, &window);
     }
     Ok(())
 }

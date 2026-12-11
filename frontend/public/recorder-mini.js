@@ -38,7 +38,44 @@
     invoke('get_recording_state').then(render).catch(function () {});
   }
 
-  $('open').addEventListener('click', function () { invoke('recorder_mini_action', { action: 'open' }); });
+  // Drag anywhere on the pill except Pause and Stop. A press that moves more than a few pixels drags the window
+  // (the system takes over from there); a press that doesn't is a normal click, so the time still opens Minuet.
+  var press = null;
+  var dragged = false;
+  $('pill').addEventListener('mousedown', function (e) {
+    if (e.button !== 0 || e.target.closest('#pause, #stop')) return;
+    press = { x: e.screenX, y: e.screenY };
+    dragged = false;
+  });
+  window.addEventListener('mousemove', function (e) {
+    if ((e.buttons & 1) === 0) {
+      // the system's drag loop can swallow the mouseup
+      press = null;
+      $('pill').classList.remove('dragging');
+      return;
+    }
+    if (!press || dragged) return;
+    if (Math.abs(e.screenX - press.x) + Math.abs(e.screenY - press.y) < 4) return;
+    dragged = true;
+    $('pill').classList.add('dragging');
+    invoke('recorder_mini_drag').catch(function () {});
+  });
+  window.addEventListener('mouseup', function () {
+    press = null;
+    $('pill').classList.remove('dragging');
+  });
+  $('pill').addEventListener('contextmenu', function (e) {
+    e.preventDefault();
+    invoke('recorder_mini_reset_position').catch(function () {});
+  });
+
+  $('open').addEventListener('click', function () {
+    if (dragged) {
+      dragged = false;
+      return;
+    }
+    invoke('recorder_mini_action', { action: 'open' });
+  });
   $('pause').addEventListener('click', function () {
     invoke('recorder_mini_action', { action: paused ? 'resume' : 'pause' }).then(function () { setTimeout(tick, 300); });
   });

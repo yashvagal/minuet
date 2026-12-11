@@ -11,10 +11,15 @@
     html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default;
       font-family: "IBM Plex Sans", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
     .wrap { height: 100%; padding: 6px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
-    .pill { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 5px 0 6px; box-sizing: border-box; border-radius: 999px;
+    .pill { display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 5px 0 4px; box-sizing: border-box; border-radius: 999px;
       background: var(--ink); color: var(--paper); border: 1px solid var(--line);
       box-shadow: 0 8px 24px rgba(30, 42, 33, 0.28), 0 2px 6px rgba(30, 42, 33, 0.16); opacity: 0; transition: opacity 160ms ease; }
     .pill.on { opacity: 1; }
+    .pill { cursor: grab; }
+    .pill.dragging { cursor: grabbing; }
+    .grip { width: 14px; height: 24px; display: flex; align-items: center; justify-content: center; color: rgba(246, 243, 236, 0.45); flex: none; margin-left: 2px; }
+    .grip svg { width: 10px; height: 16px; }
+    .pill:hover .grip { color: rgba(246, 243, 236, 0.8); }
     button { font: inherit; color: inherit; background: transparent; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
     button:focus-visible { outline: 2px solid var(--honey); outline-offset: 2px; }
     .time { gap: 8px; height: 34px; padding: 0 10px 0 8px; border-radius: 999px; }
@@ -35,7 +40,10 @@
 </head>
 <body>
   <div class="wrap">
-    <div id="pill" class="pill" role="toolbar" aria-label="Minuet recording">
+    <div id="pill" class="pill" role="toolbar" aria-label="Minuet recording" title="Drag to move. Right-click to put it back at the top.">
+      <span class="grip" aria-hidden="true">
+        <svg viewBox="0 0 10 16" fill="currentColor"><circle cx="2.5" cy="3" r="1.3"/><circle cx="7.5" cy="3" r="1.3"/><circle cx="2.5" cy="8" r="1.3"/><circle cx="7.5" cy="8" r="1.3"/><circle cx="2.5" cy="13" r="1.3"/><circle cx="7.5" cy="13" r="1.3"/></svg>
+      </span>
       <button id="open" class="time" type="button" title="Open Minuet">
         <span class="dot" aria-hidden="true"></span>
         <span id="clock" class="clock">0:00</span>
