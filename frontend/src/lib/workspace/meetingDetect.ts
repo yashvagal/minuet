@@ -39,7 +39,11 @@ const FRIENDLY: Record<string, string> = {
 };
 
 /** Apps that hold the mic without being a call (voice typing, recorders, Minuet's own helpers). */
-const NOT_CALLS = new Set(['soundrecorder', 'voicerecorder', 'obs64', 'obs', 'audacity', 'minuet', 'llama-helper']);
+const NOT_CALLS = new Set([
+  'soundrecorder', 'voicerecorder', 'obs64', 'obs', 'audacity', 'minuet', 'llama-helper',
+  // Screen and voice recorders (iTop Screen Recorder is IScrRec.exe).
+  'iscrrec', 'bdcam', 'bandicam', 'camtasiastudio', 'camtasiarecorder', 'snagit32', 'snagiteditor', 'sharex', 'loom', 'screenrec', 'recorder',
+]);
 /** macOS system and recorder processes that use the mic without being a call (Siri, dictation, Voice Memos). */
 const NOT_CALL_PARTS = ['corespeech', 'com.apple.siri', 'dictation', 'voicememos', 'com.apple.speech', 'obsproject', 'audacity', 'minuet', 'pid '];
 
@@ -61,13 +65,21 @@ export function friendlyAppName(raw: string): string {
   return raw.replace(/\.exe$/i, '').replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).trim() || 'An app';
 }
 
-/** The call apps holding the mic, by friendly name, without ones the user muted or that aren't calls. */
-export function callApps(rawApps: string[], muted: string[]): string[] {
+/** Apps Minuet knows are calls or meeting apps (browsers count: Meet and Zoom run in them). */
+const KNOWN_CALL_APPS = new Set(Object.values(FRIENDLY));
+
+/**
+ * The call apps holding the mic, by friendly name, without ones the user muted or that aren't calls. Only apps
+ * Minuet knows as call apps count, so a screen recorder or a game holding the mic doesn't pop a card; an app it
+ * doesn't know counts only while a calendar meeting is on (allowUnknown).
+ */
+export function callApps(rawApps: string[], muted: string[], opts: { allowUnknown?: boolean } = {}): string[] {
   const mutedSet = new Set(muted.map((m) => m.toLowerCase()));
   const names = rawApps
     .filter((a) => !NOT_CALLS.has(a.toLowerCase().replace(/\.exe$/, '')))
     .filter((a) => !NOT_CALL_PARTS.some((part) => a.toLowerCase().includes(part)))
     .map(friendlyAppName)
+    .filter((n) => opts.allowUnknown || KNOWN_CALL_APPS.has(n))
     .filter((n) => !mutedSet.has(n.toLowerCase()));
   return Array.from(new Set(names));
 }

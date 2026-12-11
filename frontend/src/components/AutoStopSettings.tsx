@@ -25,7 +25,7 @@ export function AutoStopSettings() {
       />
       <SettingRow
         title="Offer to take notes when a call starts"
-        description="When Zoom, Teams, a browser call or another app starts using your microphone and nothing is recording, a card asks whether to take notes. Calls that aren't on your calendar get notes too."
+        description="When a call app (Zoom, Teams, Slack, a call in your browser and others) starts using your microphone and nothing is recording, a card asks whether to take notes, even for calls that aren't on your calendar. Screen recorders and other apps that use the mic don't count."
         control={
           <Switch
             checked={detect.enabled}

@@ -338,7 +338,8 @@ export function WorkspaceRunner() {
       if (!settings?.enabled || recordingRef.current) return;
       const mic = await invoke<{ supported: boolean; in_use: boolean; apps: string[] }>('meeting_mic_use').catch(() => null);
       if (!mic?.supported) return;
-      const apps = callApps(mic.apps ?? [], settings.mutedApps ?? []);
+      const meetingNow = relatedEvent(readWorkspace('calendarCache').events as CalendarEvent[], Date.now());
+      const apps = callApps(mic.apps ?? [], settings.mutedApps ?? [], { allowUnknown: !!meetingNow });
       const holding = mic.apps?.length ? apps.length > 0 : mic.in_use;
       if (!holding) {
         holdingSince = null;
