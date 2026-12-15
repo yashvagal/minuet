@@ -1060,15 +1060,18 @@ mod format_eval {
     //! cargo test --lib format_eval -- --ignored --nocapture
     use super::*;
 
+    // Written the way Parakeet writes them (it adds its own capitals and punctuation).
     const SAMPLES: &[&str] = &[
-        "send the report to Maria on Tuesday no wait Wednesday",
-        "things I need from the store milk eggs bread and coffee",
-        "she told me I will be there at five and then she hung up",
-        "first update the docs second fix the login bug third ship the release",
+        "Send the report to Maria on Tuesday. No wait, Wednesday.",
+        "Things I need from the store, milk, eggs, bread and coffee.",
+        "She told me I will be there at five, and then she hung up.",
+        "First, update the docs. Second, fix the login bug. Third, ship the release.",
         "Let's meet at 3 PM tomorrow to go over the Q4 numbers.",
-        "can you ask Gokul if the Ventrium deck is ready actually ask Shoale instead",
-        "hey team quick update on the pilot we finished the site visits on Monday the data export from Medidata is about eighty percent done and we should have the first report to the sponsor by the end of next week let me know if anything is blocking you",
-        "the meeting is at 10 actually make that 11 in the big conference room",
+        "Can you ask Gokul if the Ventrium deck is ready? Actually, ask Shoale instead.",
+        "Hey team, quick update on the pilot. We finished the site visits on Monday. The data export from Medidata is about 80% done, and we should have the first report to the sponsor by the end of next week. Let me know if anything is blocking you.",
+        "The meeting is at 10. Actually, make that 11 in the big conference room.",
+        "My to-do list for today is call the bank, email Yulia about the contract, and book the flight to Boston.",
+        "He said, the demo went great, and they want a proposal by Friday.",
     ];
 
     #[tokio::test]
@@ -1080,6 +1083,24 @@ mod format_eval {
         std::fs::create_dir_all(target.parent().unwrap()).unwrap();
         let _ = std::fs::remove_file(&target);
         std::os::unix::fs::symlink(&model, &target).unwrap();
+        // MINUET_FORMAT_CASES: a JSON-lines file of {"cat","in","exp"} (exp null = unchanged) to score.
+        if let Ok(path) = std::env::var("MINUET_FORMAT_CASES") {
+            let (mut right, mut total, mut harmful) = (0, 0, 0);
+            for line in std::fs::read_to_string(path).unwrap().lines() {
+                let v: serde_json::Value = serde_json::from_str(line).unwrap();
+                let input = v["in"].as_str().unwrap();
+                let expected = v["exp"].as_str().unwrap_or(input);
+                let reply = crate::summary::summary_engine::generate_with_builtin(&dir, format_model::MODEL_NAME, format_model::SYSTEM_PROMPT, input, Some(format_model::max_tokens_for(input)), None).await.unwrap_or_default();
+                let out = text::sanitize_model_output(&reply).trim().to_string();
+                // What would be pasted: the model's answer if the guard lets it through, else the input.
+                let pasted = if !out.is_empty() && format_guard::check(input, &out) { out.clone() } else { input.to_string() };
+                total += 1;
+                if pasted == expected { right += 1 } else if pasted != input { harmful += 1; println!("WRONG [{}] {input}\n   got: {pasted}", v["cat"]) } else { println!("miss  [{}] {input}", v["cat"]) }
+            }
+            println!("pasted text right {right}/{total}, changed wrongly {harmful}");
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
         for text in SAMPLES {
             let started = Instant::now();
             let reply = crate::summary::summary_engine::generate_with_builtin(&dir, format_model::MODEL_NAME, format_model::SYSTEM_PROMPT, text, Some(format_model::max_tokens_for(text)), None).await;
