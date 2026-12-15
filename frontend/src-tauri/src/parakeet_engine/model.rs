@@ -526,3 +526,45 @@ impl ParakeetModel {
         Ok(timestamped_result)
     }
 }
+
+#[cfg(test)]
+mod boost_eval {
+    //! Runs the real speech model over spoken test clips with and without word boosting. Needs the model:
+    //! MINUET_PARAKEET_DIR=<folder with the v3 int8 files> MINUET_EVAL_DIR=<folder of .f32 clips>
+    //! cargo test --lib boost_eval -- --ignored --nocapture
+    use super::*;
+
+    const TERMS: &[&str] = &[
+        "Gokul", "Shoale", "Ventrium", "Medidata", "Veeva", "Califf", "Nightingale", "Curanostics", "Minuet", "Calla",
+        "Polar", "Yulia", "Khalina", "Mohanty", "Tauri", "Parakeet", "QuackCode", "StudiUp", "Cairn", "Halvs", "Postie",
+        "Rondo", "Bylined", "Frontpaged", "Paperhaus", "Ensemble", "Backstop",
+    ];
+
+    #[test]
+    #[ignore]
+    fn compare_with_and_without_boosting() {
+        let (Ok(model_dir), Ok(eval_dir)) = (std::env::var("MINUET_PARAKEET_DIR"), std::env::var("MINUET_EVAL_DIR")) else {
+            eprintln!("set MINUET_PARAKEET_DIR and MINUET_EVAL_DIR");
+            return;
+        };
+        let mut model = ParakeetModel::new(&model_dir, true).expect("model loads");
+        let mut files: Vec<_> = std::fs::read_dir(&eval_dir).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "f32")).collect();
+        files.sort();
+        let terms: Vec<String> = TERMS.iter().map(|s| s.to_string()).collect();
+        for f in files {
+            let bytes = std::fs::read(&f).unwrap();
+            let samples: Vec<f32> = bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+            model.set_vocabulary(&[]);
+            let started = std::time::Instant::now();
+            let plain = model.transcribe_samples(samples.clone()).unwrap().text;
+            let t_plain = started.elapsed().as_millis();
+            model.set_vocabulary(&terms);
+            let started = std::time::Instant::now();
+            let boosted = model.transcribe_samples(samples).unwrap().text;
+            let t_boost = started.elapsed().as_millis();
+            let name = f.file_stem().unwrap().to_string_lossy();
+            let mark = if plain.trim() == boosted.trim() { " " } else { "*" };
+            println!("{mark} {name} ({t_plain}/{t_boost} ms)\n    plain:   {}\n    boosted: {}", plain.trim(), boosted.trim());
+        }
+    }
+}

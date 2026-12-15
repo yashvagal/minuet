@@ -987,3 +987,113 @@ mod tests {
         assert_eq!(normalize_shortcut("CTRL+SHIFT+D"), "ctrl+shift+d");
     }
 }
+
+#[cfg(test)]
+mod pieces_eval {
+    //! Simulates a long dictation with the real speech model: pieces cut while "recording" vs the whole clip at
+    //! release. MINUET_PARAKEET_DIR and MINUET_EVAL_DIR as in parakeet_engine's boost_eval;
+    //! cargo test --lib pieces_eval -- --ignored --nocapture
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn pieces_match_the_whole_clip() {
+        let (Ok(model_dir), Ok(eval_dir)) = (std::env::var("MINUET_PARAKEET_DIR"), std::env::var("MINUET_EVAL_DIR")) else { return };
+        let mut model = crate::parakeet_engine::model::ParakeetModel::new(&model_dir, true).expect("model");
+        let mut clip: Vec<f32> = Vec::new();
+        let mut names: Vec<_> = std::fs::read_dir(&eval_dir).unwrap().filter_map(|e| e.ok()).map(|e| e.path())
+            .filter(|p| p.to_string_lossy().ends_with("_en-us.f32")).collect();
+        names.sort();
+        for (i, p) in names.iter().enumerate() {
+            let b = std::fs::read(p).unwrap();
+            clip.extend(b.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])));
+            // Short and long pauses, like real speech.
+            clip.extend(std::iter::repeat(0.0f32).take(if i % 3 == 2 { 14_000 } else { 5_000 }));
+        }
+        let total_s = clip.len() as f32 / 16_000.0;
+        let mut transcribe = |chunks: Vec<Vec<f32>>, model: &mut crate::parakeet_engine::model::ParakeetModel| -> String {
+            chunks.into_iter().map(|c| model.transcribe_samples(c).unwrap().text.trim().to_string()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ")
+        };
+
+        // Whole clip at release (today's behaviour).
+        let whole = transcribe(speech_chunks(&clip), &mut model);
+
+        // Pieces: the buffer grows 1.5 s at a time; same steps as transcribe_pieces_while_recording.
+        let rate = 16_000u32;
+        let mut committed = 0usize;
+        let mut parts: Vec<String> = Vec::new();
+        let step = (rate as f32 * 1.5) as usize;
+        let mut recorded = 0usize;
+        while recorded < clip.len() {
+            recorded = (recorded + step).min(clip.len());
+            let native = &clip[committed..recorded];
+            if (native.len() as f32) < rate as f32 * pieces::MIN_NEW_SECONDS { continue; }
+            let segs = crate::audio::vad::get_speech_chunks(native, 400).unwrap();
+            let ranges: Vec<(f64, f64)> = segs.iter().map(|s| (s.start_timestamp_ms, s.end_timestamp_ms)).collect();
+            let Some(cut_ms) = pieces::pick_cut(&ranges, native.len() as f64 / 16.0) else { continue };
+            let cut = ((cut_ms * 16.0) as usize).min(native.len());
+            let t = transcribe(speech_chunks(&native[..cut]), &mut model);
+            if !t.is_empty() { parts.push(t); }
+            committed += pieces::to_native(cut, rate);
+        }
+        let left_s = (clip.len() - committed) as f32 / 16_000.0;
+        let started = std::time::Instant::now();
+        let rest = transcribe(speech_chunks(&clip[committed..]), &mut model);
+        let rest_ms = started.elapsed().as_millis();
+        if !rest.is_empty() { parts.push(rest); }
+        let started = std::time::Instant::now();
+        let _ = transcribe(speech_chunks(&clip), &mut model);
+        let whole_ms = started.elapsed().as_millis();
+        let pieced = parts.join(" ");
+        println!("clip {total_s:.1} s, {} pieces while recording, {left_s:.1} s left at release", parts.len() - 1);
+        println!("wait at release: {rest_ms} ms with pieces vs {whole_ms} ms whole");
+        println!("whole:  {whole}\npieces: {pieced}");
+        let words = |s: &str| s.split_whitespace().count();
+        println!("words: whole {} pieces {}", words(&whole), words(&pieced));
+    }
+}
+
+#[cfg(test)]
+mod format_eval {
+    //! Runs the fast formatting model on sample dictations through the real local engine.
+    //! MINUET_LLAMA_HELPER=<llama-helper binary> MINUET_FORMAT_MODEL=<utter-cleanup-v2-q4_k_m.gguf>
+    //! cargo test --lib format_eval -- --ignored --nocapture
+    use super::*;
+
+    const SAMPLES: &[&str] = &[
+        "send the report to Maria on Tuesday no wait Wednesday",
+        "things I need from the store milk eggs bread and coffee",
+        "she told me I will be there at five and then she hung up",
+        "first update the docs second fix the login bug third ship the release",
+        "Let's meet at 3 PM tomorrow to go over the Q4 numbers.",
+        "can you ask Gokul if the Ventrium deck is ready actually ask Shoale instead",
+        "hey team quick update on the pilot we finished the site visits on Monday the data export from Medidata is about eighty percent done and we should have the first report to the sponsor by the end of next week let me know if anything is blocking you",
+        "the meeting is at 10 actually make that 11 in the big conference room",
+    ];
+
+    #[tokio::test]
+    #[ignore]
+    async fn format_samples() {
+        let (Ok(_), Ok(model)) = (std::env::var("MINUET_LLAMA_HELPER"), std::env::var("MINUET_FORMAT_MODEL")) else { return };
+        let dir = std::env::temp_dir().join(format!("minuet-format-eval-{}", std::process::id()));
+        let target = format_model::path_in(&dir);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        let _ = std::fs::remove_file(&target);
+        std::os::unix::fs::symlink(&model, &target).unwrap();
+        for text in SAMPLES {
+            let started = Instant::now();
+            let reply = crate::summary::summary_engine::generate_with_builtin(&dir, format_model::MODEL_NAME, format_model::SYSTEM_PROMPT, text, Some(format_model::max_tokens_for(text)), None).await;
+            let ms = started.elapsed().as_millis();
+            match reply {
+                Ok(r) => {
+                    let out = text::sanitize_model_output(&r);
+                    let out = out.trim();
+                    let ok = format_guard::check(text, out);
+                    println!("[{ms} ms] guard {}\n  in:  {text}\n  out: {}", if ok { "ok" } else { "REJECTED" }, out.replace('\n', "\n       "));
+                }
+                Err(e) => println!("[{ms} ms] error {e}\n  in: {text}"),
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
