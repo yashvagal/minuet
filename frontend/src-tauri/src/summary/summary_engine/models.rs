@@ -218,9 +218,38 @@ pub fn get_available_models() -> Vec<ModelDef> {
     ]
 }
 
-/// Get a specific model by name
+/// Get a specific model by name (including the dictation formatting model, which isn't offered for notes).
 pub fn get_model_by_name(name: &str) -> Option<ModelDef> {
-    get_available_models().into_iter().find(|m| m.name == name)
+    get_available_models()
+        .into_iter()
+        .find(|m| m.name == name)
+        .or_else(|| (name == crate::dictation::format_model::MODEL_NAME).then(dictation_format_model))
+}
+
+/// Utter's dictation cleanup model (Qwen3-0.6B fine-tune, Apache-2.0); see dictation/format_model.rs.
+/// Same chat format as Qwen 3.5 with thinking off; near-greedy sampling, as it was trained.
+pub fn dictation_format_model() -> ModelDef {
+    ModelDef {
+        name: crate::dictation::format_model::MODEL_NAME.to_string(),
+        display_name: "Dictation formatting (Qwen3 0.6B)".to_string(),
+        gguf_file: crate::dictation::format_model::MODEL_FILE.to_string(),
+        template: "qwen3.5_nonthinking".to_string(),
+        download_url: String::new(),
+        size_mb: crate::dictation::format_model::MODEL_BYTES / (1024 * 1024),
+        context_size: 2048,
+        layer_count: 28,
+        sampling: SamplingParams {
+            temperature: 0.0,
+            top_k: 1,
+            top_p: 1.0,
+            presence_penalty: 0.0,
+            frequency_penalty: 0.0,
+            repeat_penalty: 1.0,
+            penalty_last_n: 0,
+            stop_tokens: vec!["<|im_end|>".to_string()],
+        },
+        description: "Adds punctuation, quotes and lists to dictation.".to_string(),
+    }
 }
 
 /// Get the default model (first in list)

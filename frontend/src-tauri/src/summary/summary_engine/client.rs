@@ -173,8 +173,10 @@ pub async fn generate_with_builtin(
     let formatted_prompt =
         models::format_prompt(&model_def.template, system_prompt, user_prompt)?;
 
-    // First summary in automatic mode: time the graphics card against the processor once.
-    if let Ok(cpu_helper) = SidecarManager::resolve_helper_binary() {
+    // First summary in automatic mode: time the graphics card against the processor once (on a notes model,
+    // not the tiny dictation formatting model, which would time the wrong thing and hold up a dictation).
+    let is_notes_model = model_name != crate::dictation::format_model::MODEL_NAME;
+    if let (true, Ok(cpu_helper)) = (is_notes_model, SidecarManager::resolve_helper_binary()) {
         if engine_choice::needs_test(app_data_dir, &cpu_helper) {
             let _test_lock = SPEED_TEST_LOCK.lock().await;
             if engine_choice::needs_test(app_data_dir, &cpu_helper) {

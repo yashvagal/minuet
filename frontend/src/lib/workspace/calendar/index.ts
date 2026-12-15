@@ -6,8 +6,8 @@ import type { CalendarEvent, MeetingLink } from '../types';
 import { readWorkspace, updateWorkspace, useWorkspace, writeWorkspace } from '../store';
 import { fetchCallaEvents, fetchIcalEvents } from './sources';
 import { autoNameSpeakers } from '../speakerNames';
-import { learnNamesFromInvite } from '../names';
-import { listMeetings } from '../ai';
+import { learnNamesFromInvite, meetingBoostTerms } from '../names';
+import { listMeetings, titleTerms } from '../ai';
 
 const PAST_DAYS = 1;
 const NEXT_DAYS = 14;
@@ -251,6 +251,15 @@ export async function expectVoicesNow(): Promise<void> {
     const event = eventAt(Date.now());
     link = event ? linkFromEvent(event) : null;
   }
+  // The speech model leans toward these names while it transcribes this call (always sent, so the last
+  // call's names don't carry over).
+  const profile = readWorkspace('profile');
+  const terms = meetingBoostTerms(link, {
+    titleWords: link ? titleTerms(link.title) : [],
+    myName: profile.name || link?.attendees.find((a) => a.self)?.name || '',
+    company: profile.company,
+  });
+  void invoke('transcription_set_meeting_terms', { terms }).catch(() => undefined);
   const voices = voicesFor(link);
   if (!voices) return;
   await invoke('speaker_expect_voices', { count: voices.live }).catch(() => undefined);

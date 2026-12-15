@@ -18,7 +18,11 @@
 //! Polish and edit by voice use a cloud model only when the user allows it.
 
 mod capture;
+pub mod corrections;
 mod focus;
+pub mod format_guard;
+pub mod format_model;
+mod pieces;
 pub mod history;
 pub mod meeting_context;
 mod overlay;
@@ -42,6 +46,9 @@ const MIN_SAMPLES: usize = 4_800;
 /// Parakeet handles up to about 25 s per call, so longer speech is split.
 const MAX_CHUNK_SAMPLES: usize = 16_000 * 25;
 const POLISH_TIMEOUT: Duration = Duration::from_secs(12);
+/// The fast formatting model answers in well under a second on most PCs once loaded; the first use after a
+/// while also loads it (about 400 MB), so it gets a little longer before the cleaned text is pasted instead.
+const FORMAT_TIMEOUT: Duration = Duration::from_secs(6);
 const EDIT_TIMEOUT: Duration = Duration::from_secs(45);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,6 +94,18 @@ static SESSION: LazyLock<Mutex<Session>> = LazyLock::new(|| {
         recording_since: None,
     })
 });
+
+/// Pieces of the current dictation already transcribed while the user talks (see pieces.rs).
+struct PieceState {
+    id: u64,
+    rate: u32,
+    /// How far the transcribed pieces reach, in microphone samples.
+    committed_native: usize,
+    texts: Vec<String>,
+}
+
+static PIECES: LazyLock<tokio::sync::Mutex<PieceState>> =
+    LazyLock::new(|| tokio::sync::Mutex::new(PieceState { id: 0, rate: 16_000, committed_native: 0, texts: Vec::new() }));
 
 /// Serializes model loading so a warm-up and a real run never load twice.
 static ENGINE_LOCK: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
@@ -263,6 +282,11 @@ fn on_release<R: Runtime>(app: &AppHandle<R>) {
 }
 
 async fn start_session<R: Runtime>(app: AppHandle<R>, id: u64) {
+    // Load the formatting model too, so it answers right away at release.
+    if session().mode == Mode::Dictate {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { warm_format_model(&app).await });
+    }
     // Load the model in the background while the user speaks.
     {
         let app = app.clone();
@@ -288,6 +312,11 @@ async fn start_session<R: Runtime>(app: AppHandle<R>, id: u64) {
     }
     match started {
         Ok(recorder) => {
+            if s.mode == Mode::Dictate {
+                let live = recorder.live();
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move { transcribe_pieces_while_recording(app, id, live).await });
+            }
             s.recorder = Some(recorder);
             s.phase = Phase::Recording;
             s.recording_since = Some(Instant::now());
@@ -329,6 +358,7 @@ fn finish<R: Runtime>(app: &AppHandle<R>, id: u64) {
         s.phase = Phase::Transcribing;
         s.awaiting_release = false;
         let context = SessionContext {
+            id,
             mode: s.mode,
             app_name: s.app_name.clone(),
             seconds: s.recording_since.map(|t| t.elapsed().as_secs_f32()).unwrap_or(0.0),
@@ -357,6 +387,7 @@ fn finish<R: Runtime>(app: &AppHandle<R>, id: u64) {
 // ---------------------------------------------------------------------------
 
 struct SessionContext {
+    id: u64,
     mode: Mode,
     app_name: Option<String>,
     seconds: f32,
@@ -375,6 +406,23 @@ async fn transcribe_and_deliver<R: Runtime>(app: &AppHandle<R>, recorder: Record
         return Err("Didn't catch that".into());
     }
 
+    // The whole dictation's audio, kept in memory for the correction watch (to hear a fix again), then dropped.
+    let full_audio = std::sync::Arc::new(samples.clone());
+    // Pieces already transcribed while recording (waits for one still in progress); only the rest is left.
+    let (mut parts, done_16k) = {
+        let mut p = PIECES.lock().await;
+        if p.id == context.id {
+            p.id = 0;
+            (std::mem::take(&mut p.texts), pieces::to_16k(p.committed_native, p.rate))
+        } else {
+            (Vec::new(), 0)
+        }
+    };
+    if done_16k > 0 {
+        samples.drain(..done_16k.min(samples.len()));
+        log::info!("Dictation: {} piece(s) were transcribed while recording", parts.len());
+    }
+
     let settings = settings::load(app);
     if settings.whisper_mode {
         text::boost_quiet_audio(&mut samples);
@@ -383,11 +431,17 @@ async fn transcribe_and_deliver<R: Runtime>(app: &AppHandle<R>, recorder: Record
     let chunks = tauri::async_runtime::spawn_blocking(move || speech_chunks(&samples))
         .await
         .map_err(|e| format!("Speech detection failed: {e}"))?;
-    if chunks.is_empty() {
+    if chunks.is_empty() && parts.is_empty() {
         return Err("Didn't catch that".into());
     }
+    if !chunks.is_empty() {
+        let rest = transcribe_chunks(app, chunks).await?;
+        if !rest.is_empty() {
+            parts.push(rest);
+        }
+    }
 
-    let raw = transcribe_chunks(app, chunks).await?;
+    let raw = parts.join(" ");
     if raw.is_empty() {
         return Err("Didn't catch that".into());
     }
@@ -409,6 +463,7 @@ async fn transcribe_and_deliver<R: Runtime>(app: &AppHandle<R>, recorder: Record
 
     let auto_paste = settings.auto_paste || context.mode == Mode::Edit;
     let to_paste = text.clone();
+    let target_pid = focus::focused_pid();
     tauri::async_runtime::spawn_blocking(move || paste::deliver(&to_paste, auto_paste))
         .await
         .map_err(|e| format!("Paste task failed: {e}"))?
@@ -428,9 +483,70 @@ async fn transcribe_and_deliver<R: Runtime>(app: &AppHandle<R>, recorder: Record
         seconds: context.seconds,
         polished,
     };
+    // Watch the field for a word the user fixes (Windows; not for snippets or edits, which aren't heard text).
+    corrections::watch::cancel();
+    if settings.auto_learn && auto_paste && kind == "dictation" {
+        if let Some(target_pid) = target_pid {
+            corrections::watch::start(app, corrections::watch::WatchRequest { pasted: entry.text.clone(), samples: full_audio, target_pid });
+        }
+    }
     history::add(app, entry.clone());
     let _ = app.emit("dictation-completed", &entry);
     Ok(())
+}
+
+/// While a dictation records, transcribes the parts that have ended in a pause (see pieces.rs).
+async fn transcribe_pieces_while_recording<R: Runtime>(app: AppHandle<R>, id: u64, live: capture::LiveAudio) {
+    let rate = live.rate;
+    {
+        let mut p = PIECES.lock().await;
+        *p = PieceState { id, rate, committed_native: 0, texts: Vec::new() };
+    }
+    let whisper_mode = settings::load(&app).whisper_mode;
+    loop {
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        {
+            let s = session();
+            if s.id != id || s.phase != Phase::Recording {
+                return;
+            }
+        }
+        let mut p = PIECES.lock().await;
+        if p.id != id {
+            return;
+        }
+        let native = live.since(p.committed_native);
+        if (native.len() as f32) < rate as f32 * pieces::MIN_NEW_SECONDS {
+            continue;
+        }
+        let prepared = tauri::async_runtime::spawn_blocking(move || -> Option<(usize, Vec<Vec<f32>>)> {
+            let mut audio = crate::audio::audio_processing::resample(&native, rate, 16_000).ok()?;
+            if whisper_mode {
+                text::boost_quiet_audio(&mut audio);
+            }
+            let segments = crate::audio::vad::get_speech_chunks(&audio, 400).ok()?;
+            let ranges: Vec<(f64, f64)> = segments.iter().map(|s| (s.start_timestamp_ms, s.end_timestamp_ms)).collect();
+            let cut_ms = pieces::pick_cut(&ranges, audio.len() as f64 / 16.0)?;
+            let cut = ((cut_ms * 16.0) as usize).min(audio.len());
+            Some((cut, speech_chunks(&audio[..cut])))
+        })
+        .await
+        .ok()
+        .flatten();
+        let Some((cut, chunks)) = prepared else { continue };
+        if !chunks.is_empty() {
+            match transcribe_chunks(&app, chunks).await {
+                Ok(text) if !text.is_empty() => p.texts.push(text),
+                Ok(_) => {}
+                Err(e) => {
+                    // Release transcribes this audio instead.
+                    log::warn!("Dictation: a piece couldn't be transcribed while recording ({e})");
+                    return;
+                }
+            }
+        }
+        p.committed_native += pieces::to_native(cut, rate);
+    }
 }
 
 async fn transcribe_chunks<R: Runtime>(app: &AppHandle<R>, chunks: Vec<Vec<f32>>) -> Result<String, String> {
@@ -511,6 +627,15 @@ async fn finish_dictation<R: Runtime>(app: &AppHandle<R>, settings: &DictationSe
     if !settings.ai_polish || !worth_polishing {
         return (text, false);
     }
+    // No tone to apply: the fast formatting model lays the text out (punctuation, quotes, lists, "no wait"
+    // corrections) in a fraction of the notes model's time, and its guard refuses any rewording.
+    if style == "as_spoken" && uses_format_model(app, settings, &text).await {
+        overlay::set(app, "transcribing", "Formatting");
+        return match format_with_small_model(app, &text).await {
+            Some(formatted) => (text::apply_dictionary(&formatted, &settings.dictionary), true),
+            None => (text, false),
+        };
+    }
     let pool = match polish_model(app, settings).await {
         Ok(pool) => pool,
         Err(e) => {
@@ -534,6 +659,62 @@ async fn finish_dictation<R: Runtime>(app: &AppHandle<R>, settings: &DictationSe
             log::warn!("Dictation polish failed: {e}");
             (text, false)
         }
+    }
+}
+
+/// The fast formatting model applies: it's downloaded, the dictation is short enough, and the local engine isn't
+/// writing meeting notes (switching models then would hold the notes up).
+async fn uses_format_model<R: Runtime>(app: &AppHandle<R>, settings: &DictationSettings, text: &str) -> bool {
+    settings.fast_formatting
+        && text.chars().count() <= format_model::MAX_CHARS
+        && format_model::is_ready(app)
+        && !crate::summary::service::SummaryService::any_running()
+}
+
+/// The formatted dictation, or None when the model didn't answer in time or its answer changed the words.
+async fn format_with_small_model<R: Runtime>(app: &AppHandle<R>, text: &str) -> Option<String> {
+    let dir = app.path().app_data_dir().ok()?;
+    let started = Instant::now();
+    let run = crate::summary::summary_engine::generate_with_builtin(
+        &dir,
+        format_model::MODEL_NAME,
+        format_model::SYSTEM_PROMPT,
+        text,
+        Some(format_model::max_tokens_for(text)),
+        None,
+    );
+    let reply = match tokio::time::timeout(FORMAT_TIMEOUT, run).await {
+        Ok(Ok(reply)) => reply,
+        Ok(Err(e)) => {
+            log::warn!("Dictation formatting failed: {e}");
+            return None;
+        }
+        Err(_) => {
+            log::warn!("Dictation formatting took longer than {} s; pasting the cleaned text", FORMAT_TIMEOUT.as_secs());
+            return None;
+        }
+    };
+    let out = text::sanitize_model_output(&reply);
+    let out = out.trim();
+    log::info!("Dictation formatting answered in {} ms", started.elapsed().as_millis());
+    if out.is_empty() || out == text {
+        return None;
+    }
+    if !format_guard::check(text, out) {
+        log::info!("Dictation formatting changed the words; pasting the cleaned text");
+        return None;
+    }
+    Some(out.to_string())
+}
+
+/// A tiny request so the formatting model is loaded by the time the user lets go.
+async fn warm_format_model<R: Runtime>(app: &AppHandle<R>) {
+    let settings = settings::load(app);
+    if !settings.ai_polish || !uses_format_model(app, &settings, "").await {
+        return;
+    }
+    if let Ok(dir) = app.path().app_data_dir() {
+        let _ = crate::summary::summary_engine::generate_with_builtin(&dir, format_model::MODEL_NAME, format_model::SYSTEM_PROMPT, "ok", Some(8), None).await;
     }
 }
 

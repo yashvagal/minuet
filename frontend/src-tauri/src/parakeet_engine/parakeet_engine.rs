@@ -541,6 +541,12 @@ impl ParakeetEngine {
 
     /// Transcribe audio samples using the loaded Parakeet model
     pub async fn transcribe_audio(&self, audio_data: Vec<f32>) -> Result<String> {
+        self.transcribe_audio_with(audio_data, &[]).await
+    }
+
+    /// Like `transcribe_audio`, leaning toward `extra_words` too (on top of the dictionary and the meeting's
+    /// names). Used to hear a dictation again with a word the user typed in.
+    pub async fn transcribe_audio_with(&self, audio_data: Vec<f32>, extra_words: &[String]) -> Result<String> {
         let mut model_guard = self.current_model.write().await;
         let model = model_guard
             .as_mut()
@@ -552,6 +558,13 @@ impl ParakeetEngine {
             audio_data.len(),
             duration_seconds
         );
+
+        let terms = if extra_words.is_empty() {
+            super::vocabulary::current_terms()
+        } else {
+            super::boost::clean_terms(extra_words.iter().cloned().chain(super::vocabulary::current_terms()))
+        };
+        model.set_vocabulary(&terms);
 
         // Transcribe using Parakeet model
         let result = model

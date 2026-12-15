@@ -50,3 +50,10 @@ The dictation module was type-checked with `cargo check` against Tauri 2.11.1 an
 - Daily brief (`agents.ts`, `cloud/src/index.ts`): written from scratch.
 - Dictation that knows your meetings (`dictation/meeting_context.rs`), the week report (`report.rs`, `app/report`) and the slide catcher (`assistant/slides.rs`, `assistant/ocr.rs`): written from scratch. Slide text is read with the operating system's own OCR (Windows.Media.Ocr through the `windows` crate, Apple's Vision framework through `objc2-vision`, MIT).
 - Meeting coach scorecard (`report.rs` coach metrics, `lib/workspace/coach.ts`) and decision conflict alerts (`lib/workspace/decisions.ts`): written from scratch.
+
+## Dec 14, 2026: ideas from Utter (word boosting, fast formatting, live pieces, learning from fixes)
+Utter (https://github.com/Stroiko/utter, MIT) is an open-source Windows dictation app. Four of its features were brought over:
+- Word boosting: `parakeet_engine/boost.rs` is a Rust port of transcribe.cpp's phrase-boost automaton (MIT), the method Utter uses through transcribe.cpp. The tokenizer that turns words into the model's tokens is written for Minuet (Minuet's model ships `vocab.txt` without merge scores, so each word is added under every near-shortest spelling). `vocabulary.rs` (dictionary plus the meeting's invite names) is Minuet's own.
+- Fast formatting: Utter's cleanup model (Apache-2.0) runs on Minuet's own llama-helper with the exact system prompt it was trained on; `dictation/format_guard.rs` is Utter's guard, copied unchanged; `dictation/format_model.rs` (download, SHA-256 check) is Minuet's own.
+- Live pieces: `dictation/pieces.rs` and the loop in `dictation/mod.rs` are written for Minuet, after Utter's approach.
+- Learning from fixes: `dictation/corrections/` copies Utter's detection files (diff, session, span, sound, uia and the judge functions from watcher.rs); the watch loop (`watch.rs`) and the Add card on the meeting card window are Minuet's own.

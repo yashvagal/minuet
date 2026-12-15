@@ -46,8 +46,17 @@
     if (left <= 0) send('stop');
   }
 
+  // "Add this word?": a fix typed after a dictation. Goes away after 20 seconds.
+  var WORD_EXPIRE_MS = 20 * 1000;
+  function updateWord() {
+    var left = WORD_EXPIRE_MS - (Date.now() - shownAt);
+    if (left <= 0) { send('expire'); return; }
+    $('progress').style.width = ((1 - left / WORD_EXPIRE_MS) * 100).toFixed(1) + '%';
+  }
+
   function update() {
     if (!meeting) return;
+    if (meeting.kind === 'word') return updateWord();
     if (meeting.kind === 'ending') return updateEnding();
     if (meeting.kind === 'detected') return updateDetected();
     var start = new Date(meeting.start).getTime();
@@ -74,6 +83,25 @@
       shownAt = Date.now();
       var ending = m.kind === 'ending';
       var detected = m.kind === 'detected';
+      var word = m.kind === 'word';
+      $('addWord').classList.toggle('hidden', !word);
+      $('notNow').classList.toggle('hidden', !word);
+      if (word) {
+        card.classList.remove('ending');
+        card.classList.add('now');
+        $('title').textContent = m.title || 'Add this word to your dictionary?';
+        $('title').title = m.title || '';
+        $('meta').textContent = m.people || '';
+        $('meta').title = m.people || '';
+        $('whenText').textContent = 'Dictation';
+        ['open', 'join', 'start', 'startOnly', 'stopNow', 'keep', 'mute'].forEach(function (id) { $(id).classList.add('hidden'); });
+        card.classList.remove('on');
+        update();
+        if (timer) clearInterval(timer);
+        timer = setInterval(update, 500);
+        requestAnimationFrame(function () { card.classList.add('on'); });
+        return;
+      }
       card.classList.toggle('ending', ending);
       card.classList.toggle('now', detected);
       $('mute').classList.toggle('hidden', !detected || !m.sourceLabel);
@@ -146,6 +174,8 @@
   $('stopNow').addEventListener('click', function () { send('stop'); });
   $('keep').addEventListener('click', function () { send('keep'); });
   $('mute').addEventListener('click', function () { send('mute'); });
+  $('addWord').addEventListener('click', function () { send('add'); });
+  $('notNow').addEventListener('click', function () { send('dismiss'); });
   $('join').addEventListener('click', function () { send('join'); });
   $('start').addEventListener('click', function () { send('start'); });
   $('startOnly').addEventListener('click', function () { send('start'); });

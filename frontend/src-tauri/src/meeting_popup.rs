@@ -37,6 +37,11 @@ pub struct PopupMeeting {
     pub kind: Option<String>,
     #[serde(default)]
     pub countdown_secs: Option<u32>,
+    /// "word": a fix you typed after a dictation (heard `word_from`, you wrote `word_to`), with Add to dictionary.
+    #[serde(default)]
+    pub word_from: Option<String>,
+    #[serde(default)]
+    pub word_to: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -125,6 +130,30 @@ pub async fn meeting_popup_show<R: Runtime>(app: AppHandle<R>, meeting: PopupMee
     Ok(())
 }
 
+/// Offers to add a word the user just fixed after a dictation. Never replaces a meeting card that's showing.
+pub async fn show_word_suggestion<R: Runtime>(app: AppHandle<R>, from: String, to: String) -> Result<(), String> {
+    if current().as_ref().is_some_and(|m| m.kind.as_deref() != Some("word")) {
+        return Ok(());
+    }
+    let to_short: String = to.chars().take(60).collect();
+    let from_short: String = from.chars().take(60).collect();
+    let card = PopupMeeting {
+        key: format!("word:{}", to_short.to_lowercase()),
+        title: format!("Add \u{201C}{to_short}\u{201D} to your dictionary?"),
+        start: String::new(),
+        end: String::new(),
+        meeting_url: None,
+        people: Some(format!("You changed \u{201C}{from_short}\u{201D} to \u{201C}{to_short}\u{201D}.")),
+        source_label: None,
+        open_line: None,
+        kind: Some("word".to_string()),
+        countdown_secs: Some(20),
+        word_from: Some(from_short),
+        word_to: Some(to_short),
+    };
+    meeting_popup_show(app, card).await
+}
+
 #[tauri::command]
 pub async fn meeting_popup_hide<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     *current() = None;
@@ -145,6 +174,16 @@ pub async fn meeting_popup_action<R: Runtime>(app: AppHandle<R>, action: String,
     };
     hide_window(&app);
     let Some(meeting) = meeting else { return Ok(()) };
+
+    if meeting.kind.as_deref() == Some("word") {
+        let (from, to) = (meeting.word_from.clone().unwrap_or_default(), meeting.word_to.clone().unwrap_or_default());
+        if action == "add" {
+            crate::dictation::corrections::watch::accept(&app, &from, &to)?;
+        } else if action == "dismiss" {
+            crate::dictation::corrections::watch::decline(&to);
+        }
+        return Ok(());
+    }
 
     let action = match action.as_str() {
         "join" | "start" | "dismiss" | "expire" | "keep" => action,

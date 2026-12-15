@@ -33,6 +33,8 @@ interface DictationSettingsValue {
   auto_learn: boolean;
   allow_cloud_ai: boolean;
   use_meeting_notes: boolean;
+  boost_words?: boolean;
+  fast_formatting?: boolean;
 }
 
 interface DictationStatus {
@@ -115,6 +117,80 @@ function Section({ title, description, children, dim }: { title: string; descrip
       {description && <p className="mt-0.5 text-sm leading-6 text-gray-600">{description}</p>}
       <div className="mt-4 space-y-4">{children}</div>
     </section>
+  );
+}
+
+type FormatModelStatus = { ready: boolean; downloading: boolean; downloaded_bytes: number; total_bytes: number };
+
+/** The small model that lays out dictation (punctuation, quotes, lists) in about a second, instead of the notes model. */
+function FastFormatting({ on, onChange, disabled }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+  const [status, setStatus] = useState<FormatModelStatus | null>(null);
+  const refresh = useCallback(async () => {
+    try {
+      setStatus(await invoke<FormatModelStatus>('dictation_format_model_status'));
+    } catch {
+      setStatus(null);
+    }
+  }, []);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+  useEffect(() => {
+    if (!status?.downloading) return;
+    const t = window.setInterval(() => void refresh(), 1000);
+    return () => window.clearInterval(t);
+  }, [status?.downloading, refresh]);
+
+  const download = async () => {
+    setStatus((s) => (s ? { ...s, downloading: true, downloaded_bytes: 0 } : s));
+    try {
+      await invoke('dictation_format_model_download');
+      toast.success('Fast formatting is ready');
+    } catch (e) {
+      toast.error(String(e));
+    }
+    void refresh();
+  };
+
+  const mb = (n: number) => Math.round(n / (1024 * 1024));
+  const pct = status && status.total_bytes ? Math.min(100, Math.round((status.downloaded_bytes / status.total_bytes) * 100)) : 0;
+  return (
+    <div className={`space-y-2 ${disabled ? 'opacity-60' : ''}`}>
+      <Row
+        title="Fast formatting"
+        text="A small model just for dictation adds punctuation, quotes and lists, and keeps only your correction when you change your mind, in about a second. It can't reword what you said. Used when no tone applies; tones still use your summary model."
+        checked={on}
+        onChange={onChange}
+        disabled={disabled}
+      />
+      {on && status && !status.ready && (
+        <div className="flex flex-wrap items-center gap-3 pl-0.5 text-sm">
+          {status.downloading ? (
+            <>
+              <div className="h-1.5 w-40 overflow-hidden rounded-full bg-gray-200" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Formatting model download">
+                <div className="h-full bg-moss transition-[width]" style={{ width: `${pct}%` }} />
+              </div>
+              <span className="text-gray-600 tabular-nums">
+                {mb(status.downloaded_bytes)} of {mb(status.total_bytes)} MB
+              </span>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={download}
+                disabled={disabled}
+                className="rounded-full bg-ink px-3 py-1.5 text-sm font-semibold text-white hover:bg-moss disabled:opacity-50"
+              >
+                Download ({mb(status.total_bytes)} MB)
+              </button>
+              <span className="text-gray-600">Until then, the summary model formats dictation.</span>
+            </>
+          )}
+        </div>
+      )}
+      {on && status?.ready && <p className="pl-0.5 text-sm text-gray-600">Downloaded and ready on this computer.</p>}
+    </div>
   );
 }
 
@@ -344,6 +420,7 @@ export function DictationSettings() {
       <Section title="Cleanup" description="What Minuet fixes before the text lands." dim={off}>
         <Row title="Remove filler words and read spoken punctuation" text='Drops "um" and "uh". Say "comma", "question mark", "new line" or "new paragraph" to add them.' checked={settings.cleanup} onChange={(cleanup) => save({ ...settings, cleanup })} />
         <Row title="Polish with AI" text='Keeps only your correction when you change your mind ("no wait, Friday"), formats lists, fixes names and applies the tone for each app. Uses your summary model; falls back to the plain cleanup if it is slow.' checked={settings.ai_polish} onChange={(ai_polish) => save({ ...settings, ai_polish })} />
+        <FastFormatting on={settings.fast_formatting ?? true} disabled={!settings.ai_polish} onChange={(fast_formatting) => save({ ...settings, fast_formatting })} />
         <Row title="Whisper mode" text="Picks up quiet speech, for open offices and late nights." checked={settings.whisper_mode} onChange={(whisper_mode) => save({ ...settings, whisper_mode })} />
         <Row title="Paste into the app I am using" text="Off: the text goes on your clipboard instead. On: your clipboard is put back after the paste." checked={settings.auto_paste} onChange={(auto_paste) => save({ ...settings, auto_paste })} />
         <div className="rounded-lg bg-paper p-3 text-sm">
@@ -410,7 +487,8 @@ export function DictationSettings() {
       </Section>
 
       <Section title="Dictionary" description="Names and terms to always spell your way. Add what it tends to hear instead, if you know." dim={off}>
-        <Row title="Learn from my corrections" text="New spellings are added here when you fix a dictation, fix a name in your notes, or record a meeting from a calendar invite. Notes you edit also show the notes writer the style you like." checked={settings.auto_learn} onChange={(auto_learn) => save({ ...settings, auto_learn })} />
+        <Row title="Listen for these words" text="While Minuet transcribes, in dictation and in meetings, it leans toward these spellings and the names on the meeting's invite, so they come out right the first time. Works with the Parakeet speech model." checked={settings.boost_words ?? true} onChange={(boost_words) => save({ ...settings, boost_words })} />
+        <Row title="Learn from my corrections" text="New spellings are added here when you fix a dictation, fix a name in your notes, or record a meeting from a calendar invite. On Windows, if you retype a word right after Minuet pastes it, Minuet offers to add it (it reads only what it pasted, for 30 seconds, never password boxes). Notes you edit also show the notes writer the style you like." checked={settings.auto_learn} onChange={(auto_learn) => save({ ...settings, auto_learn })} />
         {settings.dictionary.length > 0 && (
           <ul className="flex flex-wrap gap-2">
             {settings.dictionary.map((entry, i) => (

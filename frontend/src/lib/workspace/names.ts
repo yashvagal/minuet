@@ -65,6 +65,32 @@ export function learnableNames(attendees: Attendee[]): string[] {
   return Array.from(names);
 }
 
+/**
+ * Words the speech model should lean toward on this call: the invite's names (whole, and each first or last
+ * name on its own, since people say "Gokul", not "Gokul Mohanty"), names in the title, and your own name and
+ * company. Most important first.
+ */
+export function meetingBoostTerms(
+  link: MeetingLink | null | undefined,
+  extra: { titleWords?: string[]; myName?: string; company?: string } = {}
+): string[] {
+  const out: string[] = [];
+  for (const name of learnableNames(link?.attendees ?? [])) {
+    out.push(name);
+    for (const part of name.split(' ')) if (part.length >= 3) out.push(part);
+  }
+  out.push(...(extra.titleWords ?? []));
+  if (extra.myName?.trim()) out.push(extra.myName.trim(), ...extra.myName.trim().split(/\s+/).filter((p) => p.length >= 3));
+  if (extra.company?.trim()) out.push(extra.company.trim());
+  const seen = new Set<string>();
+  return out.filter((t) => {
+    const k = t.toLowerCase();
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 /** Adds the names on a linked calendar invite to the dictionary (only when "Learn from my corrections" is on). */
 export async function learnNamesFromInvite(link: MeetingLink | null | undefined): Promise<void> {
   const names = learnableNames(link?.attendees ?? []);

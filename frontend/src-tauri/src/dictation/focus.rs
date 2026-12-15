@@ -53,3 +53,24 @@ pub fn focused_app_name() -> Option<String> {
 pub fn focused_app_name() -> Option<String> {
     None
 }
+
+/// The process that owns the foreground window (where a paste lands), for the correction watch.
+#[cfg(target_os = "windows")]
+pub fn focused_pid() -> Option<u32> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    // SAFETY: plain Win32 calls with a local out-parameter.
+    unsafe {
+        let window = GetForegroundWindow();
+        if window.is_null() {
+            return None;
+        }
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(window, &mut pid);
+        (pid != 0).then_some(pid)
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn focused_pid() -> Option<u32> {
+    None
+}

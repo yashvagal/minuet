@@ -94,6 +94,12 @@ pub struct DictationSettings {
     pub allow_cloud_ai: bool,
     /// Edit by voice can read your meeting notes, so replies and drafts use what was really said.
     pub use_meeting_notes: bool,
+    /// The speech model leans toward dictionary words (and the meeting's names) while it listens, in
+    /// dictation and in meetings. Only on Parakeet.
+    pub boost_words: bool,
+    /// Short dictations without an app tone are laid out by the fast formatting model (once downloaded)
+    /// instead of the notes model.
+    pub fast_formatting: bool,
 }
 
 impl Default for DictationSettings {
@@ -114,6 +120,8 @@ impl Default for DictationSettings {
             auto_learn: true,
             allow_cloud_ai: false,
             use_meeting_notes: true,
+            boost_words: true,
+            fast_formatting: true,
         }
     }
 }
@@ -127,6 +135,20 @@ fn settings_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
 }
 
 pub fn load<R: Runtime>(app: &AppHandle<R>) -> DictationSettings {
+    let settings = load_file(app);
+    publish_vocabulary(&settings);
+    settings
+}
+
+/// Tells the speech model which words to lean toward.
+fn publish_vocabulary(settings: &DictationSettings) {
+    crate::parakeet_engine::vocabulary::set_dictionary(
+        crate::parakeet_engine::vocabulary::dictionary_terms(&settings.dictionary),
+        settings.boost_words,
+    );
+}
+
+fn load_file<R: Runtime>(app: &AppHandle<R>) -> DictationSettings {
     let path = match settings_path(app) {
         Ok(p) => p,
         Err(e) => {
@@ -149,5 +171,7 @@ pub fn save<R: Runtime>(app: &AppHandle<R>, settings: &DictationSettings) -> Res
         std::fs::create_dir_all(parent).map_err(|e| format!("Could not create {parent:?}: {e}"))?;
     }
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    crate::security::write_secure(&path, &text).map_err(|e| format!("Could not save dictation settings: {e}"))
+    crate::security::write_secure(&path, &text).map_err(|e| format!("Could not save dictation settings: {e}"))?;
+    publish_vocabulary(settings);
+    Ok(())
 }

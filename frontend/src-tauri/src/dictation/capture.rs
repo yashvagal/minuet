@@ -14,6 +14,22 @@ const MAX_SECONDS: usize = 200;
 pub struct Recorder {
     stop_tx: mpsc::Sender<()>,
     handle: Option<JoinHandle<Result<(Vec<f32>, u32), String>>>,
+    live: LiveAudio,
+}
+
+/// A read-only view of what has been recorded so far, at the microphone's own rate, so long dictations can be
+/// transcribed in pieces while the user is still talking.
+#[derive(Clone)]
+pub struct LiveAudio {
+    buffer: Arc<Mutex<Vec<f32>>>,
+    pub rate: u32,
+}
+
+impl LiveAudio {
+    /// Samples recorded from `from` on (mono, microphone rate).
+    pub fn since(&self, from: usize) -> Vec<f32> {
+        self.buffer.lock().map(|b| b.get(from..).map(|s| s.to_vec()).unwrap_or_default()).unwrap_or_default()
+    }
 }
 
 impl Recorder {
@@ -21,14 +37,14 @@ impl Recorder {
     /// default) and starts buffering. Returns once the stream is running.
     pub fn start(preferred_mic: Option<String>) -> Result<Self, String> {
         let (stop_tx, stop_rx) = mpsc::channel::<()>();
-        let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
+        let (ready_tx, ready_rx) = mpsc::channel::<Result<LiveAudio, String>>();
         let handle = std::thread::Builder::new()
             .name("minuet-dictation-mic".into())
             .spawn(move || run_capture(preferred_mic, stop_rx, ready_tx))
             .map_err(|e| format!("Could not start the microphone thread: {e}"))?;
 
         match ready_rx.recv_timeout(Duration::from_secs(5)) {
-            Ok(Ok(())) => Ok(Self { stop_tx, handle: Some(handle) }),
+            Ok(Ok(live)) => Ok(Self { stop_tx, handle: Some(handle), live }),
             Ok(Err(e)) => {
                 let _ = handle.join();
                 Err(e)
@@ -38,6 +54,10 @@ impl Recorder {
                 Err("The microphone did not start in time".to_string())
             }
         }
+    }
+
+    pub fn live(&self) -> LiveAudio {
+        self.live.clone()
     }
 
     /// Stops recording and returns mono 16 kHz samples.
@@ -84,9 +104,9 @@ fn open_device(preferred_mic: Option<String>) -> Result<(cpal::Device, cpal::Sup
 fn run_capture(
     preferred_mic: Option<String>,
     stop_rx: mpsc::Receiver<()>,
-    ready_tx: mpsc::Sender<Result<(), String>>,
+    ready_tx: mpsc::Sender<Result<LiveAudio, String>>,
 ) -> Result<(Vec<f32>, u32), String> {
-    let fail = |msg: String, ready_tx: &mpsc::Sender<Result<(), String>>| {
+    let fail = |msg: String, ready_tx: &mpsc::Sender<Result<LiveAudio, String>>| {
         let _ = ready_tx.send(Err(msg.clone()));
         Err(msg)
     };
@@ -107,7 +127,7 @@ fn run_capture(
     if let Err(e) = stream.play() {
         return fail(format!("Could not start the microphone: {e}"), &ready_tx);
     }
-    let _ = ready_tx.send(Ok(()));
+    let _ = ready_tx.send(Ok(LiveAudio { buffer: buffer.clone(), rate }));
 
     // Wait for stop (or the Recorder being dropped, which closes the channel).
     let _ = stop_rx.recv();

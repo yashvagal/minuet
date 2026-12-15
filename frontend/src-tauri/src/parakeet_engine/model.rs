@@ -52,6 +52,10 @@ pub struct ParakeetModel {
     vocab: Vec<String>,
     blank_idx: i32,
     vocab_size: usize,
+    /// Word boosting toward the user's dictionary and the meeting's names (see boost.rs).
+    boost: std::sync::Arc<super::boost::PhraseBoost>,
+    boost_terms: Vec<String>,
+    token_table: super::boost::TokenTable,
 }
 
 impl Drop for ParakeetModel {
@@ -75,6 +79,7 @@ impl ParakeetModel {
             blank_idx
         );
 
+        let token_table = super::boost::TokenTable::new(&vocab, blank_idx);
         Ok(Self {
             encoder,
             decoder_joint,
@@ -82,6 +87,9 @@ impl ParakeetModel {
             vocab,
             blank_idx,
             vocab_size,
+            boost: std::sync::Arc::new(super::boost::PhraseBoost::default()),
+            boost_terms: Vec::new(),
+            token_table,
         })
     }
 
@@ -267,6 +275,17 @@ impl ParakeetModel {
         Ok((state1, state2))
     }
 
+    /// Words to lean toward from the next transcription on. Rebuilds only when the list changed.
+    pub fn set_vocabulary(&mut self, terms: &[String]) {
+        if terms == self.boost_terms.as_slice() {
+            return;
+        }
+        let started = std::time::Instant::now();
+        self.boost = std::sync::Arc::new(super::boost::build_for_terms(terms, &self.token_table, super::boost::DEFAULT_SCORE));
+        self.boost_terms = terms.to_vec();
+        log::info!("Parakeet word boosting: {} words ({} ms)", terms.len(), started.elapsed().as_millis());
+    }
+
     pub fn decode_step(
         &mut self,
         prev_tokens: &[i32],
@@ -357,6 +376,9 @@ impl ParakeetModel {
 
         let mut t = 0;
         let mut emitted_tokens = 0;
+        let boost = if self.boost.is_empty() { None } else { Some(std::sync::Arc::clone(&self.boost)) };
+        let mut boost_state = super::boost::ROOT;
+        let mut scratch: Vec<f32> = Vec::new();
 
         while t < encodings_len {
             let encoder_step = encodings.slice(ndarray::s![t, ..]);
@@ -382,15 +404,18 @@ impl ParakeetModel {
                 (vocab_logits_slice, None)
             };
 
-            // Get argmax token from vocabulary logits only
-            let token = vocab_logits
-                .iter()
-                .enumerate()
-                .max_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
-                .map(|(idx, _)| idx as i32)
-                .unwrap_or(self.blank_idx);
+            // Argmax over vocabulary logits only; the model alone decides blank vs. a token, and word
+            // boosting only re-ranks which token when it writes one.
+            let token = if vocab_logits.is_empty() {
+                self.blank_idx
+            } else {
+                super::boost::biased_argmax(vocab_logits, self.blank_idx, boost.as_deref(), boost_state, &mut scratch)
+            };
 
             if token != self.blank_idx {
+                if let Some(b) = boost.as_ref() {
+                    boost_state = b.next(boost_state, token);
+                }
                 prev_state = new_state;
                 tokens.push(token);
                 timestamps.push(t);
