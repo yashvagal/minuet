@@ -6,6 +6,13 @@
 name: mac-build
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        # GitHub sometimes leaves macos-15 jobs unstarted for 15+ minutes; macos-14 is the same Apple Silicon build.
+        description: Mac runner image
+        type: choice
+        default: macos-15
+        options: [macos-15, macos-14]
 permissions:
   contents: read
   id-token: write # GitHub's sign-in token for uploads.studiko.app (no stored secret)
@@ -14,7 +21,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
