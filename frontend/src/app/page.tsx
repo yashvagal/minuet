@@ -1,7 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { NotesPad } from '@/components/workspace/NotesPad';
+import { RecordingBar } from '@/components/workspace/RecordingBar';
+import { LiveStrip } from '@/components/workspace/LiveStrip';
 import { RecordingControls } from '@/components/RecordingControls';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { usePermissionCheck } from '@/hooks/usePermissionCheck';
@@ -186,11 +188,30 @@ export default function Home() {
     }
   }, [recordingState.isRecording]);
 
+  // Recording layout goes by the room Home actually has: below 900px the live transcript becomes a one-line strip
+  // under My notes instead of a squeezed column.
+  const homeRef = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(true);
+  useEffect(() => {
+    const el = homeRef.current;
+    if (!el) return;
+    const measure = () => setWide(el.clientWidth >= 900);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   // Computed values using global status
   const isProcessingStop = status === RecordingStatus.PROCESSING_TRANSCRIPTS || isProcessing;
 
+  const recording = recordingState.isRecording;
+  const transcriptPanel = (compact: boolean) => (
+    <TranscriptPanel isProcessingStop={isProcessingStop} isStopping={isStopping} showModal={showModal} compact={compact} />
+  );
+
   return (
-    <div className="flex flex-col h-screen bg-paper">
+    <div ref={homeRef} className="flex flex-col h-screen bg-paper">
       {/* All Modals supported*/}
       <SettingsModals
         modals={modals}
@@ -207,28 +228,35 @@ export default function Home() {
         onDelete={deleteRecoverableMeeting}
         onLoadPreview={loadMeetingTranscripts}
       />
-      <div className="flex flex-1 overflow-hidden">
-        <TranscriptPanel
-          isProcessingStop={isProcessingStop}
-          isStopping={isStopping}
-          showModal={showModal}
-        />
-        {recordingState.isRecording && <NotesPad />}
+      {recording && <RecordingBar title={meetingTitle || 'Meeting'} />}
+      <div className={`flex flex-1 overflow-hidden ${recording ? 'min-h-0 gap-5 px-5 pb-4 pt-4 short:gap-3 short:px-4 short:pb-2 short:pt-2' : ''}`}>
+        {recording ? (
+          <>
+            <NotesPad />
+            {wide && (
+              <aside aria-label="Live transcript" className="flex w-[380px] flex-none flex-col overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
+                {transcriptPanel(true)}
+              </aside>
+            )}
+          </>
+        ) : (
+          transcriptPanel(false)
+        )}
 
-        {/* Recording controls - only show when permissions are granted or already recording and not showing status messages */}
+        {/* Recording controls. While recording they sit at the right end of the recording bar; otherwise the start
+            button floats at the bottom. One element either way, so a recording in progress keeps its state. */}
         {(hasMicrophone || isRecording) &&
           status !== RecordingStatus.PROCESSING_TRANSCRIPTS &&
           status !== RecordingStatus.SAVING && (
-            <div className="fixed bottom-12 left-0 right-0 z-10">
+            <div className={recording ? 'fixed right-7 top-5 z-20 short:right-6 short:top-3' : 'fixed bottom-12 left-0 right-0 z-10'}>
               <div
-                className="flex justify-center pl-8 transition-[margin] duration-300"
-                style={{
-                  marginLeft: sidebarCollapsed ? '4rem' : '16rem'
-                }}
+                className={recording ? 'flex' : 'flex justify-center transition-[margin] duration-300'}
+                style={recording ? undefined : { marginLeft: sidebarCollapsed ? '4rem' : '16rem' }}
               >
-                <div className="w-2/3 max-w-[750px] flex justify-center">
+                <div className={recording ? 'flex' : 'w-2/3 max-w-[750px] flex justify-center'}>
                   <div className="rounded-full flex items-center">
                     <RecordingControls
+                      bare={recording}
                       isRecording={recordingState.isRecording}
                       onRecordingStop={(callApi = true) => handleRecordingStop(callApi)}
                       onRecordingStart={handleRecordingStart}
@@ -256,6 +284,7 @@ export default function Home() {
           sidebarCollapsed={sidebarCollapsed}
         />
       </div>
+      {recording && !wide && <LiveStrip transcript={transcriptPanel(true)} />}
     </div>
   );
 }

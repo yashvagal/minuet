@@ -23,12 +23,15 @@ interface TranscriptPanelProps {
   isProcessingStop: boolean;
   isStopping: boolean;
   showModal: (name: ModalType, message?: string) => void;
+  /** In the recording view's side column or sheet: full width, no centered column. */
+  compact?: boolean;
 }
 
 export function TranscriptPanel({
   isProcessingStop,
   isStopping,
-  showModal
+  showModal,
+  compact = false,
 }: TranscriptPanelProps) {
   // Contexts
   const { transcripts, transcriptContainerRef, copyTranscript } = useTranscripts();
@@ -51,9 +54,9 @@ export function TranscriptPanel({
   );
 
   return (
-    <div ref={transcriptContainerRef} className="w-full bg-paper flex flex-col overflow-y-auto">
+    <div ref={transcriptContainerRef} className={`w-full flex flex-col overflow-y-auto ${compact ? 'bg-transparent' : 'bg-paper'}`}>
       {/* Title area - Sticky header */}
-      <div className="sticky top-0 z-10 bg-paper p-4 border-gray-200">
+      <div className={`sticky top-0 z-10 border-gray-200 ${compact ? (transcripts?.length ? 'bg-gray-50 px-3 py-2' : 'hidden') : 'bg-paper p-4'}`}>
         <div className="flex flex-col space-y-3">
           <div className="flex  flex-col space-y-2">
             <div className="flex justify-center  items-center space-x-2">
@@ -103,9 +106,9 @@ export function TranscriptPanel({
       )}
 
       {/* Transcript content */}
-      <div className="pb-20">
+      <div className={compact ? 'pb-4' : 'pb-20'}>
         <div className="flex justify-center">
-          <div className="w-full max-w-[750px] px-4 lg:w-2/3 lg:px-0">
+          <div className={compact ? 'w-full px-3' : 'w-full max-w-[750px] px-4 lg:w-2/3 lg:px-0'}>
             <VirtualizedTranscriptView
               segments={segments}
               isRecording={isRecording}

@@ -53,8 +53,7 @@
     .mark svg { width: 15px; height: 15px; }
     .brand { font-weight: 600; font-size: 12px; letter-spacing: 0.01em; }
     .when {
-      font-family: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
-      font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+      font-size: 12.5px; font-weight: 600; color: var(--moss);
       display: inline-flex; align-items: center; gap: 6px;
     }
     .when .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--honey); }
@@ -93,6 +92,11 @@
     .card.ending .when { color: var(--moss); font-weight: 600; }
     .secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); }
     .secondary:hover { background: var(--sage); }
+    /* Another card waiting behind this one (shown when this one is done). */
+    .waiting {
+      margin: 12px -14px -14px -16px; padding: 8px 16px; border-top: 1px solid var(--line); background: rgba(232, 238, 221, 0.55);
+      font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
     .hidden { display: none !important; }
     @media (prefers-reduced-motion: reduce) {
       .card { transition: opacity 120ms linear; transform: none; }
@@ -132,6 +136,7 @@
         <button id="addWord" class="btn primary hidden" type="button">Add to dictionary</button>
         <button id="notNow" class="btn secondary hidden" type="button">Not now</button>
       </div>
+      <div id="waiting" class="waiting hidden" aria-live="polite"></div>
     </div>
   </div>
   <script src="meeting-popup.js"></script>

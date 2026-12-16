@@ -16,10 +16,6 @@ export const FIND_IN_TRANSCRIPT_EVENT = 'minuet-find-in-transcript';
 
 interface TranscriptPanelProps {
   transcripts: Transcript[];
-  customPrompt: string;
-  onPromptChange: (value: string) => void;
-  onCopyTranscript: () => void;
-  onOpenMeetingFolder: () => Promise<void>;
   isRecording: boolean;
   disableAutoScroll?: boolean;
 
@@ -42,10 +38,6 @@ interface TranscriptPanelProps {
 
 export function TranscriptPanel({
   transcripts,
-  customPrompt,
-  onPromptChange,
-  onCopyTranscript,
-  onOpenMeetingFolder,
   isRecording,
   disableAutoScroll = false,
   usePagination = false,
@@ -157,12 +149,9 @@ export function TranscriptPanel({
 
   return (
     <div className="flex h-full min-w-0 w-full bg-white dark:bg-gray-100 flex-col relative @container">
-      {/* Title area */}
-      <div className="p-4 border-b border-gray-200">
+      <div className="flex min-h-[52px] items-center justify-between gap-2 border-b border-gray-200 px-4 py-2">
+        <h2 className="text-sm font-semibold text-ink">Transcript</h2>
         <TranscriptButtonGroup
-          transcriptCount={usePagination ? (totalCount ?? convertedSegments.length) : (transcripts?.length || 0)}
-          onCopyTranscript={onCopyTranscript}
-          onOpenMeetingFolder={onOpenMeetingFolder}
           meetingId={meetingId}
           meetingFolderPath={meetingFolderPath}
           onRefetchTranscripts={onRefetchTranscripts}
@@ -242,17 +231,6 @@ export function TranscriptPanel({
         />
       </div>
 
-      {/* Custom prompt input at bottom of transcript section */}
-      {!isRecording && convertedSegments.length > 0 && (
-        <div className="p-1 border-t border-gray-200">
-          <textarea
-            placeholder="Anything the notes should know: who was there, what the meeting was for, terms to spell right."
-            className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 bg-white shadow-sm min-h-[80px] resize-y"
-            value={customPrompt}
-            onChange={(e) => onPromptChange(e.target.value)}
-          />
-        </div>
-      )}
     </div>
   );
 }

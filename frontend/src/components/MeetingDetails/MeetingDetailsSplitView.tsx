@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { FileText, Sparkles } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 // The notes take the main space on the left; the transcript sits in a narrower pane on the right.
 const STORAGE_KEY = 'minuet.meetingDetails.transcriptRightRatio';
@@ -9,10 +8,8 @@ const DEFAULT_RATIO = 0.3;
 const MIN_RATIO = 0.22;
 const MAX_RATIO = 0.45;
 
-const TABS = [
-  { value: 'summary' as const, label: 'Notes', icon: Sparkles },
-  { value: 'transcript' as const, label: 'Transcript', icon: FileText },
-];
+/** Below this much room the notes and transcript share one pane with tabs: half and quarter snaps, thirds. */
+const SPLIT_MIN_WIDTH = 900;
 
 function readStoredRatio(): number {
   if (typeof window === 'undefined') return DEFAULT_RATIO;
@@ -33,18 +30,26 @@ function writeStoredRatio(value: number): void {
   }
 }
 
-export type MeetingDetailsTab = 'transcript' | 'summary';
+export type MeetingDetailsTab = 'transcript' | 'summary' | 'screens';
 
 interface MeetingDetailsSplitViewProps {
+  /** Title and toolbar, across the full width above both panes. */
+  header?: ReactNode;
   transcript: ReactNode;
   summary: ReactNode;
+  /** Screens caught during the meeting; a third tab when the window is narrow. */
+  screens?: ReactNode;
+  screensCount?: number;
   activeTab: MeetingDetailsTab;
   onTabChange: (tab: MeetingDetailsTab) => void;
 }
 
 export function MeetingDetailsSplitView({
+  header,
   transcript,
   summary,
+  screens,
+  screensCount = 0,
   activeTab,
   onTabChange,
 }: MeetingDetailsSplitViewProps) {
@@ -58,13 +63,23 @@ export function MeetingDetailsSplitView({
     setRatio(readStoredRatio());
   }, []);
 
+  // Goes by the room the meeting actually has (window minus sidebar), not the screen size, so a half-screen snap
+  // gets tabs instead of a transcript squeezed to a few words a line.
+  const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const mediaQuery = window.matchMedia('(min-width: 768px)');
-    const updateLayout = () => setIsDesktop(mediaQuery.matches);
-    updateLayout();
-    mediaQuery.addEventListener('change', updateLayout);
-    return () => mediaQuery.removeEventListener('change', updateLayout);
+    const el = rootRef.current;
+    if (!el) return;
+    const measure = () => setIsDesktop(el.clientWidth >= SPLIT_MIN_WIDTH);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
+
+  // The Screens tab only exists in tabs mode; going wide shows the notes again.
+  useEffect(() => {
+    if (isDesktop && activeTab === 'screens') onTabChange('summary');
+  }, [isDesktop, activeTab, onTabChange]);
 
   const onPointerDown = useCallback((event: React.PointerEvent) => {
     event.preventDefault();
@@ -108,69 +123,86 @@ export function MeetingDetailsSplitView({
     ? { role: 'region' as const, 'aria-label': 'Notes', tabIndex: -1 }
     : {};
 
+  const tabs: Array<{ value: MeetingDetailsTab; label: string; count?: number }> = [
+    { value: 'summary', label: 'Notes' },
+    { value: 'transcript', label: 'Transcript' },
+    ...(screens && screensCount > 0 ? [{ value: 'screens' as const, label: 'Screens', count: screensCount }] : []),
+  ];
+
   return (
-    <Tabs
-      value={activeTab}
-      onValueChange={(value) => onTabChange(value as MeetingDetailsTab)}
-      className="flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden"
-    >
-      <div className="shrink-0 bg-white px-2 md:hidden">
-        <TabsList className="relative h-auto w-full justify-center rounded-none border-b border-gray-200 bg-transparent p-0">
-          {TABS.map((tab) => {
-            const Icon = tab.icon;
-            return (
-              <TabsTrigger
-                key={tab.value}
-                value={tab.value}
-                className="relative z-10 flex items-center gap-2 rounded-none border-0 bg-transparent px-6 py-4 text-gray-600 data-[state=active]:bg-transparent data-[state=active]:text-moss data-[state=active]:shadow-none hover:text-gray-900"
-              >
-                <Icon className="h-4 w-4" />
-                {tab.label}
-              </TabsTrigger>
-            );
-          })}
-        </TabsList>
-      </div>
-      <div
-        ref={containerRef}
-        className="flex flex-1 min-h-0 min-w-0 flex-col md:flex-row"
-        style={{ '--transcript-pane-width': `${ratio * 100}%` } as CSSProperties}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
+    <div ref={rootRef} className="flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden">
+      {header}
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => onTabChange(value as MeetingDetailsTab)}
+        className="flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden"
       >
-        <TabsContent
-          value="summary"
-          forceMount
-          className="mt-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden data-[state=inactive]:hidden md:data-[state=inactive]:flex"
-          {...summaryPanelProps}
-        >
-          {summary}
-        </TabsContent>
+        {!isDesktop && (
+          <div className="shrink-0 border-b border-gray-200 bg-white px-5 dark:bg-paper md:px-8">
+            <TabsList className="h-auto gap-6 rounded-none bg-transparent p-0">
+              {tabs.map((tab) => (
+                <TabsTrigger
+                  key={tab.value}
+                  value={tab.value}
+                  className="relative rounded-none border-0 border-b-2 border-transparent bg-transparent px-0 py-2.5 text-sm font-medium text-gray-600 shadow-none hover:text-ink data-[state=active]:border-moss data-[state=active]:bg-transparent data-[state=active]:text-ink data-[state=active]:shadow-none short:py-1.5"
+                >
+                  {tab.label}
+                  {tab.count !== undefined && (
+                    <span className="ml-1.5 rounded-full bg-sage px-1.5 text-xs text-moss">{tab.count}</span>
+                  )}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+        )}
         <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-valuenow={Math.round(ratio * 100)}
-          aria-valuemin={Math.round(MIN_RATIO * 100)}
-          aria-valuemax={Math.round(MAX_RATIO * 100)}
-          aria-valuetext={`Transcript panel ${Math.round(ratio * 100)} percent`}
-          aria-label="Resize notes and transcript"
-          tabIndex={0}
-          className="group relative z-10 hidden w-2 flex-shrink-0 cursor-col-resize items-stretch justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-inset md:flex"
-          onPointerDown={onPointerDown}
-          onKeyDown={onSeparatorKeyDown}
+          ref={containerRef}
+          className={`flex flex-1 min-h-0 min-w-0 ${isDesktop ? 'flex-row' : 'flex-col'}`}
+          style={{ '--transcript-pane-width': `${ratio * 100}%` } as CSSProperties}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
         >
-          <div className="h-full w-px bg-gray-200 transition-[width,background-color] duration-150 ease-out group-hover:w-1 group-hover:bg-moss/60 group-active:w-1 group-active:bg-moss" />
+          <TabsContent
+            value="summary"
+            forceMount
+            className={`mt-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${isDesktop ? 'data-[state=inactive]:flex' : 'data-[state=inactive]:hidden'}`}
+            {...summaryPanelProps}
+          >
+            {summary}
+          </TabsContent>
+          {isDesktop && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-valuenow={Math.round(ratio * 100)}
+              aria-valuemin={Math.round(MIN_RATIO * 100)}
+              aria-valuemax={Math.round(MAX_RATIO * 100)}
+              aria-valuetext={`Transcript panel ${Math.round(ratio * 100)} percent`}
+              aria-label="Resize notes and transcript"
+              tabIndex={0}
+              className="group relative z-10 flex w-2 flex-shrink-0 cursor-col-resize items-stretch justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-inset"
+              onPointerDown={onPointerDown}
+              onKeyDown={onSeparatorKeyDown}
+            >
+              <div className="h-full w-px bg-gray-200 transition-[width,background-color] duration-150 ease-out group-hover:w-1 group-hover:bg-moss/60 group-active:w-1 group-active:bg-moss" />
+            </div>
+          )}
+          <TabsContent
+            value="transcript"
+            forceMount
+            className={`mt-0 flex min-h-0 min-w-0 flex-col overflow-hidden ${isDesktop ? 'w-[var(--transcript-pane-width)] flex-none data-[state=inactive]:flex' : 'flex-1 data-[state=inactive]:hidden'}`}
+            {...transcriptPanelProps}
+          >
+            {transcript}
+          </TabsContent>
+          {screens && !isDesktop && (
+            <TabsContent value="screens" className="mt-0 min-h-0 flex-1 overflow-y-auto px-5 py-4 md:px-8">
+              {screens}
+            </TabsContent>
+          )}
         </div>
-        <TabsContent
-          value="transcript"
-          forceMount
-          className="mt-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden data-[state=inactive]:hidden md:w-[var(--transcript-pane-width)] md:flex-none md:data-[state=inactive]:flex"
-          {...transcriptPanelProps}
-        >
-          {transcript}
-        </TabsContent>
-      </div>
-    </Tabs>
+      </Tabs>
+    </div>
   );
 }

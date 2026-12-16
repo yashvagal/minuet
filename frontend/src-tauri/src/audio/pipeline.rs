@@ -1038,6 +1038,7 @@ impl AudioPipeline {
                     while self.ring_buffer.can_mix() {
                         if let Some((mic_window, sys_window)) = self.ring_buffer.extract_window() {
                             self.speaker_tracker.record(&mic_window, &sys_window, self.sample_rate);
+                            super::live_level::record(&mic_window, &sys_window);
                             // Simple mixing without aggressive ducking
                             let mixed_clean = self.mixer.mix_window(&mic_window, &sys_window);
 
@@ -1184,6 +1185,7 @@ impl AudioPipelineManager {
         system_device_name: String,
         system_device_kind: super::device_detection::InputDeviceKind,
     ) -> Result<()> {
+        super::live_level::reset();
         // Log device information for adaptive buffering
         info!("🎙️ Starting pipeline with device info:");
         info!("   Microphone: '{}' ({:?})", mic_device_name, mic_device_kind);

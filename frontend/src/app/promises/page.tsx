@@ -204,7 +204,7 @@ export default function PromisesPage() {
             if (!list.length) return null;
             return (
               <section key={group.state}>
-                <h2 className="mb-2 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-gray-500">
+                <h2 className="mb-2 text-[13px] font-semibold text-gray-700">
                   {group.label} <span className="tabular-nums">{list.length}</span>
                 </h2>
                 <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white">

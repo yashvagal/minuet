@@ -121,7 +121,6 @@ export function RecordingSettings({ onSave }: RecordingSettingsProps) {
       const store = await Store.load('preferences.json');
       await store.set('show_recording_notification', enabled);
       await store.save();
-      toast.success('Preference saved');
       await Analytics.track('recording_notification_preference_changed', {
         enabled: enabled.toString()
       });

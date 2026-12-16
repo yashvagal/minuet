@@ -77,7 +77,21 @@ export const useSidebar = () => {
 
 export function SidebarProvider({ children }: { children: React.ReactNode }) {
   const [currentMeeting, setCurrentMeeting] = useState<CurrentMeeting | null>({ id: 'intro-call', title: '+ New Call' });
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  // The sidebar folds to an icon rail by itself when the window is narrower than 1100px (half-screen snaps and
+  // smaller). The arrow button overrides that until the window crosses the line again.
+  const [narrowWindow, setNarrowWindow] = useState(false);
+  const [collapseOverride, setCollapseOverride] = useState<boolean | null>(null);
+  const isCollapsed = collapseOverride ?? narrowWindow;
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 1099px)');
+    const apply = () => {
+      setNarrowWindow(query.matches);
+      setCollapseOverride(null);
+    };
+    apply();
+    query.addEventListener('change', apply);
+    return () => query.removeEventListener('change', apply);
+  }, []);
   const [meetings, setMeetings] = useState<CurrentMeeting[]>([]);
   const [sidebarItems, setSidebarItems] = useState<SidebarItem[]>([]);
   const [isMeetingActive, setIsMeetingActive] = useState(false);
@@ -137,7 +151,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 
 
   const toggleCollapse = () => {
-    setIsCollapsed(!isCollapsed);
+    setCollapseOverride(!isCollapsed);
   };
 
   // Update current meeting when on home page

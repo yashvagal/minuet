@@ -1,5 +1,7 @@
 //! A small always-on-top recording timer, shown while Minuet records and the user is in another app (a call,
-//! usually). It never takes focus. Pause/Resume and Stop work like the tray's; clicking the time opens Minuet.
+//! usually). It never takes focus, except while a quick note is being typed into it. It shows a live sound meter,
+//! warns when nothing has come in for 2 minutes, shows when someone is sharing, and has Snapshot, Note, Pause/Resume
+//! and Stop (Pause and Stop work like the tray's); clicking the time opens Minuet.
 //! The page is public/recorder-mini.html; it reads the time from get_recording_state itself.
 //! It can be dragged anywhere on any screen; the spot is remembered (recorder-mini.json) and used next time if that
 //! screen is still there. Minuet moves the window itself while you drag (it follows the cursor) instead of handing the
@@ -9,11 +11,13 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, PhysicalPosition, Runtime, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Runtime, WebviewUrl, WebviewWindowBuilder};
 
 pub const LABEL: &str = "recorder-mini";
-const WIDTH: f64 = 276.0;
+const WIDTH: f64 = 396.0;
 const HEIGHT: f64 = 60.0;
+/// With the quick-note box open under the pill.
+const NOTE_HEIGHT: f64 = 136.0;
 const MARGIN: f64 = 8.0;
 
 fn ensure<R: Runtime>(app: &AppHandle<R>) {
@@ -78,8 +82,8 @@ fn on_a_screen<R: Runtime>(app: &AppHandle<R>, x: i32, y: i32) -> bool {
     })
 }
 
-/// Where the user last dragged it, or the top centre of the primary screen's work area (clear of the meeting card
-/// in the top right and of most call controls).
+/// Where the user last dragged it, or the right edge of the primary screen, a third of the way down: clear of the
+/// meeting cards in the top right, window buttons, and Zoom's sharing bar at the top centre.
 fn place<R: Runtime>(app: &AppHandle<R>, window: &tauri::WebviewWindow<R>) {
     if let Some(saved) = saved_position(app) {
         if on_a_screen(app, saved.x, saved.y) {
@@ -91,8 +95,8 @@ fn place<R: Runtime>(app: &AppHandle<R>, window: &tauri::WebviewWindow<R>) {
     let Some(monitor) = monitor else { return };
     let scale = monitor.scale_factor();
     let area = monitor.work_area();
-    let x = area.position.x as f64 + (area.size.width as f64 - WIDTH * scale) / 2.0;
-    let y = area.position.y as f64 + MARGIN * scale;
+    let x = area.position.x as f64 + area.size.width as f64 - (WIDTH + MARGIN) * scale;
+    let y = area.position.y as f64 + area.size.height as f64 / 3.0;
     let _ = window.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
 }
 
@@ -172,7 +176,7 @@ pub fn recorder_mini_drag_end<R: Runtime>(app: AppHandle<R>) -> Result<(), Strin
     Ok(())
 }
 
-/// Puts the timer back at the top centre (double-click the dots on its left end).
+/// Puts the timer back at its first spot on the right edge (double-click the dots on its left end).
 #[tauri::command]
 pub fn recorder_mini_reset_position<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     if let Some(path) = saved_path(&app) {
@@ -184,7 +188,7 @@ pub fn recorder_mini_reset_position<R: Runtime>(app: AppHandle<R>) -> Result<(),
     Ok(())
 }
 
-/// The timer's buttons: "pause" | "resume" | "stop" | "open".
+/// The timer's buttons: "pause" | "resume" | "stop" | "open" | "snapshot" | "note_open" | "note_close" | "check_mic".
 #[tauri::command]
 pub async fn recorder_mini_action<R: Runtime>(app: AppHandle<R>, action: String) -> Result<(), String> {
     match action.as_str() {
@@ -192,14 +196,59 @@ pub async fn recorder_mini_action<R: Runtime>(app: AppHandle<R>, action: String)
         "resume" => crate::tray::resume_recording_handler(&app),
         "stop" => {
             crate::tray::shortcut_stop_recording(&app);
+            note_box(&app, false);
             if let Some(window) = app.get_webview_window(LABEL) {
                 let _ = window.hide();
             }
         }
         "open" => crate::tray::focus_main_window(&app),
+        "snapshot" => snapshot(&app).await?,
+        "note_open" => note_box(&app, true),
+        "note_close" => note_box(&app, false),
+        "check_mic" => {
+            crate::tray::focus_main_window(&app);
+            let _ = app.emit_to("main", "open-page", "/settings?tab=recording");
+        }
         other => return Err(format!("Unknown action: {other}")),
     }
     Ok(())
+}
+
+/// Opens or closes the quick-note box under the pill. Typing needs keyboard focus, so the timer can take focus only
+/// while the box is open, and gives it back when it closes.
+fn note_box<R: Runtime>(app: &AppHandle<R>, open: bool) {
+    let Some(window) = app.get_webview_window(LABEL) else { return };
+    let _ = window.set_size(tauri::LogicalSize::new(WIDTH, if open { NOTE_HEIGHT } else { HEIGHT }));
+    let _ = window.set_focusable(open);
+    if open {
+        let _ = window.set_focus();
+    }
+}
+
+/// A quick note from the timer: goes into My notes (the main window adds it with the time it was written).
+#[tauri::command]
+pub fn recorder_mini_note<R: Runtime>(app: AppHandle<R>, text: String) -> Result<(), String> {
+    let text: String = text.trim().chars().take(500).collect();
+    note_box(&app, false);
+    if text.is_empty() {
+        return Ok(());
+    }
+    let at_secs = crate::audio::recording_commands::active_seconds_now().unwrap_or(0.0);
+    app.emit_to("main", "quick-note", serde_json::json!({ "text": text, "at_secs": at_secs }))
+        .map_err(|e| e.to_string())
+}
+
+/// Snapshot from the timer. The timer itself never shows in captures, so nothing has to step aside.
+async fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    let (width, height, rgb) = tauri::async_runtime::spawn_blocking(crate::assistant::snapshot::capture_main_screen)
+        .await
+        .map_err(|e| e.to_string())??;
+    let jpeg = tauri::async_runtime::spawn_blocking(move || crate::assistant::snapshot::to_jpeg(width, height, rgb))
+        .await
+        .map_err(|e| e.to_string())??;
+    let snapshot = crate::assistant::snapshot::save(app, &jpeg, None)?;
+    app.emit_to("main", "slide-caught", serde_json::json!({ "snapshot": snapshot, "replaces": null }))
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

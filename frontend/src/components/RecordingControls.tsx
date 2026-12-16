@@ -27,6 +27,8 @@ interface RecordingControlsProps {
     systemDevice: string | null;
   };
   meetingName?: string;
+  /** Inside the recording bar: no pill of its own. */
+  bare?: boolean;
 }
 
 export const RecordingControls: React.FC<RecordingControlsProps> = ({
@@ -41,6 +43,7 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
   isParentProcessing,
   selectedDevices,
   meetingName,
+  bare = false,
 }) => {
   // Use global recording state context for pause state (syncs with tray operations)
   const recordingState = useRecordingState();
@@ -334,7 +337,7 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
   return (
     <TooltipProvider>
       <div className="flex flex-col space-y-2">
-        <div className="flex items-center space-x-2 bg-night text-[#EEECE4] rounded-full shadow-[0_12px_32px_rgba(30,42,33,0.28)] px-3 py-2">
+        <div className={`flex items-center space-x-2 text-[#EEECE4] ${bare ? 'h-11' : 'bg-night rounded-full shadow-[0_12px_32px_rgba(30,42,33,0.28)] px-3 py-2'}`}>
           {isProcessing && !isParentProcessing ? (
             <div className="flex items-center space-x-2">
               <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-honey"></div>

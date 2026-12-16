@@ -86,6 +86,75 @@ pub(crate) fn capture_main_screen() -> Result<(u32, u32, Vec<u8>), String> {
     }
 }
 
+/// One window's picture, even when other windows cover it (Windows 8.1+ draws it fresh for the capture). Used for
+/// the call window while someone else shares, so caught screens show the share and not whatever is in front.
+#[cfg(target_os = "windows")]
+pub(crate) fn capture_window(window: isize) -> Result<(u32, u32, Vec<u8>), String> {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Gdi::{
+        CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SelectObject, BITMAPINFO,
+        BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
+    };
+    use windows_sys::Win32::Storage::Xps::PrintWindow;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsIconic, IsWindow};
+    /// PW_RENDERFULLCONTENT: ask the window to draw everything, including GPU-drawn video and browser content.
+    const RENDER_FULL_CONTENT: u32 = 2;
+
+    let hwnd = window as windows_sys::Win32::Foundation::HWND;
+    // SAFETY: the handle is checked with IsWindow first; GDI objects are created and released here, and the buffer
+    // is sized for the bitmap.
+    unsafe {
+        if IsWindow(hwnd) == 0 || IsIconic(hwnd) != 0 {
+            return Err("The call window is closed or minimized".into());
+        }
+        let mut rect: RECT = std::mem::zeroed();
+        if GetWindowRect(hwnd, &mut rect) == 0 {
+            return Err("Couldn't find the call window".into());
+        }
+        let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+        if width < 200 || height < 150 {
+            return Err("The call window is too small to read".into());
+        }
+        let screen = GetDC(std::ptr::null_mut());
+        if screen.is_null() {
+            return Err("Couldn't read the screen".into());
+        }
+        let memory = CreateCompatibleDC(screen);
+        let bitmap = CreateCompatibleBitmap(screen, width, height);
+        let previous = SelectObject(memory, bitmap);
+        let printed = PrintWindow(hwnd, memory, RENDER_FULL_CONTENT);
+
+        let mut info: BITMAPINFO = std::mem::zeroed();
+        info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        info.bmiHeader.biWidth = width;
+        info.bmiHeader.biHeight = -height;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        let mut bgra = vec![0u8; width as usize * height as usize * 4];
+        let rows = GetDIBits(memory, bitmap, 0, height as u32, bgra.as_mut_ptr().cast(), &mut info, DIB_RGB_COLORS);
+
+        SelectObject(memory, previous);
+        DeleteObject(bitmap);
+        DeleteDC(memory);
+        ReleaseDC(std::ptr::null_mut(), screen);
+
+        if printed == 0 || rows == 0 {
+            return Err("Couldn't capture the call window".into());
+        }
+        let mut rgb = Vec::with_capacity(width as usize * height as usize * 3);
+        for px in bgra.chunks_exact(4) {
+            rgb.extend_from_slice(&[px[2], px[1], px[0]]);
+        }
+        Ok((width as u32, height as u32, rgb))
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn capture_window(_window: isize) -> Result<(u32, u32, Vec<u8>), String> {
+    capture_main_screen()
+}
+
 /// macOS: the built-in screencapture tool (the same Screen Recording permission Minuet already needs for call
 /// audio). The temporary file sits in the user's private temp folder for a moment and is deleted right away.
 #[cfg(target_os = "macos")]

@@ -1,7 +1,11 @@
-//! Slide catcher: while a meeting records, Minuet looks at the screen every few seconds. When the picture
-//! settles on something new that has text on it (a shared slide, a doc, a dashboard), it keeps a snapshot
-//! and the slide's text, so the notes and Ask Minuet know what was shown. Off until the user turns it on;
-//! pictures are encrypted like manual snapshots, and the text is read on this computer.
+//! Screen catcher: while a meeting records and someone shares a screen, Minuet looks at what is shown every few
+//! seconds. When the picture settles on something new that has text on it (a slide, a doc, a dashboard), it keeps
+//! a snapshot and its text, so the notes and Ask Minuet know what was shown.
+//!
+//! On Windows it knows a share is on from the call app's own labels (meeting_speakers) and captures just the call
+//! window when someone else shares, or the screen when the user shares. On Mac, where those labels need the signed
+//! app, it watches the screen during the whole recording as before. On by default ("auto"); Settings can make it
+//! manual (Snapshot button only) or off. Pictures are encrypted like manual snapshots; text is read on this computer.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -25,9 +29,41 @@ const MAX_PER_MEETING: usize = 60;
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
-#[derive(Clone, Serialize, Deserialize, Default)]
+/// "auto": catch screens by itself while someone shares; "snapshot": only when the user presses Snapshot; "off".
+#[derive(Clone, Serialize, Deserialize)]
 struct Settings {
+    mode: String,
+}
+
+/// The slide catcher's old on/off file, from before screens were caught automatically.
+#[derive(Deserialize)]
+struct OldSettings {
     enabled: bool,
+}
+
+/// What the recording bar and the floating timer show: whether someone is sharing and how many screens are kept.
+#[derive(Clone, Serialize, Default, PartialEq)]
+pub struct ScreensStatus {
+    pub sharing: bool,
+    pub who: Option<String>,
+    pub app: Option<String>,
+    pub caught: usize,
+    pub catching: bool,
+}
+
+static STATUS: std::sync::Mutex<Option<ScreensStatus>> = std::sync::Mutex::new(None);
+
+fn publish<R: Runtime>(app: &AppHandle<R>, status: ScreensStatus) {
+    let mut current = STATUS.lock().unwrap_or_else(|p| p.into_inner());
+    if current.as_ref() != Some(&status) {
+        let _ = app.emit("screens-status", &status);
+        *current = Some(status);
+    }
+}
+
+#[tauri::command]
+pub fn screens_status() -> ScreensStatus {
+    STATUS.lock().unwrap_or_else(|p| p.into_inner()).clone().unwrap_or_default()
 }
 
 #[derive(Clone, Serialize)]
@@ -38,16 +74,32 @@ pub struct SlideCaught {
 }
 
 fn settings_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    app.path().app_data_dir().map(|d| d.join("screen-catcher.json")).map_err(|e| e.to_string())
+}
+
+fn old_settings_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     app.path().app_data_dir().map(|d| d.join("slide-catcher.json")).map_err(|e| e.to_string())
 }
 
-fn enabled<R: Runtime>(app: &AppHandle<R>) -> bool {
-    settings_path(app)
-        .ok()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|t| serde_json::from_str::<Settings>(&t).ok())
-        .map(|s| s.enabled)
-        .unwrap_or(false)
+fn valid_mode(mode: &str) -> bool {
+    matches!(mode, "auto" | "snapshot" | "off")
+}
+
+/// The saved mode. Never set: "auto" on Windows, where it only looks while someone shares. On a Mac it can't tell a
+/// share apart from anything else on screen, so it stays manual there unless the old slide catcher was switched on.
+fn mode<R: Runtime>(app: &AppHandle<R>) -> String {
+    let read = |path: Result<PathBuf, String>| path.ok().and_then(|p| std::fs::read_to_string(p).ok());
+    if let Some(saved) = read(settings_path(app)).and_then(|t| serde_json::from_str::<Settings>(&t).ok()) {
+        if valid_mode(&saved.mode) {
+            return saved.mode;
+        }
+    }
+    match read(old_settings_path(app)).and_then(|t| serde_json::from_str::<OldSettings>(&t).ok()) {
+        Some(OldSettings { enabled: true }) => "auto".into(),
+        Some(OldSettings { enabled: false }) => "off".into(),
+        None if cfg!(target_os = "windows") => "auto".into(),
+        None => "snapshot".into(),
+    }
 }
 
 /// 64x36 grayscale version of the screen, for cheap "did it change" checks.
@@ -112,32 +164,62 @@ pub fn judge(previous: Option<&str>, text: &str) -> Verdict {
     }
 }
 
-/// Called when a recording starts: watches the screen until the recording stops.
+/// What to capture this time round: the call window while someone else shares, the screen while the user shares
+/// (Windows), or the screen throughout on other systems. None when there's nothing to catch right now.
+fn source(share: Option<&crate::meeting_speakers::Share>) -> Option<Option<isize>> {
+    if cfg!(target_os = "windows") {
+        let share = share?;
+        Some(if share.who == "You" { None } else { Some(share.window) })
+    } else {
+        Some(None)
+    }
+}
+
+/// Called when a recording starts: keeps the share status up to date and catches screens until it stops.
 pub fn start<R: Runtime>(app: &AppHandle<R>) {
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
-    if !enabled(app) {
-        return;
-    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let mut previous: Option<Vec<u8>> = None;
         let mut kept: Option<(Vec<u8>, String, String)> = None; // thumb, text, snapshot id
         let mut count = 0usize;
-        tokio::time::sleep(Duration::from_secs(5)).await;
+        publish(&app, ScreensStatus::default());
+        tokio::time::sleep(Duration::from_secs(3)).await;
         loop {
-            tokio::time::sleep(EVERY).await;
             if GENERATION.load(Ordering::SeqCst) != generation || !crate::audio::recording_commands::is_recording_now() {
+                publish(&app, ScreensStatus::default());
                 break;
             }
-            if count >= MAX_PER_MEETING {
-                break;
-            }
-            // Minuet itself in front is not a slide.
-            if app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false) {
+            let auto = mode(&app) == "auto";
+            let share = crate::meeting_speakers::current_share();
+            let catching = auto && count < MAX_PER_MEETING && source(share.as_ref()).is_some();
+            publish(
+                &app,
+                ScreensStatus {
+                    sharing: share.is_some(),
+                    who: share.as_ref().map(|s| s.who.clone()),
+                    app: share.as_ref().map(|s| s.app.clone()),
+                    caught: count,
+                    catching: catching && (share.is_some() || !cfg!(target_os = "windows")),
+                },
+            );
+            tokio::time::sleep(EVERY).await;
+            if !catching {
                 previous = None;
                 continue;
             }
-            let Ok(Ok((width, height, rgb))) = tauri::async_runtime::spawn_blocking(super::snapshot::capture_main_screen).await else {
+            let Some(window) = source(share.as_ref()) else { continue };
+            // Minuet itself in front is not a slide (only matters when capturing the whole screen).
+            if window.is_none() && app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false) {
+                previous = None;
+                continue;
+            }
+            let captured = tauri::async_runtime::spawn_blocking(move || match window {
+                Some(w) => super::snapshot::capture_window(w),
+                None => super::snapshot::capture_main_screen(),
+            })
+            .await;
+            let Ok(Ok((width, height, rgb))) = captured else {
                 continue;
             };
             let small = thumb(width, height, &rgb);
@@ -182,31 +264,46 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
+/// The screen catcher's mode: "auto", "snapshot" or "off".
 #[tauri::command]
-pub async fn slides_get<R: Runtime>(app: AppHandle<R>) -> Result<bool, String> {
-    Ok(enabled(&app))
+pub async fn screens_mode_get<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
+    Ok(mode(&app))
 }
 
 #[tauri::command]
-pub async fn slides_set<R: Runtime>(app: AppHandle<R>, enabled: bool) -> Result<bool, String> {
+pub async fn screens_mode_set<R: Runtime>(app: AppHandle<R>, mode: String) -> Result<String, String> {
+    if !valid_mode(&mode) {
+        return Err(format!("Unknown screen catcher mode: {mode}"));
+    }
     let path = settings_path(&app)?;
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    std::fs::write(&path, serde_json::to_string(&Settings { enabled }).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    crate::assistant::audit::record(&app, if enabled { "slide_catcher_on" } else { "slide_catcher_off" }, "");
-    // Turning it on mid-meeting starts watching right away; off stops the running watcher.
-    if enabled && crate::audio::recording_commands::is_recording_now() {
-        start(&app);
-    } else if !enabled {
-        GENERATION.fetch_add(1, Ordering::SeqCst);
-    }
-    Ok(enabled)
+    std::fs::write(&path, serde_json::to_string(&Settings { mode: mode.clone() }).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    crate::assistant::audit::record(&app, "screen_catcher_mode", &mode);
+    // The running watcher reads the mode each round, so a change takes effect within a few seconds.
+    Ok(mode)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catches_from_the_call_window_unless_the_user_is_sharing() {
+        use crate::meeting_speakers::Share;
+        let theirs = Share { who: "Priya".into(), app: "Zoom".into(), window: 42 };
+        let mine = Share { who: "You".into(), app: "Zoom".into(), window: 42 };
+        if cfg!(target_os = "windows") {
+            assert_eq!(source(None), None);
+            assert_eq!(source(Some(&theirs)), Some(Some(42)));
+            assert_eq!(source(Some(&mine)), Some(None));
+        } else {
+            assert_eq!(source(None), Some(None));
+            assert_eq!(source(Some(&theirs)), Some(None));
+        }
+    }
 
     #[test]
     fn same_picture_has_no_difference() {

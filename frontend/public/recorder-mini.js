@@ -1,9 +1,13 @@
-// Minuet's small recording timer. Rust shows it with window.minuetMini.start() and hides it with stop();
-// the time comes from get_recording_state once a second, and the buttons call recorder_mini_action.
+// Minuet's small recording timer. Rust shows it with window.minuetMini.start() and hides it with stop(). The time
+// comes from get_recording_state once a second, the sound meter from recording_levels a few times a second, whether
+// someone is sharing from screens_status; the buttons call recorder_mini_action.
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var timer = null;
+  var levelTimer = null;
   var paused = false;
+  /** No sound on either side for this long while recording: show the warning. */
+  var SILENT_WARN_SECS = 120;
 
   function invoke(cmd, args) {
     try {
@@ -27,15 +31,41 @@
     paused = !!state.is_paused;
     $('pill').classList.toggle('paused', paused);
     $('clock').textContent = format(state.active_duration != null ? state.active_duration : state.recording_duration);
-    $('label').textContent = paused ? 'Paused' : 'Recording';
     $('pauseIcon').style.display = paused ? 'none' : '';
     $('playIcon').style.display = paused ? '' : 'none';
     $('pause').title = paused ? 'Resume' : 'Pause';
     $('pause').setAttribute('aria-label', paused ? 'Resume' : 'Pause');
   }
 
+  function renderScreens(status) {
+    var sharing = !!(status && status.sharing);
+    $('pill').classList.toggle('sharing', sharing);
+    if (!sharing) return;
+    var n = status.caught || 0;
+    $('chip').textContent = n > 0 ? (n === 1 ? '1 screen' : n + ' screens') : status.catching ? 'Catching screens' : 'Sharing';
+    $('chip').title = (status.who === 'You' ? "You're sharing" : (status.who || 'Someone') + ' is sharing') + (n ? ' · ' + n + ' caught' : '');
+  }
+
+  function renderLevels(levels) {
+    if (!levels) return;
+    var silent = !paused && levels.silent_secs >= SILENT_WARN_SECS;
+    $('pill').classList.toggle('silent', silent);
+    var level = Math.max(levels.mic || 0, levels.system || 0);
+    var bars = $('meter').children;
+    var shape = [0.55, 0.85, 1, 0.75, 0.5];
+    for (var i = 0; i < bars.length; i++) {
+      bars[i].style.height = Math.max(3, Math.round(16 * level * shape[i])) + 'px';
+    }
+  }
+
   function tick() {
     invoke('get_recording_state').then(render).catch(function () {});
+    invoke('screens_status').then(renderScreens).catch(function () {});
+  }
+
+  function levelsTick() {
+    if (paused) return;
+    invoke('recording_levels').then(renderLevels).catch(function () {});
   }
 
   // Drag anywhere on the pill except Pause and Stop. A press that moves more than a few pixels drags; one that
@@ -45,7 +75,7 @@
   var dragged = false;
   var frame = 0;
   $('pill').addEventListener('pointerdown', function (e) {
-    if (e.button !== 0 || e.target.closest('#pause, #stop')) return;
+    if (e.button !== 0 || e.target.closest('#pause, #stop, #note, #snap, #checkMic, #noteBox')) return;
     press = { x: e.screenX, y: e.screenY, id: e.pointerId };
     dragged = false;
     invoke('recorder_mini_drag_start').catch(function () {});
@@ -94,17 +124,55 @@
     invoke('recorder_mini_action', { action: paused ? 'resume' : 'pause' }).then(function () { setTimeout(tick, 300); });
   });
   $('stop').addEventListener('click', function () { invoke('recorder_mini_action', { action: 'stop' }); });
+  $('checkMic').addEventListener('click', function () { invoke('recorder_mini_action', { action: 'check_mic' }); });
+  $('snap').addEventListener('click', function () {
+    $('snap').disabled = true;
+    invoke('recorder_mini_action', { action: 'snapshot' })
+      .catch(function () {})
+      .then(function () { $('snap').disabled = false; });
+  });
+
+  // Quick note: the box opens under the pill and takes the keyboard until Enter or Esc.
+  function closeNote() {
+    $('noteBox').classList.remove('open');
+    $('noteText').value = '';
+    invoke('recorder_mini_action', { action: 'note_close' }).catch(function () {});
+  }
+  $('note').addEventListener('click', function () {
+    if ($('noteBox').classList.contains('open')) return closeNote();
+    $('noteBox').classList.add('open');
+    invoke('recorder_mini_action', { action: 'note_open' })
+      .catch(function () {})
+      .then(function () { setTimeout(function () { $('noteText').focus(); }, 60); });
+  });
+  $('noteBox').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var text = $('noteText').value.trim();
+    $('noteBox').classList.remove('open');
+    $('noteText').value = '';
+    invoke('recorder_mini_note', { text: text }).catch(function () {});
+  });
+  $('noteText').addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeNote();
+    }
+  });
 
   window.minuetMini = {
     start: function () {
       tick();
       if (!timer) timer = setInterval(tick, 1000);
+      if (!levelTimer) levelTimer = setInterval(levelsTick, 150);
       $('pill').classList.add('on');
     },
     stop: function () {
       if (timer) clearInterval(timer);
+      if (levelTimer) clearInterval(levelTimer);
       timer = null;
+      levelTimer = null;
       $('pill').classList.remove('on');
+      $('noteBox').classList.remove('open');
     },
   };
 })();

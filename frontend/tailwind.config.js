@@ -8,6 +8,8 @@ module.exports = {
   ],
   theme: {
   	extend: {
+  		// Short windows: quarter snaps (about 408-516px tall) and Mac quarter tiles.
+  		screens: { short: { raw: '(max-height: 560px)' } },
   		fontFamily: {
   			sans: ['var(--font-plex-sans)', 'system-ui', 'sans-serif'],
   			display: ['var(--font-bricolage)', 'var(--font-plex-sans)', 'sans-serif'],

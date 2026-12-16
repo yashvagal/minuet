@@ -407,11 +407,6 @@ export function ModelManager({
     if (autoSave) {
       await saveModelSelection(modelName);
     }
-
-    const displayName = getDisplayName(modelName);
-    toast.success(`Switched to ${displayName}`, {
-      duration: 3000
-    });
   };
 
   const deleteModel = async (modelName: string) => {

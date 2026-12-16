@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
+import { notifyAllowed } from '@/lib/notify';
 
 import { updateService, UpdateInfo } from '@/services/updateService';
 import { getDistribution } from '@/lib/distribution';
@@ -50,6 +51,7 @@ function writeUntil(key: string, version: string, until: number) {
 /** Tells the user through the OS when Minuet is in the background, since it often lives in the tray. */
 async function notifyInBackground(version: string) {
   if (typeof document !== 'undefined' && document.hasFocus() && !document.hidden) return;
+  if (!notifyAllowed('updates')) return;
   try {
     const n = await import('@tauri-apps/plugin-notification');
     let granted = await n.isPermissionGranted();

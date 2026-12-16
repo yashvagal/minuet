@@ -449,7 +449,6 @@ const Sidebar: React.FC = () => {
       // Track the edit
       Analytics.trackButtonClick('edit_meeting_title', 'sidebar');
 
-      toast.success("Meeting title updated successfully");
 
       // Close modal and reset state
       setEditModalState({ isOpen: false, meetingId: null, currentTitle: '' });
@@ -499,7 +498,7 @@ const Sidebar: React.FC = () => {
 
     return (
       <TooltipProvider>
-        <div className="flex flex-col items-center space-y-4 mt-4">
+        <div className="flex flex-col items-center space-y-2 mt-4 pb-3 short:space-y-1 short:mt-2">
           <Logo isCollapsed={isCollapsed} />
 
           <Tooltip>
@@ -743,7 +742,7 @@ const Sidebar: React.FC = () => {
           }`}
       >
         {/*  Header with traffic light spacing */}
-        <div className="flex-shrink-0 h-22 flex items-center">
+        <div className="flex-shrink-0 flex items-center">
 
           {/* Title container */}
 
@@ -778,8 +777,8 @@ const Sidebar: React.FC = () => {
           </div>
         </div>
 
-        {/* Main content - scrollable area */}
-        <div className="flex-1 flex flex-col min-h-0">
+        {/* Nav and meetings scroll together, so on short windows (quarter snaps) nothing runs under the footer. */}
+        <div className="flex-1 flex flex-col min-h-0 overflow-y-auto custom-scrollbar">
           {/* Fixed navigation items */}
           <div className="flex-shrink-0">
             {!isCollapsed && (
@@ -833,7 +832,7 @@ const Sidebar: React.FC = () => {
 
             {/* Scrollable meeting items */}
             {!isCollapsed && (
-              <div className="flex-1 overflow-y-auto custom-scrollbar min-h-0">
+              <div className="flex-1 pb-2">
                 {filteredSidebarItems
                   .filter(item => item.type === 'folder' && expandedFolders.has(item.id) && item.children)
                   .map(item => (
@@ -880,7 +879,7 @@ const Sidebar: React.FC = () => {
             {betaFeatures.importAndRetranscribe && (
               <button
                 onClick={() => openImportDialog()}
-                className="w-full min-h-[36px] flex items-center justify-center mt-2 text-sm font-medium text-gray-800 bg-white border border-gray-200 hover:border-gray-300 rounded-full transition-colors"
+                className="short:hidden w-full min-h-[36px] flex items-center justify-center mt-2 text-sm font-medium text-gray-800 bg-white border border-gray-200 hover:border-gray-300 rounded-full transition-colors"
               >
                 <Upload className="w-4 h-4 mr-2 text-gray-500" />
                 <span>Import audio</span>

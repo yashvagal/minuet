@@ -339,12 +339,6 @@ export function ParakeetModelManager({
     if (autoSave) {
       await saveModelSelection(modelName);
     }
-
-    const displayInfo = getModelDisplayInfo(modelName);
-    const displayName = displayInfo?.friendlyName || modelName;
-    toast.success(`Switched to ${displayName}`, {
-      duration: 3000
-    });
   };
 
   const deleteModel = async (modelName: string) => {

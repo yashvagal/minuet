@@ -15,7 +15,9 @@ import { SummaryUpdaterButtonGroup } from './SummaryUpdaterButtonGroup';
 import Analytics from '@/lib/analytics';
 import { useEffect, useRef, useState, RefObject, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { Languages, ChevronDown } from 'lucide-react';
+import { Languages, ChevronDown, MoreHorizontal } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { ContextButton } from './ContextButton';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { LanguagePickerPopover } from '@/components/LanguagePickerPopover';
@@ -64,6 +66,14 @@ interface SummaryPanelProps {
   onOpenModelSettings?: (openFn: () => void) => void;
   /** Extra toolbar actions, such as the Ask Minuet button. */
   extraActions?: ReactNode;
+  /** 'header' renders only the title and toolbar, 'body' only the notes; the meeting page puts the header above
+   * both panes so the transcript sits beside the notes, not beside the title. */
+  part?: 'header' | 'body' | 'all';
+  onPromptChange?: (value: string) => void;
+  /** More-menu items from elsewhere on the page (copy transcript, open the recording folder). */
+  moreItems?: Array<{ label: string; onSelect: () => void; disabled?: boolean }>;
+  /** Strip of screens caught during the meeting, shown under the title. */
+  screensSlot?: ReactNode;
 }
 
 export function SummaryPanel({
@@ -95,6 +105,10 @@ export function SummaryPanel({
   isModelConfigLoading = false,
   onOpenModelSettings,
   extraActions,
+  part = 'all',
+  onPromptChange,
+  moreItems = [],
+  screensSlot,
 }: SummaryPanelProps) {
   const [summaryLang, setSummaryLang] = useState<string | null>(null);
   const [summaryLangStorage, setSummaryLangStorage] = useState<SummaryLanguageStorage>('metadata');
@@ -252,78 +266,112 @@ export function SummaryPanel({
     </Popover>
   );
 
-  return (
-    <div className="flex-1 min-w-0 flex flex-col bg-white dark:bg-paper overflow-hidden h-full w-full @container">
-      {/* Title, when and who, then one row of actions: notes on the left, sharing and asking on the right. */}
-      <div className="border-b border-gray-200 px-5 pb-3 pt-5 md:px-8">
-        <KeepRecordingBanner meetingId={meeting.id} className="mb-4" />
-        <RewriteNotesPrompt
-          meetingId={meeting.id}
-          hasSummary={hasSummary}
-          isSummaryLoading={isSummaryLoading}
-          onRewrite={() => onGenerateSummary(customPrompt)}
-        />
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate font-display text-[26px] font-extrabold leading-tight tracking-[-0.02em] text-ink" title={meetingTitle}>
-              {meetingTitle || 'Untitled meeting'}
-            </h1>
+  const header = (
+    <div className="@container border-b border-gray-200 bg-white px-5 pb-3 pt-5 dark:bg-paper md:px-8 short:pb-2 short:pt-2">
+      <KeepRecordingBanner meetingId={meeting.id} className="mb-4 short:mb-2" />
+      <RewriteNotesPrompt
+        meetingId={meeting.id}
+        hasSummary={hasSummary}
+        isSummaryLoading={isSummaryLoading}
+        onRewrite={() => onGenerateSummary(customPrompt)}
+      />
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="line-clamp-2 font-display text-[26px] font-extrabold leading-tight tracking-[-0.02em] text-ink short:line-clamp-1 short:text-[20px]" title={meetingTitle}>
+            {meetingTitle || 'Untitled meeting'}
+          </h1>
+          <div className="flex min-w-0 items-center gap-1.5 short:hidden">
             <MeetingMetaLine meetingId={meeting.id} createdAt={meeting.created_at} />
-          </div>
-          <div className="pt-1.5">
-            <MeetingRecorderButton meetingId={meeting.id} title={meetingTitle || 'Meeting'} />
+            {onPromptChange && (
+              <>
+                <span aria-hidden="true" className="mt-1 text-sm text-gray-400">·</span>
+                <ContextButton value={customPrompt} onChange={onPromptChange} />
+              </>
+            )}
           </div>
         </div>
-        <div className="mt-3 flex w-full min-w-0 flex-wrap items-center gap-2">
-          <div className="flex-shrink-0 min-w-0">
-            <SummaryGeneratorButtonGroup
-              modelConfig={modelConfig}
-              setModelConfig={setModelConfig}
-              onSaveModelConfig={onSaveModelConfig}
-              onGenerateSummary={onGenerateSummary}
-              onStopGeneration={onStopGeneration}
-              customPrompt={customPrompt}
-              summaryStatus={summaryStatus}
-              availableTemplates={availableTemplates}
-              selectedTemplate={selectedTemplate}
-              onTemplateSelect={onTemplateSelect}
-              hasTranscripts={transcripts.length > 0}
-              hasSummary={hasSummary}
-              isModelConfigLoading={isModelConfigLoading}
-              onOpenModelSettings={onOpenModelSettings}
-              languageSlot={transcripts.length > 0 || hasSummary ? languageSlot : undefined}
-            />
-          </div>
-
-          <div className="ml-auto" aria-hidden="true" />
-          {extraActions && <div className="flex-shrink-0">{extraActions}</div>}
-
-          {hasSummary && !isSummaryLoading && (
-            <div className="flex-shrink-0">
-              <ShareLinkButton
-                meetingId={meeting.id}
-                title={meetingTitle}
-                date={meeting.created_at}
-                getMarkdown={async () => {
-                  const fromEditor = await summaryRef.current?.getMarkdown().catch(() => '');
-                  return fromEditor || (aiSummary as { markdown?: string } | null)?.markdown || '';
-                }}
-              />
-            </div>
-          )}
-
-          {hasSummary && !isSummaryLoading && (
-            <div className="flex-shrink-0">
-              <SummaryUpdaterButtonGroup
-                isSaving={isSaving}
-                isDirty={isSummaryDirty}
-                onSave={onSaveAll}
-                onCopy={onCopySummary}
-              />
-            </div>
-          )}
+        <div className="pt-1.5 short:pt-0">
+          <MeetingRecorderButton meetingId={meeting.id} title={meetingTitle || 'Meeting'} />
         </div>
       </div>
+      {/* In a narrow window the screens get their own tab instead. */}
+      {screensSlot && <div className="mt-3 hidden @[56rem]:block short:hidden">{screensSlot}</div>}
+      <div className="mt-3 flex w-full min-w-0 items-center gap-2 short:mt-2">
+        <div className="flex-shrink-0 min-w-0">
+          <SummaryGeneratorButtonGroup
+            modelConfig={modelConfig}
+            setModelConfig={setModelConfig}
+            onSaveModelConfig={onSaveModelConfig}
+            onGenerateSummary={onGenerateSummary}
+            onStopGeneration={onStopGeneration}
+            customPrompt={customPrompt}
+            summaryStatus={summaryStatus}
+            availableTemplates={availableTemplates}
+            selectedTemplate={selectedTemplate}
+            onTemplateSelect={onTemplateSelect}
+            hasTranscripts={transcripts.length > 0}
+            hasSummary={hasSummary}
+            isModelConfigLoading={isModelConfigLoading}
+            onOpenModelSettings={onOpenModelSettings}
+            languageSlot={transcripts.length > 0 || hasSummary ? languageSlot : undefined}
+          />
+        </div>
+
+        <div className="ml-auto" aria-hidden="true" />
+        {extraActions && <div className="flex-shrink-0">{extraActions}</div>}
+
+        {hasSummary && !isSummaryLoading && (
+          <div className="flex-shrink-0">
+            <ShareLinkButton
+              meetingId={meeting.id}
+              title={meetingTitle}
+              date={meeting.created_at}
+              getMarkdown={async () => {
+                const fromEditor = await summaryRef.current?.getMarkdown().catch(() => '');
+                return fromEditor || (aiSummary as { markdown?: string } | null)?.markdown || '';
+              }}
+            />
+          </div>
+        )}
+
+        {hasSummary && !isSummaryLoading && (isSummaryDirty || isSaving) && (
+          <div className="flex-shrink-0">
+            <SummaryUpdaterButtonGroup isSaving={isSaving} isDirty={isSummaryDirty} onSave={onSaveAll} />
+          </div>
+        )}
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" aria-label="More" title="More" className="flex-shrink-0 px-2">
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem
+              disabled={!hasSummary || isSummaryLoading}
+              onClick={() => {
+                Analytics.trackButtonClick('copy_summary', 'meeting_details');
+                void onCopySummary();
+              }}
+            >
+              Copy notes
+            </DropdownMenuItem>
+            {moreItems.map((item) => (
+              <DropdownMenuItem key={item.label} disabled={item.disabled} onClick={item.onSelect}>
+                {item.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </div>
+  );
+
+  if (part === 'header') return header;
+
+  return (
+    <div className="flex-1 min-w-0 flex flex-col bg-white dark:bg-paper overflow-hidden h-full w-full @container">
+      {part === 'all' && header}
 
       {isSummaryLoading ? (
         <SummaryProgress meetingId={meeting.id} />
@@ -336,7 +384,7 @@ export function SummaryPanel({
         />
       ) : (
         <div className="flex-1 overflow-y-auto overflow-x-auto min-h-0">
-          <div className="mx-auto w-full max-w-[820px] px-6 py-8 md:px-10">
+          <div className="mn-notes w-full max-w-[760px] py-6 pl-1 pr-5 md:pr-8 short:py-3">
             <NotesSourceFinder meetingId={meeting.id}>
             <BlockNoteSummaryView
               ref={summaryRef}

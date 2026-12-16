@@ -67,7 +67,7 @@
       send('expire');
       return;
     }
-    if (mins >= 1) text = 'In ' + mins + ' min';
+    if (mins >= 1) text = 'Starts in ' + mins + ' min';
     else if (mins > -1) text = 'Starting now';
     else text = 'Started ' + -mins + ' min ago';
     $('whenText').textContent = text;
@@ -81,6 +81,8 @@
     show: function (m) {
       meeting = m;
       shownAt = Date.now();
+      $('waiting').textContent = m.waiting ? 'Next: ' + m.waiting : '';
+      $('waiting').classList.toggle('hidden', !m.waiting);
       var ending = m.kind === 'ending';
       var detected = m.kind === 'detected';
       var word = m.kind === 'word';
@@ -160,6 +162,11 @@
       if (timer) clearInterval(timer);
       timer = setInterval(update, 15000);
       requestAnimationFrame(function () { card.classList.add('on'); });
+    },
+    // Another card joined the queue while this one shows: only the waiting line changes.
+    waiting: function (title) {
+      $('waiting').textContent = title ? 'Next: ' + title : '';
+      $('waiting').classList.toggle('hidden', !title);
     },
     clear: function () {
       meeting = null;

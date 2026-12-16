@@ -46,9 +46,9 @@ export function SettingsCard({
   className?: string;
 }) {
   return (
-    <div className={cn('rounded-xl border border-gray-200 bg-white p-5', className)}>
+    <div className={cn('@container rounded-xl border border-gray-200 bg-white p-5', className)}>
       {title && (
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col gap-3 @[30rem]:flex-row @[30rem]:items-start @[30rem]:justify-between @[30rem]:gap-4">
           <div className="min-w-0 flex-1">
             <h3 className="flex items-center gap-2 text-[15px] font-semibold leading-6 text-ink">
               {icon}
@@ -83,8 +83,9 @@ export function SettingRow({
 }) {
   const Title = htmlFor ? 'label' : 'p';
   return (
-    <div>
-      <div className="flex items-start justify-between gap-6">
+    <div className="@container">
+      {/* Narrow cards (half and quarter snaps) put the control under the text instead of squeezing the text. */}
+      <div className="flex flex-col gap-3 @[30rem]:flex-row @[30rem]:items-start @[30rem]:justify-between @[30rem]:gap-6">
         <div className="min-w-0 flex-1">
           <Title {...(htmlFor ? { htmlFor } : {})} className="block text-sm font-medium leading-6 text-ink">
             {title}

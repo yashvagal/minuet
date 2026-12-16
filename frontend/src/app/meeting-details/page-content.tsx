@@ -10,6 +10,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 import { FIND_IN_TRANSCRIPT_EVENT, TranscriptPanel } from '@/components/MeetingDetails/TranscriptPanel';
 import { SummaryPanel } from '@/components/MeetingDetails/SummaryPanel';
+import { MeetingScreens, useMeetingScreens } from '@/components/MeetingDetails/MeetingScreens';
 import { MeetingDetailsSplitView, type MeetingDetailsTab } from '@/components/MeetingDetails/MeetingDetailsSplitView';
 import { ModelConfig } from '@/components/ModelSettingsModal';
 
@@ -229,6 +230,16 @@ export default function PageContent({
     onAutoGenerateComplete,
   ]);
 
+  const screensCount = useMeetingScreens(meeting.id).length;
+  const moreItems = [
+    {
+      label: 'Copy transcript',
+      onSelect: () => void copyOperations.handleCopyTranscript(),
+      disabled: meetingData.transcripts.length === 0,
+    },
+    { label: 'Open recording folder', onSelect: () => void meetingOperations.handleOpenMeetingFolder() },
+  ];
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -246,10 +257,6 @@ export default function PageContent({
           transcript={
             <TranscriptPanel
               transcripts={meetingData.transcripts}
-              customPrompt={customPrompt}
-              onPromptChange={setCustomPrompt}
-              onCopyTranscript={copyOperations.handleCopyTranscript}
-              onOpenMeetingFolder={meetingOperations.handleOpenMeetingFolder}
               isRecording={isRecording}
               disableAutoScroll={true}
               usePagination={true}
@@ -265,8 +272,12 @@ export default function PageContent({
               onRewriteNotes={() => void summaryGeneration.handleRegenerateSummary()}
             />
           }
-          summary={
+          header={
             <SummaryPanel
+              part="header"
+              onPromptChange={setCustomPrompt}
+              moreItems={moreItems}
+              screensSlot={screensCount > 0 ? <MeetingScreens meetingId={meeting.id} /> : undefined}
               meeting={meeting}
               meetingTitle={meetingData.meetingTitle}
               summaryRef={meetingData.blockNoteSummaryRef}
@@ -297,6 +308,41 @@ export default function PageContent({
               extraActions={<MeetingAssistant meetingId={meeting.id} />}
             />
           }
+          summary={
+            <SummaryPanel
+              part="body"
+              meeting={meeting}
+              meetingTitle={meetingData.meetingTitle}
+              summaryRef={meetingData.blockNoteSummaryRef}
+              isSaving={meetingData.isSaving}
+              isSummaryDirty={meetingData.isSummaryDirty}
+              onSaveAll={meetingData.saveAllChanges}
+              onCopySummary={copyOperations.handleCopySummary}
+              aiSummary={meetingData.aiSummary}
+              summaryStatus={summaryGeneration.summaryStatus}
+              transcripts={meetingData.transcripts}
+              modelConfig={modelConfig}
+              setModelConfig={setModelConfig}
+              onSaveModelConfig={handleSaveModelConfig}
+              onGenerateSummary={summaryGeneration.handleGenerateSummary}
+              onStopGeneration={summaryGeneration.handleStopGeneration}
+              customPrompt={customPrompt}
+              onSaveSummary={meetingData.handleSaveSummary}
+              onSummaryChange={meetingData.handleSummaryChange}
+              onDirtyChange={meetingData.setIsSummaryDirty}
+              summaryError={summaryGeneration.summaryError}
+              onRegenerateSummary={summaryGeneration.handleRegenerateSummary}
+              getSummaryStatusMessage={summaryGeneration.getSummaryStatusMessage}
+              availableTemplates={templates.availableTemplates}
+              selectedTemplate={templates.selectedTemplate}
+              onTemplateSelect={templates.handleTemplateSelection}
+              isModelConfigLoading={isModelConfigLoading}
+              onOpenModelSettings={handleRegisterModalOpen}
+              extraActions={<MeetingAssistant meetingId={meeting.id} />}
+            />
+          }
+          screens={<MeetingScreens meetingId={meeting.id} wrap />}
+          screensCount={screensCount}
         />
       </div>
     </motion.div>

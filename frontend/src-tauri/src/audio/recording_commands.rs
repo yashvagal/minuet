@@ -1107,6 +1107,12 @@ pub fn is_recording_now() -> bool {
     IS_RECORDING.load(Ordering::SeqCst)
 }
 
+/// Seconds of recording so far (pauses left out), for stamping a quick note from the floating timer.
+pub fn active_seconds_now() -> Option<f64> {
+    let guard = RECORDING_MANAGER.lock().ok()?;
+    guard.as_ref().and_then(|m| m.get_active_recording_duration())
+}
+
 /// Check if recording is active
 pub async fn is_recording() -> bool {
     IS_RECORDING.load(Ordering::SeqCst)

@@ -9,8 +9,7 @@ import { useAutoScroll } from "@/hooks/useAutoScroll";
 import { useTranscriptStreaming } from "@/hooks/useTranscriptStreaming";
 import { ConfidenceIndicator } from "./ConfidenceIndicator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
-import { RecordingStatusBar } from "./RecordingStatusBar";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { TranscriptSegmentData } from "@/types";
 import { speakerDisplay, unnamedVoices } from '@/lib/speakers';
 import { Copy, Trash2 } from 'lucide-react';
@@ -134,7 +133,7 @@ const TranscriptSegment = memo(function TranscriptSegment({
     return (
         <div id={`segment-${id}`} className={`group relative mb-3 rounded-lg transition-colors ${focused ? 'bg-sage/70 ring-1 ring-moss/40' : ''}`}>
             {speakerLabel && (
-                <p className={`mb-1 ml-[58px] font-mono text-[11px] uppercase tracking-[0.08em] ${speakerLabel === 'Me' ? 'text-moss' : 'text-gray-500'}`}>
+                <p className={`mb-1 ml-[58px] text-xs font-semibold ${speakerLabel === 'Me' ? 'text-moss' : 'text-gray-500'}`}>
                     {speakerLabel}
                 </p>
             )}
@@ -309,14 +308,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
 
     return (
         <div ref={scrollRef} className="flex flex-col h-full overflow-y-auto px-4 py-2">
-            {/* Recording Status Bar - Sticky at top, always visible when recording */}
-            <AnimatePresence>
-                {isRecording && (
-                    <div className="sticky top-0 z-10 bg-paper pb-2">
-                        <RecordingStatusBar isPaused={isPaused} />
-                    </div>
-                )}
-            </AnimatePresence>
+            {/* The time shows in the recording bar above, so the transcript doesn't repeat it. */}
 
             {/* Content - add padding when recording to prevent overlap */}
             <div className={isRecording ? 'pt-2' : ''}>

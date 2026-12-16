@@ -1,12 +1,12 @@
 "use client"
 
 import { useEffect, useState, useRef } from "react"
-import { Switch } from "./ui/switch"
 import { FolderOpen } from "lucide-react"
 import { invoke } from "@tauri-apps/api/core"
 import Analytics from "@/lib/analytics"
-import { SettingCard, SettingRow, SettingsCard, secondaryButtonClass } from "./settings/SettingsUI"
+import { SettingRow, SettingsCard, secondaryButtonClass } from "./settings/SettingsUI"
 import { useConfig, NotificationSettings } from "@/contexts/ConfigContext"
+import { NotificationSettingsCard } from "@/components/NotificationSettingsCard"
 
 export function PreferenceSettings() {
   const {
@@ -158,13 +158,7 @@ export function PreferenceSettings() {
 
   return (
     <>
-      <SettingCard
-        title="Notifications"
-        description="Show a notification when a recording starts and when it stops."
-        control={
-          <Switch checked={notificationsEnabledValue} onCheckedChange={setNotificationsEnabled} aria-label="Recording notifications" />
-        }
-      />
+      <NotificationSettingsCard recordingOn={notificationsEnabledValue} onRecordingChange={setNotificationsEnabled} />
 
       <SettingsCard title="Where your files are" description="Everything stays on this computer.">
         {folders.map((folder) => (

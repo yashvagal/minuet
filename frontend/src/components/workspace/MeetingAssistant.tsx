@@ -121,9 +121,12 @@ export function MeetingAssistant({ meetingId }: { meetingId: string }) {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-sm font-medium text-white hover:bg-moss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2"
+        aria-label="Ask Minuet"
+        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-ink hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss dark:bg-paper"
       >
-        <Sparkles className="h-4 w-4" /> Ask Minuet
+        <Sparkles className="h-4 w-4 text-moss" aria-hidden="true" />
+        <span className="hidden @[34rem]:inline">Ask Minuet</span>
+        <span className="@[34rem]:hidden">Ask</span>
       </button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">

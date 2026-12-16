@@ -82,7 +82,7 @@ export default function AgentsPage() {
                   </div>
                   {agent.scope !== 'event' && <Switch checked={on} onCheckedChange={(value) => setAuto(agent.id, value)} aria-label={`Run ${agent.name} automatically`} />}
                 </div>
-                <div className="mt-2 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.06em] text-gray-500">
+                <div className="mt-2 flex items-center gap-2 text-xs text-gray-600">
                   {agent.scope === 'event' ? (
                     <span>Run it from Coming up, on any meeting.</span>
                   ) : (

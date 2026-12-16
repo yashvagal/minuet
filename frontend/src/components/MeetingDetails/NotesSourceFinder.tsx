@@ -100,7 +100,7 @@ export function NotesSourceFinder({ children, meetingId }: { children: ReactNode
   return (
     <div ref={boxRef} className={`relative ${mineCount > 0 ? 'mn-has-mine' : ''}`} onMouseMove={onMouseMove} onMouseLeave={() => setHover(null)}>
       {mineCount > 0 && (
-        <p className="mb-3 text-xs leading-relaxed text-gray-600">
+        <p className="mb-3 pl-7 text-xs leading-relaxed text-gray-600">
           <span className="text-ink underline decoration-honey decoration-1 underline-offset-4">Underlined lines</span> come from your own notes; the rest was added from the transcript.
         </p>
       )}

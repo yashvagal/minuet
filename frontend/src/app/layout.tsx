@@ -316,7 +316,30 @@ export default function RootLayout({
         </AnalyticsProvider>
 
         <AppLock />
-        <Toaster position="bottom-center" richColors closeButton theme={theme} />
+        {/* Messages sit bottom-right, clear of the sidebar, the Stop button and the Ask bar; at most three at once. */}
+        <Toaster
+          position="bottom-right"
+          offset={{ bottom: 84, right: 24 }}
+          mobileOffset={{ bottom: 84, right: 16 }}
+          visibleToasts={3}
+          closeButton
+          theme={theme}
+          toastOptions={{
+            classNames: {
+              toast:
+                '!rounded-xl !border !border-gray-200 !bg-white !text-ink !shadow-[0_4px_10px_rgba(30,42,33,0.08),0_16px_32px_rgba(30,42,33,0.12)] !font-sans dark:!bg-gray-100',
+              title: '!text-sm !font-semibold !text-ink',
+              description: '!text-[13px] !leading-5 !text-gray-700',
+              actionButton: '!h-8 !rounded-lg !bg-moss !px-3 !text-[13px] !font-medium !text-white hover:!bg-ink',
+              cancelButton: '!h-8 !rounded-lg !border !border-gray-300 !bg-white !px-3 !text-[13px] !text-ink',
+              closeButton: '!border-gray-200 !bg-white !text-gray-600 hover:!text-ink dark:!bg-gray-100',
+              error: '!border-[#E8B4AC] [&_[data-icon]]:!text-[#B3372C]',
+              success: '[&_[data-icon]]:!text-moss',
+              warning: '[&_[data-icon]]:!text-[#A0700F]',
+              info: '[&_[data-icon]]:!text-moss',
+            },
+          }}
+        />
       </body>
     </html>
   )

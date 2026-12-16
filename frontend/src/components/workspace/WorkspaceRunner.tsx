@@ -5,6 +5,7 @@ import { OPEN_CLOUD_NOTES_SETUP_KEY } from '@/contexts/OnboardingContext';
 import { listen } from '@tauri-apps/api/event';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { notifyAllowed, notifyUser } from '@/lib/notify';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
 import { invoke } from '@tauri-apps/api/core';
 import { runAutoAgents } from '@/lib/workspace/agents';
@@ -59,7 +60,7 @@ async function announceReadyNotes() {
       await updateWorkspace('notesReadyNotified', (ids) => [...ids.slice(-300), item.id]);
       // Meetings that already had notes before this feature arrived are marked without a ping.
       if (Date.now() - new Date(item.started_at).getTime() < 6 * 3_600_000) {
-        void osNotify('Your notes are ready', meeting.title);
+        void notifyUser('agents', { title: 'Your notes are ready', body: meeting.title });
       }
     }
     if (wantsHooks) await notifyWebhooks(meeting);
@@ -129,6 +130,7 @@ function startAdhocNotes(router: ReturnType<typeof useRouter>) {
   router.push('/');
 }
 
+/** Only for the "is your meeting over?" fallback, which must reach the user whatever their settings say. */
 async function osNotify(title: string, body: string) {
   try {
     const notification = await import('@tauri-apps/plugin-notification');
@@ -218,7 +220,7 @@ export function WorkspaceRunner() {
 
     const remind = async () => {
       const settings = readWorkspace('calendar');
-      if (!settings.remindersOn || recordingRef.current) return;
+      if (!settings.remindersOn || recordingRef.current || !notifyAllowed('meetings')) return;
       const now = Date.now();
       const lead = Math.max(0, settings.remindMinutesBefore) * 60_000;
       const dismissed = new Set(readWorkspace('dismissedReminders'));
@@ -243,12 +245,12 @@ export function WorkspaceRunner() {
         // No popup window (it failed to open): fall back to the in-app toast and a system notification.
         const mins = Math.round((new Date(event.start).getTime() - now) / 60_000);
         const when = mins >= 1 ? `Starts in ${mins} min.` : 'Starting now.';
-        toast(event.title, {
-          description: `${when} Take notes with Minuet?`,
+        void notifyUser('meetings', {
+          title: event.title,
+          body: `${when} Take notes with Minuet?`,
           duration: 60_000,
           action: { label: 'Start notes', onClick: () => startNotesFor(event, router) },
         });
-        void osNotify(event.title, `${when} Open Minuet to take notes.`);
       }
     };
 
@@ -257,12 +259,12 @@ export function WorkspaceRunner() {
       if (recordingRef.current) return;
       const reminder = await duePromiseReminder();
       if (!reminder) return;
-      toast(reminder.title, {
-        description: <span className="whitespace-pre-line">{reminder.body}</span>,
+      void notifyUser('reminders', {
+        title: reminder.title,
+        body: reminder.body,
         duration: 30_000,
         action: { label: 'Open Promises', onClick: () => router.push('/promises') },
       });
-      void osNotify(reminder.title, reminder.body);
     };
 
     const tick = async () => {
@@ -326,8 +328,9 @@ export function WorkspaceRunner() {
   useEffect(() => {
     if (isRecording) {
       if (detectRef.current) {
+        const key = detectRef.current.key;
         detectRef.current = null;
-        void invoke('meeting_popup_hide').catch(() => undefined);
+        void invoke('meeting_popup_hide', { key }).catch(() => undefined);
       }
       return;
     }
@@ -335,7 +338,7 @@ export function WorkspaceRunner() {
     const asked = new Set<string>();
     const timer = setInterval(async () => {
       const settings = readWorkspace('meetingDetect');
-      if (!settings?.enabled || recordingRef.current) return;
+      if (!settings?.enabled || recordingRef.current || !notifyAllowed('meetings')) return;
       const mic = await invoke<{ supported: boolean; in_use: boolean; apps: string[] }>('meeting_mic_use').catch(() => null);
       if (!mic?.supported) return;
       const meetingNow = relatedEvent(readWorkspace('calendarCache').events as CalendarEvent[], Date.now());
@@ -345,8 +348,9 @@ export function WorkspaceRunner() {
         holdingSince = null;
         asked.clear();
         if (detectRef.current) {
+          const key = detectRef.current.key;
           detectRef.current = null;
-          void invoke('meeting_popup_hide').catch(() => undefined);
+          void invoke('meeting_popup_hide', { key }).catch(() => undefined);
         }
         return;
       }
@@ -411,7 +415,7 @@ export function WorkspaceRunner() {
       if (runStart === null) runStart = payload.audio_start_time;
       if (!nudgedRun && payload.audio_end_time - runStart >= 180) {
         nudgedRun = true;
-        void osNotify("You've talked for 3 minutes straight", 'A good moment to pause and ask a question.');
+        void notifyUser('meetings', { title: "You've talked for 3 minutes straight", body: 'A good moment to pause and ask a question.' });
       }
     });
     const endTimer = setInterval(() => {
@@ -420,7 +424,7 @@ export function WorkspaceRunner() {
       const left = new Date(end).getTime() - Date.now();
       if (left > 0 && left <= 5 * 60_000) {
         endNudged = true;
-        void osNotify('5 minutes left', 'No next steps yet. Agree on who does what by when.');
+        void notifyUser('meetings', { title: '5 minutes left', body: 'No next steps yet. Agree on who does what by when.' });
       }
     }, 30_000);
     return () => {
@@ -448,7 +452,7 @@ export function WorkspaceRunner() {
     const hideCard = () => {
       if (!cardShown) return;
       cardShown = false;
-      void invoke('meeting_popup_hide').catch(() => undefined);
+      void invoke('meeting_popup_hide', { key }).catch(() => undefined);
     };
 
     const speech = listen<{ speaker: string; is_partial: boolean }>('transcript-update', ({ payload }) => {
@@ -549,12 +553,12 @@ export function WorkspaceRunner() {
       const first = found[0];
       if (!first) return;
       const more = found.length > 1 ? ` (+${found.length - 1} more)` : '';
-      toast.warning('A decision changed', {
-        description: `${first.why}${more}. Earlier: ${first.earlier.title}.`,
+      void notifyUser('agents', {
+        title: 'A decision changed',
+        body: `${first.why}${more}. Earlier: ${first.earlier.title}.`,
         duration: 15_000,
         action: { label: 'Open', onClick: () => router.push(`/meeting-details?id=${first.meetingId}`) },
       });
-      void osNotify('A decision changed', `${first.why}${more}`);
     };
     window.addEventListener('minuet-decision-conflict', onConflict);
     return () => window.removeEventListener('minuet-decision-conflict', onConflict);
@@ -569,10 +573,28 @@ export function WorkspaceRunner() {
         return { ...base, snapshots: [...kept, payload.snapshot] };
       });
     });
+    // The floating timer's "Check mic" opens Minuet on its recording settings.
+    const page = listen<string>('open-page', ({ payload }) => {
+      if (payload.startsWith('/')) router.push(payload);
+    });
+    // A quick note typed into the floating recording timer: added to My notes with the time it was written.
+    const note = listen<{ text: string; at_secs: number }>('quick-note', async ({ payload }) => {
+      const text = payload.text.trim();
+      if (!text) return;
+      const m = Math.floor(payload.at_secs / 60);
+      const stamp = `${Math.floor(m / 60) > 0 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` : m}:${String(Math.floor(payload.at_secs % 60)).padStart(2, '0')}`;
+      await updateWorkspace('liveNotes', (live) => {
+        const base = live ?? { text: '', startedAt: new Date().toISOString() };
+        const line = `- ${text} (${stamp})`;
+        return { ...base, text: base.text.trim() ? `${base.text.replace(/\s+$/, '')}\n${line}` : line };
+      });
+    });
     return () => {
       void stop.then((unlisten) => unlisten());
+      void note.then((unlisten) => unlisten());
+      void page.then((unlisten) => unlisten());
     };
-  }, []);
+  }, [router]);
 
   // A recording from a calendar meeting: no more voices than the people invited (plus one).
   useEffect(() => {
@@ -582,8 +604,9 @@ export function WorkspaceRunner() {
   // Once notes are running, the card has done its job.
   useEffect(() => {
     if (isRecording && popupKeyRef.current) {
+      const key = popupKeyRef.current;
       popupKeyRef.current = null;
-      void invoke('meeting_popup_hide').catch(() => undefined);
+      void invoke('meeting_popup_hide', { key }).catch(() => undefined);
     }
   }, [isRecording]);
 

@@ -37,19 +37,30 @@ function Thumb({ shot, onOpen }: { shot: Snapshot; onOpen: () => void }) {
       <div className="h-16 w-28 overflow-hidden rounded-md border border-gray-200 bg-gray-100">
         {src && <img src={src} alt="" className="h-full w-full object-cover transition-opacity group-hover:opacity-90" />}
       </div>
-      <p className="mt-1 font-mono text-[11px] text-gray-500">{shot.text ? `Slide · ${time}` : time}</p>
+      <p className="mt-1 text-xs tabular-nums text-gray-600">{shot.text ? `Slide · ${time}` : time}</p>
     </button>
   );
 }
 
 /** Thumbnails of a meeting's screen snapshots; click one to see it full size. */
-export function SnapshotStrip({ shots, onDelete, className = '' }: { shots: Snapshot[]; onDelete?: (id: string) => void; className?: string }) {
+export function SnapshotStrip({
+  shots,
+  onDelete,
+  className = '',
+  wrap = false,
+}: {
+  shots: Snapshot[];
+  onDelete?: (id: string) => void;
+  className?: string;
+  /** Wrap onto more rows (the Screens tab) instead of one scrolling row. */
+  wrap?: boolean;
+}) {
   const [open, setOpen] = useState<Snapshot | null>(null);
   const src = useImage(open?.id ?? '');
 
   return (
     <>
-      <div className={`flex gap-2 overflow-x-auto pb-1 ${className}`}>
+      <div className={`flex gap-2 pb-1 ${wrap ? 'flex-wrap gap-y-3' : 'overflow-x-auto'} ${className}`}>
         {shots.map((shot) => (
           <Thumb key={shot.id} shot={shot} onOpen={() => setOpen(shot)} />
         ))}

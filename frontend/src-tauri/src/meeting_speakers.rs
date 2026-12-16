@@ -4,6 +4,9 @@
 //! label and keeps a timeline of names. After the recording is saved, each line from the other side of the call
 //! takes the name that was talking while it was said, when that is clear. Nothing is captured from the screen
 //! as pixels, nothing leaves the computer, and nothing changes when the app shows no such label.
+//!
+//! The same look also notices screen sharing ("Priya is presenting", "You are viewing Alex's screen", a "Stop
+//! share" button), so the screen catcher can catch what is shown, from the call window only, while a share is on.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -70,6 +73,86 @@ pub fn parse_speaking(label: &str) -> Option<String> {
     None
 }
 
+/// Someone in the call is sharing a screen: who ("You" when it's the user) and which window shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Share {
+    pub who: String,
+    pub app: String,
+    /// The call window, for capturing just that window (Windows).
+    pub window: isize,
+}
+
+static SHARE: Mutex<Option<(Share, Instant)>> = Mutex::new(None);
+/// A share counts as over when no window has shown its label for this long (labels can blink while the UI redraws).
+const SHARE_GRACE_SECS: f64 = 4.0;
+
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn set_share(share: Option<Share>) {
+    let mut current = SHARE.lock().unwrap_or_else(|p| p.into_inner());
+    match share {
+        Some(s) => *current = Some((s, Instant::now())),
+        None => {
+            if current.as_ref().is_some_and(|(_, at)| at.elapsed().as_secs_f64() > SHARE_GRACE_SECS) {
+                *current = None;
+            }
+        }
+    }
+}
+
+/// The share going on right now, if the call app shows one.
+pub fn current_share() -> Option<Share> {
+    if !ACTIVE.load(Ordering::SeqCst) {
+        return None;
+    }
+    SHARE
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .as_ref()
+        .filter(|(_, at)| at.elapsed().as_secs_f64() <= SHARE_GRACE_SECS)
+        .map(|(s, _)| s.clone())
+}
+
+/// Reads a screen share from an accessibility label: who is sharing, or "You" for the user's own share.
+/// "Priya Natarajan is presenting", "You are viewing Alex Kim's screen", "Alex Kim is sharing their screen",
+/// "Stop share", "You're presenting". None for anything else, including the "Share screen" button itself.
+pub fn parse_sharing(label: &str) -> Option<String> {
+    let label = label.trim();
+    if label.is_empty() || label.len() > 200 {
+        return None;
+    }
+    let lower = label.to_lowercase();
+    const MINE: &[&str] = &[
+        "stop share", "stop sharing", "stop presenting", "you are screen sharing", "you're screen sharing",
+        "you are sharing your screen", "you're sharing your screen", "you are presenting", "you're presenting",
+        "you are sharing", "you're sharing",
+    ];
+    if MINE.iter().any(|m| lower == *m || lower.starts_with(&format!("{m} ")) || lower.starts_with(&format!("{m},"))) {
+        return Some("You".to_string());
+    }
+    // to_lowercase keeps byte lengths for these labels' ASCII parts, so offsets into `lower` match `label`.
+    if lower.len() == label.len() {
+        for prefix in ["you are viewing ", "you're viewing ", "viewing "] {
+            if let Some(rest) = lower.strip_prefix(prefix) {
+                for suffix in ["'s screen", "\u{2019}s screen", "'s shared screen", "\u{2019}s shared screen"] {
+                    if let Some(name) = rest.strip_suffix(suffix) {
+                        let start = label.len() - rest.len();
+                        return clean_name(&label[start..start + name.len()]);
+                    }
+                }
+            }
+        }
+        for suffix in [
+            " is presenting", " (presenting)", " is sharing their screen", " is sharing a screen", " is sharing screen",
+            " is sharing", " started screen sharing", " started sharing", " is screen sharing",
+        ] {
+            if lower.ends_with(suffix) {
+                return clean_name(&label[..label.len() - suffix.len()]);
+            }
+        }
+    }
+    None
+}
+
 /// For each line from the other side of the call: the name that was talking while it was said, when one name
 /// covers at least 70% of the samples (and there are at least two). Then any voice (system:N) whose named lines
 /// mostly (60%+) agree on one name gives that name to its other lines too. Returns (line id, name).
@@ -132,12 +215,13 @@ pub fn meeting_speakers_start() {
     }
     #[cfg(target_os = "windows")]
     std::thread::spawn(|| {
-        windows_impl::watch(&ACTIVE, push);
+        windows_impl::watch(&ACTIVE, push, set_share);
     });
 }
 
 fn stop() -> Vec<Sample> {
     ACTIVE.store(false, Ordering::SeqCst);
+    *SHARE.lock().unwrap_or_else(|p| p.into_inner()) = None;
     *STARTED.lock().unwrap_or_else(|p| p.into_inner()) = None;
     std::mem::take(&mut *TIMELINE.lock().unwrap_or_else(|p| p.into_inner()))
 }
@@ -181,7 +265,7 @@ pub async fn meeting_speakers_apply(state: tauri::State<'_, crate::state::AppSta
 
 #[cfg(target_os = "windows")]
 mod windows_impl {
-    use super::parse_speaking;
+    use super::{parse_sharing, parse_speaking, Share};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
     use windows::core::BOOL;
@@ -246,20 +330,28 @@ mod windows_impl {
         list
     }
 
-    /// Walks one window's accessibility tree (bounded) and returns the first speaker label found.
-    fn speaker_in(automation: &IUIAutomation, walker: &IUIAutomationTreeWalker, hwnd: HWND) -> Option<String> {
-        let root = unsafe { automation.ElementFromHandle(hwnd) }.ok()?;
+    /// Walks one window's accessibility tree (bounded): the first speaker label and the first screen-share label.
+    fn scan(automation: &IUIAutomation, walker: &IUIAutomationTreeWalker, hwnd: HWND) -> (Option<String>, Option<String>) {
+        let Ok(root) = (unsafe { automation.ElementFromHandle(hwnd) }) else { return (None, None) };
         let started = Instant::now();
         let mut stack: Vec<IUIAutomationElement> = vec![root];
         let mut seen = 0usize;
+        let (mut speaker, mut sharer) = (None, None);
         while let Some(el) = stack.pop() {
             seen += 1;
             if seen > MAX_NODES || started.elapsed() > SCAN_BUDGET {
                 break;
             }
             if let Ok(name) = unsafe { el.CurrentName() } {
-                if let Some(found) = parse_speaking(&name.to_string()) {
-                    return Some(found);
+                let name = name.to_string();
+                if speaker.is_none() {
+                    speaker = parse_speaking(&name);
+                }
+                if sharer.is_none() {
+                    sharer = parse_sharing(&name);
+                }
+                if speaker.is_some() && sharer.is_some() {
+                    break;
                 }
             }
             let mut child = unsafe { walker.GetFirstChildElement(&el) }.ok();
@@ -269,10 +361,24 @@ mod windows_impl {
                 child = next;
             }
         }
-        None
+        (speaker, sharer)
     }
 
-    pub fn watch(active: &AtomicBool, push: fn(String)) {
+    fn app_label(hwnd: HWND) -> String {
+        let exe = exe_of(hwnd).unwrap_or_default();
+        let title = title_of(hwnd);
+        if exe.starts_with("zoom") {
+            "Zoom".into()
+        } else if exe.contains("teams") || title.contains("teams") {
+            "Teams".into()
+        } else if title.contains("meet") {
+            "Google Meet".into()
+        } else {
+            "the call".into()
+        }
+    }
+
+    pub fn watch(active: &AtomicBool, push: fn(String), share: fn(Option<Share>)) {
         if unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_err() {
             return;
         }
@@ -288,12 +394,22 @@ mod windows_impl {
         // A recording that was never saved shouldn't keep this running: give up after 6 hours.
         while active.load(Ordering::SeqCst) && began.elapsed() < Duration::from_secs(6 * 3600) {
             let tick = Instant::now();
+            let mut spoke = false;
+            let mut shared = None;
             for hwnd in call_windows() {
-                if let Some(name) = speaker_in(&automation, &walker, hwnd) {
+                let (speaker, sharer) = scan(&automation, &walker, hwnd);
+                if let (Some(name), false) = (speaker, spoke) {
                     push(name);
+                    spoke = true;
+                }
+                if let (Some(who), true) = (sharer, shared.is_none()) {
+                    shared = Some(Share { who, app: app_label(hwnd), window: hwnd.0 as isize });
+                }
+                if spoke && shared.is_some() {
                     break;
                 }
             }
+            share(shared);
             let spent = tick.elapsed();
             std::thread::sleep(Duration::from_millis(1_000).saturating_sub(spent).max(Duration::from_millis(250)));
         }
@@ -304,6 +420,22 @@ mod windows_impl {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_screen_share_labels_from_call_apps() {
+        assert_eq!(parse_sharing("Priya Natarajan is presenting").as_deref(), Some("Priya Natarajan"));
+        assert_eq!(parse_sharing("You are viewing Alex Kim's screen").as_deref(), Some("Alex Kim"));
+        assert_eq!(parse_sharing("Alex Kim is sharing their screen").as_deref(), Some("Alex Kim"));
+        assert_eq!(parse_sharing("Priya (Presenting)").as_deref(), Some("Priya"));
+        assert_eq!(parse_sharing("Stop Share").as_deref(), Some("You"));
+        assert_eq!(parse_sharing("You're presenting").as_deref(), Some("You"));
+        assert_eq!(parse_sharing("You are screen sharing").as_deref(), Some("You"));
+        assert_eq!(parse_sharing("You are presenting to everyone").as_deref(), Some("You"));
+        assert_eq!(parse_sharing("Share screen"), None);
+        assert_eq!(parse_sharing("Share"), None);
+        assert_eq!(parse_sharing("Present now"), None);
+        assert_eq!(parse_sharing("Start presenting"), None);
+    }
 
     #[test]
     fn reads_speaker_labels_from_call_apps() {

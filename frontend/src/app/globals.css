@@ -315,12 +315,11 @@
   .font-display {
     letter-spacing: -0.02em;
   }
+  /* Section labels ("Meetings", "Overdue"): sentence case in the body face, not a code-font eyebrow. */
   .mn-label {
-    font-family: var(--font-plex-mono), ui-monospace, monospace;
-    font-size: 11px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: #666B5E;
+    font-size: 12px;
+    font-weight: 600;
+    color: rgb(var(--c-gray-600));
   }
   /* The honey highlighter from the landing hero, used once per screen at most */
   .mn-highlight {
@@ -399,3 +398,8 @@ html.dark .bn-root[data-color-scheme] {
 
 /* While the update-required screen is up, toasts that open later can't sit on top of it or be clicked. */
 .mn-update-blocking [data-sonner-toaster] { display: none !important; }
+
+/* Meeting notes line up with the title above them: BlockNote's 54px gutter for its drag handles is trimmed. */
+.mn-notes .bn-editor {
+  padding-inline: 28px 0 !important;
+}

@@ -76,7 +76,7 @@ export function ShareLinkButton({
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" title="Share a link to these notes" aria-label="Share a link to these notes">
           {url ? <Link2 className="text-moss" /> : <Share2 />}
-          <span className="hidden @[40rem]:inline">{url ? 'Shared' : 'Share'}</span>
+          <span className="hidden @[30rem]:inline">{url ? "Shared" : "Share"}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[22rem] p-4">
