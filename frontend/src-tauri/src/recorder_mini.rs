@@ -1,13 +1,15 @@
 //! A small always-on-top recording timer, shown while Minuet records and the user is in another app (a call,
 //! usually). It never takes focus. Pause/Resume and Stop work like the tray's; clicking the time opens Minuet.
 //! The page is public/recorder-mini.html; it reads the time from get_recording_state itself.
-//! It can be dragged anywhere; the spot is remembered (recorder-mini.json) and used next time if that screen is
-//! still there.
+//! It can be dragged anywhere on any screen; the spot is remembered (recorder-mini.json) and used next time if that
+//! screen is still there. Minuet moves the window itself while you drag (it follows the cursor) instead of handing the
+//! drag to the window system, because a window that never takes focus doesn't reliably get the system's drag loop.
 
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, PhysicalPosition, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Manager, PhysicalPosition, Runtime, WebviewUrl, WebviewWindowBuilder};
 
 pub const LABEL: &str = "recorder-mini";
 const WIDTH: f64 = 276.0;
@@ -26,21 +28,16 @@ fn ensure<R: Runtime>(app: &AppHandle<R>) {
         .transparent(true)
         .shadow(false)
         .always_on_top(true)
+        // Left out of screen shares, recordings and screenshots (Windows 10 2004+ and macOS), so people on a call
+        // never see it, and the slide catcher never catches it.
+        .content_protected(true)
         .skip_taskbar(true)
         .focused(false)
         .focusable(false)
         .visible(false)
         .build();
-    match built {
-        Ok(window) => {
-            let handle = app.clone();
-            window.on_window_event(move |event| {
-                if let WindowEvent::Moved(pos) = event {
-                    save_position(&handle, pos.x, pos.y);
-                }
-            });
-        }
-        Err(e) => log::warn!("Recording timer window could not be created: {e}"),
+    if let Err(e) = built {
+        log::warn!("Recording timer window could not be created: {e}");
     }
 }
 
@@ -124,15 +121,58 @@ pub async fn recorder_mini_hide<R: Runtime>(app: AppHandle<R>) -> Result<(), Str
     Ok(())
 }
 
-/// Dragging the timer: the page calls this while the mouse button is held down on it, and the system moves the
-/// window from there. Runs on the main thread (a sync command), as the window system needs.
-#[tauri::command]
-pub fn recorder_mini_drag<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-    let window = app.get_webview_window(LABEL).ok_or("The recording timer is not open.")?;
-    window.start_dragging().map_err(|e| e.to_string())
+/// Where the cursor grabbed the timer, relative to its top-left corner, while a drag is going on.
+static GRAB: Mutex<Option<(f64, f64)>> = Mutex::new(None);
+
+fn grab() -> std::sync::MutexGuard<'static, Option<(f64, f64)>> {
+    GRAB.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// Puts the timer back at the top centre (double-click on it).
+/// Where the timer goes for a cursor at (cx, cy) grabbed at offset (ox, oy). Physical pixels throughout, so it stays
+/// under the cursor across screens with different scaling.
+fn follow(cx: f64, cy: f64, ox: f64, oy: f64) -> (i32, i32) {
+    ((cx - ox).round() as i32, (cy - oy).round() as i32)
+}
+
+/// The mouse went down on the timer (not on Pause or Stop): remember where it was grabbed.
+#[tauri::command]
+pub fn recorder_mini_drag_start<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    let window = app.get_webview_window(LABEL).ok_or("The recording timer is not open.")?;
+    let cursor = app.cursor_position().map_err(|e| e.to_string())?;
+    let pos = window.outer_position().map_err(|e| e.to_string())?;
+    *grab() = Some((cursor.x - pos.x as f64, cursor.y - pos.y as f64));
+    Ok(())
+}
+
+/// The mouse moved with the button held: put the timer under the cursor. A spot where it would fall off every
+/// screen is skipped, so it can go anywhere but can't be lost.
+#[tauri::command]
+pub fn recorder_mini_drag_move<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    let Some((ox, oy)) = *grab() else { return Ok(()) };
+    let window = app.get_webview_window(LABEL).ok_or("The recording timer is not open.")?;
+    let cursor = app.cursor_position().map_err(|e| e.to_string())?;
+    let (x, y) = follow(cursor.x, cursor.y, ox, oy);
+    if on_a_screen(&app, x, y) {
+        window.set_position(PhysicalPosition::new(x, y)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// The mouse button came up: the drag is over and the spot is kept for next time.
+#[tauri::command]
+pub fn recorder_mini_drag_end<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    if grab().take().is_none() {
+        return Ok(());
+    }
+    if let Some(window) = app.get_webview_window(LABEL) {
+        if let Ok(pos) = window.outer_position() {
+            save_position(&app, pos.x, pos.y);
+        }
+    }
+    Ok(())
+}
+
+/// Puts the timer back at the top centre (double-click the dots on its left end).
 #[tauri::command]
 pub fn recorder_mini_reset_position<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     if let Some(path) = saved_path(&app) {
@@ -160,4 +200,15 @@ pub async fn recorder_mini_action<R: Runtime>(app: AppHandle<R>, action: String)
         other => return Err(format!("Unknown action: {other}")),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::follow;
+
+    #[test]
+    fn timer_stays_under_the_cursor_where_it_was_grabbed() {
+        assert_eq!(follow(500.0, 300.0, 20.0, 10.0), (480, 290));
+        assert_eq!(follow(-1700.4, 80.6, 30.0, 12.0), (-1730, 69));
+    }
 }

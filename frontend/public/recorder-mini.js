@@ -38,34 +38,48 @@
     invoke('get_recording_state').then(render).catch(function () {});
   }
 
-  // Drag anywhere on the pill except Pause and Stop. A press that moves more than a few pixels drags the window
-  // (the system takes over from there); a press that doesn't is a normal click, so the time still opens Minuet.
+  // Drag anywhere on the pill except Pause and Stop. A press that moves more than a few pixels drags; one that
+  // doesn't is a normal click, so the time still opens Minuet. Minuet moves the window itself (it follows the
+  // cursor), and pointer capture keeps the moves coming even if the cursor gets ahead of the window.
   var press = null;
   var dragged = false;
-  $('pill').addEventListener('mousedown', function (e) {
+  var frame = 0;
+  $('pill').addEventListener('pointerdown', function (e) {
     if (e.button !== 0 || e.target.closest('#pause, #stop')) return;
-    press = { x: e.screenX, y: e.screenY };
+    press = { x: e.screenX, y: e.screenY, id: e.pointerId };
     dragged = false;
+    invoke('recorder_mini_drag_start').catch(function () {});
   });
-  window.addEventListener('mousemove', function (e) {
-    if ((e.buttons & 1) === 0) {
-      // the system's drag loop can swallow the mouseup
-      press = null;
-      $('pill').classList.remove('dragging');
-      return;
+  $('pill').addEventListener('pointermove', function (e) {
+    if (!press || e.pointerId !== press.id) return;
+    if ((e.buttons & 1) === 0) return endDrag();
+    if (!dragged && Math.abs(e.screenX - press.x) + Math.abs(e.screenY - press.y) < 4) return;
+    if (!dragged) {
+      dragged = true;
+      $('pill').classList.add('dragging');
+      // Captured only once it's a drag, so a plain click still reaches the time button.
+      try { $('pill').setPointerCapture(e.pointerId); } catch (err) {}
     }
-    if (!press || dragged) return;
-    if (Math.abs(e.screenX - press.x) + Math.abs(e.screenY - press.y) < 4) return;
-    dragged = true;
-    $('pill').classList.add('dragging');
-    invoke('recorder_mini_drag').catch(function () {});
+    if (frame) return;
+    frame = requestAnimationFrame(function () {
+      frame = 0;
+      invoke('recorder_mini_drag_move').catch(function () {});
+    });
   });
-  window.addEventListener('mouseup', function () {
+  function endDrag() {
+    if (!press) return;
     press = null;
     $('pill').classList.remove('dragging');
-  });
-  $('pill').addEventListener('contextmenu', function (e) {
-    e.preventDefault();
+    var last = dragged ? invoke('recorder_mini_drag_move').catch(function () {}) : Promise.resolve();
+    last.then(function () { return invoke('recorder_mini_drag_end'); }).catch(function () {});
+  }
+  $('pill').addEventListener('pointerup', endDrag);
+  $('pill').addEventListener('pointercancel', endDrag);
+  $('pill').addEventListener('lostpointercapture', endDrag);
+  // Right-click used to snap it back to the top, which was easy to hit by accident; now only a double-click on
+  // the dots does that.
+  $('pill').addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  document.querySelector('.grip').addEventListener('dblclick', function () {
     invoke('recorder_mini_reset_position').catch(function () {});
   });
 

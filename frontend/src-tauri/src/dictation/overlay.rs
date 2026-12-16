@@ -26,6 +26,9 @@ pub fn ensure<R: Runtime>(app: &AppHandle<R>) {
         .transparent(true)
         .shadow(false)
         .always_on_top(true)
+        // Left out of screen shares, recordings and screenshots (Windows 10 2004+ and macOS), so people on a call
+        // never see it, and the slide catcher never catches it.
+        .content_protected(true)
         .skip_taskbar(true)
         .focused(false)
         .focusable(false)
