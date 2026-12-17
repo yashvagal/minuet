@@ -8,11 +8,11 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        # GitHub sometimes leaves macos-15 jobs unstarted for 15+ minutes; macos-14 is the same Apple Silicon build.
+        # GitHub sometimes leaves macos-15 jobs unstarted for 15+ minutes; macos-26 is another Apple Silicon image (macos-14 is retired).
         description: Mac runner image
         type: choice
         default: macos-15
-        options: [macos-15, macos-14]
+        options: [macos-15, macos-26]
 permissions:
   contents: read
   id-token: write # GitHub's sign-in token for uploads.studiko.app (no stored secret)
