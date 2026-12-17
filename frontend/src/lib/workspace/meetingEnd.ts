@@ -1,8 +1,9 @@
 /**
  * When to offer to stop a recording because the meeting seems over. The main sign is the call app: while Zoom,
- * Teams, Meet or the browser still holds the microphone, the call is still on, so Minuet never asks (only the
- * hard time limit applies). Sound is read from the live audio, not the transcript, which can run minutes
- * behind on a slow computer. Nothing stops without the 30-second countdown card.
+ * Teams, Meet or the browser still holds the microphone, the call is still on, so Minuet never asks. Sound is
+ * read from the live audio, not the transcript, which can run minutes behind on a slow computer. Nothing stops
+ * without the 30-second countdown card. Every reason, the time limit included, counts from the last "Keep
+ * recording": a reason that stays true must not bring the card back seconds after it was dismissed.
  */
 
 export type EndState = {
@@ -32,14 +33,17 @@ function clock(ms: number): string {
 }
 
 export function endReason(s: EndState): string | null {
-  const running = s.now - s.startedAt;
-  if (running >= s.maxHours * 60 * MIN) return `It has been recording for ${s.maxHours} hours.`;
-  if (running < 2 * MIN) return null;
+  if (s.now - s.startedAt < 2 * MIN) return null;
 
   // The call is still on.
   if (s.callAppActive) return null;
 
   const since = Math.max(s.startedAt, s.keptAt ?? 0);
+  if (s.now - since >= s.maxHours * 60 * MIN) {
+    return s.keptAt === null
+      ? `It has been recording for ${s.maxHours} hours.`
+      : `It has been recording for ${s.maxHours} more hours.`;
+  }
   const quietCall = s.now - Math.max(since, s.lastCallSound ?? 0);
   const quietAll = s.now - Math.max(since, s.lastCallSound ?? 0, s.lastMicSound ?? 0);
 

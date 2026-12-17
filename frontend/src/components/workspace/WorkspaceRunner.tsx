@@ -449,6 +449,14 @@ export function WorkspaceRunner() {
     let cardShown = false;
     let cardShownAt = 0;
 
+    // Same as "Keep recording": the reason that showed the card is still true, so without this the next
+    // check shows it again and the card flickers in and out for the rest of the call.
+    const keepGoing = () => {
+      keptAt = Date.now();
+      seenCallApp = false;
+      releasedAt = null;
+    };
+
     const hideCard = () => {
       if (!cardShown) return;
       cardShown = false;
@@ -464,13 +472,9 @@ export function WorkspaceRunner() {
     const actions = listen<{ action: string; key: string }>('meeting-popup-action', ({ payload }) => {
       if (payload.key !== key) return;
       cardShown = false;
-      if (payload.action !== 'stop') {
-        // Don't ask again for the same reason: the call app has to be seen on the mic and leave again, or
-        // there has to be a fresh 10 minutes of silence.
-        keptAt = Date.now();
-        seenCallApp = false;
-        releasedAt = null;
-      }
+      // Don't ask again for the same reason: the call app has to be seen on the mic and leave again, there has
+      // to be a fresh 10 minutes of silence, or another full stretch of the time limit.
+      if (payload.action !== 'stop') keepGoing();
     });
 
     const check = async () => {
@@ -499,7 +503,10 @@ export function WorkspaceRunner() {
 
       if (cardShown) {
         // The call came back (sound from the other side, or the call app took the mic again): not over after all.
-        if (callAppActive || (lastCallSound !== null && lastCallSound > cardShownAt)) hideCard();
+        if (callAppActive || (lastCallSound !== null && lastCallSound > cardShownAt)) {
+          hideCard();
+          keepGoing();
+        }
         return;
       }
       const end = readWorkspace('pendingEvent')?.end;
