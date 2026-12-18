@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/command';
 import { cn, isOllamaNotInstalledError } from '@/lib/utils';
 import { toast } from 'sonner';
+import { errorMessage } from '@/lib/errorMessage';
 
 export interface ModelConfig {
   provider: 'ollama' | 'groq' | 'claude' | 'openai' | 'openrouter' | 'builtin-ai' | 'custom-openai' | 'minuet-cloud';
@@ -454,7 +455,7 @@ export function ModelSettingsModal({
       // Successfully fetched models, Ollama is installed
       setOllamaNotInstalled(false);
     } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : 'Failed to load Ollama models';
+      const errorMsg = errorMessage(err, 'Failed to load Ollama models');
       setError(errorMsg);
 
       // Check if error indicates Ollama is not installed
@@ -509,7 +510,7 @@ export function ModelSettingsModal({
     } catch (err) {
       console.error('Error loading OpenRouter models:', err);
       setOpenRouterError(
-        err instanceof Error ? err.message : 'Failed to load OpenRouter models'
+        errorMessage(err, 'Failed to load OpenRouter models')
       );
     } finally {
       setIsLoadingOpenRouter(false);
@@ -739,7 +740,7 @@ export function ModelSettingsModal({
       // Note: Model is NOT auto-selected - user must explicitly choose it
       // This respects the database as the single source of truth
     } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : 'Failed to download model';
+      const errorMsg = errorMessage(err, 'Failed to download model');
       console.error('Error downloading model:', err);
 
       // Check if Ollama is not installed and show appropriate error
@@ -771,7 +772,7 @@ export function ModelSettingsModal({
       toast.success(`Model ${modelName} deleted`);
       await fetchOllamaModels(true); // Refresh list
     } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : 'Failed to delete model';
+      const errorMsg = errorMessage(err, 'Failed to delete model');
       toast.error(errorMsg);
       console.error('Error deleting model:', err);
     }

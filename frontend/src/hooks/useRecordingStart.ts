@@ -211,7 +211,10 @@ export function useRecordingStart(
         : errorMsg);
       setIsRecording(false); // Reset state on error
       Analytics.trackButtonClick('start_recording_error', 'home_page');
-      if (isRuntimeError) return;
+      if (isRuntimeError) {
+        window.dispatchEvent(new CustomEvent('minuet:recording-start-failed', { detail: TRANSCRIPTION_RUNTIME_USER_MESSAGE }));
+        return;
+      }
       // Re-throw so RecordingControls can handle device-specific errors
       throw error;
     } finally {
@@ -290,9 +293,9 @@ export function useRecordingStart(
               setStatus(RecordingStatus.ERROR, isRuntimeError
                 ? TRANSCRIPTION_RUNTIME_USER_MESSAGE
                 : errorMsg);
-              if (!isRuntimeError) {
-                alert(`Failed to start recording.\n\n${errorMsg}`);
-              }
+              // The recording controls show the reason with fixes (a blocking alert was easy to miss and
+              // isn't shown at all in some windows).
+              window.dispatchEvent(new CustomEvent('minuet:recording-start-failed', { detail: errorMsg }));
             }
             Analytics.trackButtonClick('start_recording_error', 'sidebar_auto');
           } finally {
@@ -390,9 +393,7 @@ export function useRecordingStart(
           setStatus(RecordingStatus.ERROR, isRuntimeError
             ? TRANSCRIPTION_RUNTIME_USER_MESSAGE
             : errorMsg);
-          if (!isRuntimeError) {
-            alert(`Failed to start recording.\n\n${errorMsg}`);
-          }
+          window.dispatchEvent(new CustomEvent('minuet:recording-start-failed', { detail: errorMsg }));
         }
         Analytics.trackButtonClick('start_recording_error', 'sidebar_direct');
       } finally {

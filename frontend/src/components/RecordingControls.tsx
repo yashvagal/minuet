@@ -9,6 +9,13 @@ import { listen } from '@tauri-apps/api/event';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import Analytics from '@/lib/analytics';
+import { useRouter } from 'next/navigation';
+import { relaunch } from '@tauri-apps/plugin-process';
+import { openReportProblem } from '@/components/ReportProblemDialog';
+import { isMac } from '@/lib/platform';
+import { startHelp, type StartFix, type StartHelp } from '@/lib/recordingStartHelp';
+import { errorMessage } from '@/lib/errorMessage';
+import { toast } from 'sonner';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
 import type { TranscriptionErrorPayload } from '@/services/transcriptService';
 
@@ -62,7 +69,8 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
   const [transcriptionErrors, setTranscriptionErrors] = useState(0);
   const [isValidatingModel, setIsValidatingModel] = useState(false);
   const [speechDetected, setSpeechDetected] = useState(false);
-  const [deviceError, setDeviceError] = useState<{ title: string, message: string } | null>(null);
+  const [deviceError, setDeviceError] = useState<StartHelp | null>(null);
+  const router = useRouter();
 
   const currentTime = 0;
   const duration = 0;
@@ -82,7 +90,7 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
         console.log('Tauri is initialized and ready, is_recording result:', result);
       } catch (error) {
         console.error('Tauri initialization error:', error);
-        alert('Failed to initialize recording. Please check the console for details.');
+        toast.error("Minuet's recorder didn't start", { description: `${errorMessage(error, 'Unknown error')}. Quit Minuet completely and reopen it.` });
       }
     };
     checkTauri();
@@ -98,6 +106,7 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
     setShowPlayback(false);
     setTranscript(''); // Clear any previous transcript
     setSpeechDetected(false); // Reset speech detection on new recording
+    setDeviceError(null);
 
     try {
       // Call the validation callback which will:
@@ -114,33 +123,63 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
         stack: error instanceof Error ? error.stack : undefined
       });
 
-      // Parse error message to provide user-friendly feedback
+      // Show the real reason with the fixes that can solve it, not a catch-all message.
       const errorMsg = error instanceof Error ? error.message : String(error);
-
-      // Check for device-related errors
-      if (errorMsg.includes('microphone') || errorMsg.includes('mic') || errorMsg.includes('input')) {
-        setDeviceError({
-          title: 'Microphone Not Available',
-          message: 'Unable to access your microphone. Please check that:\n• Your microphone is connected\n• The app has microphone permissions\n• No other app is using the microphone'
-        });
-      } else if (errorMsg.includes('system audio') || errorMsg.includes('speaker') || errorMsg.includes('output')) {
-        setDeviceError({
-          title: 'System Audio Not Available',
-          message: 'Unable to capture system audio. Please check that:\n• A virtual audio device (like BlackHole) is installed\n• The app has screen recording permissions (macOS)\n• System audio is properly configured'
-        });
-      } else if (errorMsg.includes('permission')) {
-        setDeviceError({
-          title: 'Permission Required',
-          message: 'Recording permissions are required. Please:\n• Grant microphone access in System Settings\n• Grant screen recording access for system audio (macOS)\n• Restart the app after granting permissions'
-        });
-      } else {
-        setDeviceError({
-          title: 'Recording Failed',
-          message: 'Unable to start recording. Please check your audio device settings and try again.'
-        });
-      }
+      setDeviceError(startHelp(errorMsg, isMac()));
     }
   }, [onRecordingStart, isStarting, isValidatingModel, selectedDevices, meetingName, isRecording]);
+
+  // Starts from the sidebar, the tray or a meeting card fail outside this component; show their reason here too.
+  useEffect(() => {
+    const onFailed = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      setDeviceError(startHelp(typeof detail === 'string' ? detail : String(detail), isMac()));
+    };
+    window.addEventListener('minuet:recording-start-failed', onFailed);
+    return () => window.removeEventListener('minuet:recording-start-failed', onFailed);
+  }, []);
+
+  const FIX_LABELS: Record<StartFix, string> = {
+    license: 'Add license key',
+    micPrivacy: isMac() ? 'Open Microphone privacy' : 'Open microphone settings',
+    micChoice: 'Choose microphone',
+    systemAudioPrivacy: 'Open Screen & System Audio',
+    speechModel: 'Open Transcription',
+    restart: 'Restart Minuet',
+    retry: 'Try again',
+    report: 'Report a problem',
+  };
+
+  const runFix = (fix: StartFix) => {
+    const help = deviceError;
+    switch (fix) {
+      case 'license':
+        router.push('/settings?tab=general');
+        break;
+      case 'micChoice':
+        router.push('/settings?tab=recording');
+        break;
+      case 'speechModel':
+        router.push('/settings?tab=Transcriptionmodels');
+        break;
+      case 'micPrivacy':
+        void invoke('open_system_settings', { preferencePane: 'Privacy_Microphone' }).catch(() => undefined);
+        break;
+      case 'systemAudioPrivacy':
+        void invoke('open_system_settings', { preferencePane: 'Privacy_ScreenCapture' }).catch(() => undefined);
+        break;
+      case 'restart':
+        void relaunch();
+        break;
+      case 'retry':
+        setDeviceError(null);
+        void handleStartRecording();
+        break;
+      case 'report':
+        openReportProblem(`Recording wouldn't start. Minuet said: ${help?.reason ?? 'no reason given'}`);
+        break;
+    }
+  };
 
   const stopRecordingAction = useCallback(async () => {
     console.log('Executing stop recording...');
@@ -218,7 +257,7 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
       console.log('Recording paused successfully');
     } catch (error) {
       console.error('Failed to pause recording:', error);
-      alert('Failed to pause recording. Please check the console for details.');
+      toast.error("Couldn't pause the recording", { description: errorMessage(error, 'Unknown error') });
     } finally {
       setIsPausing(false);
     }
@@ -236,7 +275,7 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
       console.log('Recording resumed successfully');
     } catch (error) {
       console.error('Failed to resume recording:', error);
-      alert('Failed to resume recording. Please check the console for details.');
+      toast.error("Couldn't resume the recording", { description: errorMessage(error, 'Unknown error') });
     } finally {
       setIsResuming(false);
     }
@@ -498,24 +537,37 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
 
         {/* Device error alert */}
         {deviceError && (
-          <Alert variant="destructive" className="mt-4 border-red-300 bg-red-50">
-            <AlertCircle className="h-5 w-5 text-red-600" />
+          <Alert variant="destructive" className="mt-4 border-red-300 bg-red-50 shadow-[0_8px_24px_rgba(30,42,33,0.14)] dark:border-[#8A3A33] dark:bg-[#2B1B19]">
+            <AlertCircle className="h-5 w-5 text-red-600 dark:text-[#F2A39A]" />
             <button
               onClick={() => setDeviceError(null)}
-              className="absolute right-3 top-3 text-red-600 hover:text-red-800 transition-colors"
+              className="absolute right-3 top-3 text-red-600 hover:text-red-800 transition-colors dark:text-[#F2A39A] dark:hover:text-white"
               aria-label="Close alert"
             >
               <X className="h-4 w-4" />
             </button>
-            <AlertTitle className="text-red-800 font-semibold mb-2">
+            <AlertTitle className="text-red-800 font-semibold mb-2 dark:text-[#F2A39A]">
               {deviceError.title}
             </AlertTitle>
-            <AlertDescription className="text-red-700">
-              {deviceError.message.split('\n').map((line, i) => (
-                <div key={i} className={i > 0 ? 'ml-2' : ''}>
-                  {line}
-                </div>
-              ))}
+            <AlertDescription className="text-red-700 dark:text-[#F5C4BE]">
+              <p>{deviceError.message}</p>
+              {deviceError.showReason && (
+                <p className="mt-2 break-words text-[12px] text-red-700/80 dark:text-[#F5C4BE]/80">What Minuet got: {deviceError.reason}</p>
+              )}
+              <div className="mt-3 flex flex-wrap gap-2">
+                {deviceError.fixes.map((fix, i) => (
+                  <button
+                    key={fix}
+                    type="button"
+                    onClick={() => runFix(fix)}
+                    className={i === 0
+                      ? 'rounded-full bg-[#B3362B] px-3 py-1.5 text-[13px] font-semibold text-[#ffffff] hover:bg-[#9A2E25]'
+                      : 'rounded-full border border-red-300 bg-white px-3 py-1.5 text-[13px] font-semibold text-red-800 hover:bg-red-100 dark:border-[#8A3A33] dark:bg-transparent dark:text-[#F5C4BE] dark:hover:bg-[#3A2421]'}
+                  >
+                    {FIX_LABELS[fix]}
+                  </button>
+                ))}
+              </div>
             </AlertDescription>
           </Alert>
         )}

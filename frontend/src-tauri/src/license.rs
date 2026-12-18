@@ -228,12 +228,22 @@ pub fn require_plan<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     Ok(())
 }
 
+/// A key pasted from an email often brings spaces, a line break where the mail wrapped it, quotes or
+/// invisible characters. Keep only what a key can contain, so those pastes still work.
+fn clean_key(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .collect::<String>()
+        .trim_matches('-')
+        .to_ascii_uppercase()
+}
+
 /// Adds a key bought through Polar: reserves this computer if the product limits computers, otherwise just checks it.
 #[tauri::command]
 pub async fn license_activate<R: Runtime>(app: AppHandle<R>, key: String) -> Result<LicenseStatus, String> {
     let org = org_id().ok_or("License keys aren't available in this build.")?;
-    let key = key.trim().to_string();
-    if key.len() < 8 || key.len() > 200 || key.chars().any(char::is_whitespace) {
+    let key = clean_key(&key);
+    if key.len() < 8 || key.len() > 200 {
         return Err("That doesn't look like a Minuet license key. Copy it from your purchase email.".into());
     }
     let saved = match post("activate", json!({ "key": key, "organization_id": org, "label": computer_label() })).await {
@@ -318,6 +328,14 @@ mod tests {
         assert_eq!(status_of(None, Some(start), start + 7 * 86_400).plan, "needed");
         let keyed = status_of(Some(&saved(start + 10 * 86_400, None)), Some(start), start + 10 * 86_400);
         assert_eq!((keyed.plan, keyed.trial_ends_at), ("active", None));
+    }
+
+    #[test]
+    fn pasted_keys_are_cleaned_up() {
+        let key = "MINUET-CBFCE489-920F-4965-AB97-F8DEA72AEE69";
+        assert_eq!(clean_key(key), key);
+        assert_eq!(clean_key(" \u{200b}\"MINUET-CBFCE489-920F-\n4965-AB97-F8DEA72AEE69\".\n"), key);
+        assert_eq!(clean_key("minuet-cbfce489-920f-4965-ab97-f8dea72aee69"), key);
     }
 
     #[test]

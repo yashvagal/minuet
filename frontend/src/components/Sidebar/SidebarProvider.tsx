@@ -6,6 +6,7 @@ import Analytics from '@/lib/analytics';
 import { invoke } from '@tauri-apps/api/core';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
 import type { SummaryProcessResponse } from '@/types';
+import { errorMessage } from '@/lib/errorMessage';
 
 
 
@@ -121,7 +122,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
       } catch (error) {
         console.error('Error fetching meetings:', error);
         setMeetings([]);
-        Analytics.trackBackendConnection(false, error instanceof Error ? error.message : 'Unknown error');
+        Analytics.trackBackendConnection(false, errorMessage(error, 'Unknown error'));
       }
     }
   }, [serverAddress]);
@@ -281,7 +282,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
             start: processId,
             end: null,
             data: null,
-            error: error instanceof Error ? error.message : 'Unknown error',
+            error: errorMessage(error, 'Unknown error'),
           });
         } catch (callbackError) {
           console.error('Failed to handle summary polling error:', callbackError);

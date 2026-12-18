@@ -21,6 +21,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { MeetingMetadata, StoredTranscript } from '@/services/indexedDBService';
 import { cn } from '@/lib/utils';
+import { toast } from 'sonner';
+import { errorMessage } from '@/lib/errorMessage';
 
 interface TranscriptRecoveryProps {
   isOpen: boolean;
@@ -86,7 +88,7 @@ export function TranscriptRecovery({
       onClose();
     } catch (error) {
       console.error('Recovery failed:', error);
-      alert('Failed to recover meeting. Please try again.');
+      toast.error("Couldn't recover that meeting", { description: errorMessage(error, 'Please try again.') });
     } finally {
       setIsRecovering(false);
     }
@@ -106,7 +108,7 @@ export function TranscriptRecovery({
       setPreviewTranscripts([]);
     } catch (error) {
       console.error('Delete failed:', error);
-      alert('Failed to delete meeting. Please try again.');
+      toast.error("Couldn't delete that meeting", { description: errorMessage(error, 'Please try again.') });
     } finally {
       setIsDeleting(false);
     }

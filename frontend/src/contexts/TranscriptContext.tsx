@@ -7,6 +7,7 @@ import { useRecordingState } from './RecordingStateContext';
 import { transcriptService } from '@/services/transcriptService';
 import { recordingService } from '@/services/recordingService';
 import { indexedDBService } from '@/services/indexedDBService';
+import { errorMessage } from '@/lib/errorMessage';
 
 interface TranscriptContextType {
   transcripts: Transcript[];
@@ -340,7 +341,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         console.log('✅ MAIN transcript listener setup complete');
       } catch (error) {
         console.error('❌ Failed to setup MAIN transcript listener:', error);
-        alert('Failed to setup transcript listener. Check console for details.');
+        toast.error("Live transcript isn't showing", { description: `${errorMessage(error, 'Unknown error')}. Recording still saves; reopen Minuet to see the live transcript again.` });
       }
     };
 

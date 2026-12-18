@@ -392,8 +392,27 @@ impl AudioStreamManager {
                     info!("✅ Microphone stream created successfully");
                 }
                 Err(e) => {
-                    error!("❌ Failed to create microphone stream: {}", e);
-                    return Err(e);
+                    error!("❌ Failed to create microphone stream for '{}': {}", mic_device.name, e);
+                    // A Bluetooth headset in call mode, or a mic that just changed, can refuse the format it
+                    // advertised. Try the system default and then the built-in mic before giving up.
+                    let mut opened = false;
+                    for candidate in mic_fallbacks(&mic_device.name) {
+                        warn!("🎤 Trying microphone '{}' instead", candidate.name);
+                        let candidate = Arc::new(candidate);
+                        match AudioStream::create(candidate.clone(), self.state.clone(), DeviceType::Microphone, recording_sender.clone()).await {
+                            Ok(stream) => {
+                                self.state.set_microphone_device(candidate);
+                                self.microphone_stream = Some(stream);
+                                info!("✅ Microphone stream created on fallback device");
+                                opened = true;
+                                break;
+                            }
+                            Err(fallback_error) => warn!("⚠️ Fallback microphone failed too: {}", fallback_error),
+                        }
+                    }
+                    if !opened {
+                        return Err(anyhow::anyhow!("Could not open the microphone '{}': {}", mic_device.name, e));
+                    }
                 }
             }
         } else {
@@ -492,4 +511,19 @@ impl Drop for AudioStreamManager {
             error!("Error stopping streams during drop: {}", e);
         }
     }
+}
+
+/// Other microphones worth trying when `failed` won't open: the system default, then the built-in mic.
+fn mic_fallbacks(failed: &str) -> Vec<AudioDevice> {
+    let mut out: Vec<AudioDevice> = Vec::new();
+    let candidates = [
+        super::devices::microphone::default_input_device().ok(),
+        super::devices::microphone::find_builtin_input_device().ok().flatten(),
+    ];
+    for device in candidates.into_iter().flatten() {
+        if device.name != failed && !out.iter().any(|d| d.name == device.name) {
+            out.push(device);
+        }
+    }
+    out
 }

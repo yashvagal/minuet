@@ -18,6 +18,7 @@ import {
   applyPinnedSummaryLanguageToMeeting,
   detectAndCacheSummaryLanguage,
 } from '@/lib/summary-language-preferences';
+import { errorMessage } from '@/lib/errorMessage';
 
 type SummaryStatus = 'idle' | 'processing' | 'summarizing' | 'regenerating' | 'completed' | 'error';
 
@@ -437,9 +438,9 @@ export function useRecordingStop(
         } catch (saveError) {
           console.error('Failed to save meeting to database:', saveError);
           takeKeepRecordingAfterSave(); // a Keep recording pressed during this save must not fire on a later one
-          setStatus(RecordingStatus.ERROR, saveError instanceof Error ? saveError.message : 'Unknown error');
+          setStatus(RecordingStatus.ERROR, errorMessage(saveError, 'Unknown error'));
           toast.error('Failed to save meeting', {
-            description: saveError instanceof Error ? saveError.message : 'Unknown error'
+            description: errorMessage(saveError, 'Unknown error')
           });
           throw saveError;
         }
@@ -454,7 +455,7 @@ export function useRecordingStop(
     } catch (error) {
       console.error('Error in handleRecordingStop:', error);
       takeKeepRecordingAfterSave();
-      setStatus(RecordingStatus.ERROR, error instanceof Error ? error.message : 'Unknown error');
+      setStatus(RecordingStatus.ERROR, errorMessage(error, 'Unknown error'));
       // isRecording already set to false at function start
       setIsRecordingDisabled(false);
     } finally {

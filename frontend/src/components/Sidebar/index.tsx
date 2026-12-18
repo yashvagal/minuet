@@ -845,6 +845,12 @@ const Sidebar: React.FC = () => {
           </div>
         </div>
 
+        {isCollapsed && (
+          <div className="flex-shrink-0 flex justify-center pb-3 pt-2">
+            <TrialNotice compact />
+          </div>
+        )}
+
         {/* Footer */}
         {!isCollapsed && (
 

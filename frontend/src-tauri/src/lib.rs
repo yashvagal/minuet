@@ -996,7 +996,6 @@ pub fn run() {
             onboarding::reset_onboarding_status_cmd,
             onboarding::complete_onboarding,
             // System settings commands
-            #[cfg(target_os = "macos")]
             utils::open_system_settings,
             // Retranscription commands
             audio::retranscription::start_retranscription_command,

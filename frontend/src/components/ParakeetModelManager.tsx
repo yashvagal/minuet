@@ -12,6 +12,7 @@ import {
   getModelDisplayInfo,
   getModelDisplayName
 } from '../lib/parakeet';
+import { errorMessage as errorText } from '@/lib/errorMessage';
 
 interface ParakeetModelManagerProps {
   selectedModel?: string;
@@ -71,9 +72,9 @@ export function ParakeetModelManager({
         setInitialized(true);
       } catch (err) {
         console.error('Failed to initialize Parakeet:', err);
-        setError(err instanceof Error ? err.message : 'Failed to load models');
+        setError(errorText(err, 'Failed to load models'));
         toast.error('Failed to load transcription models', {
-          description: err instanceof Error ? err.message : 'Unknown error',
+          description: errorText(err, 'Unknown error'),
           duration: 5000
         });
       } finally {
@@ -284,7 +285,7 @@ export function ParakeetModelManager({
       clearCancellingModel(modelName);
       console.error('Failed to cancel download:', err);
       toast.error('Failed to cancel download', {
-        description: err instanceof Error ? err.message : 'Unknown error',
+        description: errorText(err, 'Unknown error'),
         duration: 4000
       });
     }
@@ -322,7 +323,7 @@ export function ParakeetModelManager({
         return newSet;
       });
 
-      const errorMessage = err instanceof Error ? err.message : 'Download failed';
+      const errorMessage = errorText(err, 'Download failed');
       setModels(prev =>
         prev.map(model =>
           model.name === modelName ? { ...model, status: { Error: errorMessage } } : model
@@ -364,7 +365,7 @@ export function ParakeetModelManager({
     } catch (err) {
       console.error('Failed to delete model:', err);
       toast.error(`Failed to delete ${displayName}`, {
-        description: err instanceof Error ? err.message : 'Delete failed',
+        description: errorText(err, 'Delete failed'),
         duration: 4000
       });
     }
