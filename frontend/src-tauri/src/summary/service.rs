@@ -1,7 +1,7 @@
 use crate::database::repositories::{
     meeting::MeetingsRepository, setting::SettingsRepository, summary::SummaryProcessesRepository,
 };
-use crate::summary::llm_client::LLMProvider;
+use crate::summary::llm_client::{generate_summary, LLMProvider};
 use crate::summary::language_detection::detect_summary_language;
 use crate::summary::metadata::read_detected_summary_language_from_metadata;
 use crate::summary::processor::{
@@ -623,15 +623,44 @@ impl SummaryService {
                 .await
                 {
                     Ok(true) => {
-                        if let Some(name) =
-                            extract_meeting_name_from_markdown(&generated.final_markdown)
-                                .filter(|name| !name.is_empty())
-                        {
-                            if let Err(error) =
-                                MeetingsRepository::update_meeting_name(&pool, &meeting_id, &name)
+                        // Only a meeting still under its placeholder name ("Meeting 18_12_26_09_33_25") gets a
+                        // title from its notes. A calendar title or one the user typed is kept: notes used to
+                        // overwrite both whenever they began with a heading, and placeholders stayed when they didn't.
+                        let current_title = MeetingsRepository::get_meeting_metadata(&pool, &meeting_id)
+                            .await
+                            .ok()
+                            .flatten()
+                            .map(|m| m.title)
+                            .unwrap_or_default();
+                        if is_placeholder_title(&current_title) {
+                            let from_heading = extract_meeting_name_from_markdown(&generated.final_markdown)
+                                .filter(|name| !name.is_empty() && !is_placeholder_title(name));
+                            let name = match from_heading {
+                                Some(name) => Some(name),
+                                None => {
+                                    let prompt = build_title_prompt(&generated.english_markdown);
+                                    match generate_summary(
+                                        &client, &provider, &model_name, &final_api_key,
+                                        "You name meetings.", &prompt, ollama_endpoint.as_deref(),
+                                        custom_openai_endpoint.as_deref(), Some(60), Some(0.2), None,
+                                        app_data_dir.as_ref(), None,
+                                    )
                                     .await
-                            {
-                                error!("Failed to update meeting name for {}: {}", meeting_id, error);
+                                    {
+                                        Ok(completion) => clean_title(&completion.content),
+                                        Err(error) => {
+                                            warn!("Couldn't name meeting {} from its notes: {}", meeting_id, error);
+                                            None
+                                        }
+                                    }
+                                }
+                            };
+                            if let Some(name) = name {
+                                if let Err(error) =
+                                    MeetingsRepository::update_meeting_name(&pool, &meeting_id, &name).await
+                                {
+                                    error!("Failed to update meeting name for {}: {}", meeting_id, error);
+                                }
                             }
                         }
                         info!("Summary saved successfully for meeting_id: {}", meeting_id);
@@ -720,6 +749,34 @@ impl SummaryService {
     }
 
 
+}
+
+/// The dated name Minuet gives a recording that has no calendar event ("Meeting 18_12_26_09_33_25"), or none.
+pub(crate) fn is_placeholder_title(title: &str) -> bool {
+    let t = title.trim();
+    if t.is_empty() || t.eq_ignore_ascii_case("untitled meeting") || t.eq_ignore_ascii_case("new meeting") {
+        return true;
+    }
+    let Some(rest) = t.strip_prefix("Meeting ") else { return false };
+    !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit() || matches!(c, '_' | '-' | ':' | ' ' | '/' | '.'))
+}
+
+fn build_title_prompt(notes: &str) -> String {
+    let notes: String = notes.chars().take(6_000).collect();
+    format!(
+        "Write a title for this meeting, 3 to 8 words. If one other person or company is clearly the focus, start with their name, like \"Priya x Yash: pilot pricing\" or \"VCR Park partnership demo\". Otherwise name the main topic. No quotes, no date, no ending period. Output only the title.\n\n<notes>\n{notes}\n</notes>"
+    )
+}
+
+/// The model's title, cleaned up: one line, no quotes, markdown or trailing period, and not too long.
+fn clean_title(raw: &str) -> Option<String> {
+    let line = raw.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let line = line.trim_start_matches('#').trim().trim_start_matches("Title:").trim();
+    let line = line.trim_matches(|c: char| c == '"' || c == '*' || c == '\'' || c == '`').trim().trim_end_matches('.').trim();
+    if line.is_empty() || line.chars().count() > 90 || is_placeholder_title(line) {
+        return None;
+    }
+    Some(line.to_string())
 }
 
 #[cfg(test)]
@@ -819,6 +876,23 @@ mod tests {
             strip_title_if_present("  # Title\n## Section\nbody"),
             "## Section\nbody"
         );
+    }
+
+    #[test]
+    fn only_placeholder_titles_get_renamed() {
+        assert!(is_placeholder_title("Meeting 18_12_26_09_33_25"));
+        assert!(is_placeholder_title(""));
+        assert!(!is_placeholder_title("VCR Park x Yash (Nightingale)"));
+        assert!(!is_placeholder_title("Meeting with Priya"));
+        assert!(!is_placeholder_title("Meetings"));
+    }
+
+    #[test]
+    fn model_titles_are_cleaned() {
+        assert_eq!(clean_title("\"Priya x Yash: pilot pricing.\"\n"), Some("Priya x Yash: pilot pricing".to_string()));
+        assert_eq!(clean_title("# Title: VCR Park partnership demo"), Some("VCR Park partnership demo".to_string()));
+        assert_eq!(clean_title("   \n"), None);
+        assert_eq!(clean_title("Meeting 18_12_26"), None);
     }
 
     fn sample_cache_source() -> SummaryCacheSource {

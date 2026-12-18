@@ -275,6 +275,7 @@ export default function PageContent({
           header={
             <SummaryPanel
               part="header"
+              onTitleChange={meetingData.updateMeetingTitle}
               onPromptChange={setCustomPrompt}
               moreItems={moreItems}
               screensSlot={screensCount > 0 ? <MeetingScreens meetingId={meeting.id} /> : undefined}

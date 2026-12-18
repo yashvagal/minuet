@@ -15,7 +15,9 @@ import { SummaryUpdaterButtonGroup } from './SummaryUpdaterButtonGroup';
 import Analytics from '@/lib/analytics';
 import { useEffect, useRef, useState, RefObject, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { Languages, ChevronDown, MoreHorizontal } from 'lucide-react';
+import { Languages, ChevronDown, MoreHorizontal, Pencil } from 'lucide-react';
+import { invoke } from '@tauri-apps/api/core';
+import { errorMessage } from '@/lib/errorMessage';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ContextButton } from './ContextButton';
 import { Button } from '@/components/ui/button';
@@ -74,6 +76,87 @@ interface SummaryPanelProps {
   moreItems?: Array<{ label: string; onSelect: () => void; disabled?: boolean }>;
   /** Strip of screens caught during the meeting, shown under the title. */
   screensSlot?: ReactNode;
+  /** Called after the title is renamed here, so the sidebar and page follow. */
+  onTitleChange?: (title: string) => void;
+}
+
+/** The meeting title, renamed in place: click it (or press Enter on it), type, then Enter or click away to save,
+ * Escape to cancel. */
+function MeetingTitle({ meetingId, title, onRenamed }: { meetingId: string; title: string; onRenamed?: (title: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(title);
+  const [saving, setSaving] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!editing) setDraft(title);
+  }, [title, editing]);
+
+  useEffect(() => {
+    if (editing) inputRef.current?.select();
+  }, [editing]);
+
+  const save = async () => {
+    const next = draft.replace(/\s+/g, ' ').trim();
+    if (!next || next === title) {
+      setDraft(title);
+      setEditing(false);
+      return;
+    }
+    setSaving(true);
+    try {
+      await invoke('api_save_meeting_title', { meetingId, title: next });
+      onRenamed?.(next);
+      setEditing(false);
+    } catch (error) {
+      toast.error("Couldn't rename the meeting", { description: errorMessage(error, 'Please try again.') });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (editing) {
+    return (
+      <input
+        ref={inputRef}
+        value={draft}
+        disabled={saving}
+        maxLength={200}
+        aria-label="Meeting title"
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => void save()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            void save();
+          } else if (e.key === 'Escape') {
+            setDraft(title);
+            setEditing(false);
+          }
+        }}
+        className="-mx-1.5 w-full rounded-md border border-moss/50 bg-white px-1.5 font-display text-[26px] font-extrabold leading-tight tracking-[-0.02em] text-ink outline-none ring-2 ring-moss/20 dark:bg-paper short:text-[20px]"
+      />
+    );
+  }
+
+  return (
+    <h1
+      role="button"
+      tabIndex={0}
+      title="Click to rename"
+      onClick={() => setEditing(true)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === 'F2') {
+          e.preventDefault();
+          setEditing(true);
+        }
+      }}
+      className="group -mx-1.5 line-clamp-2 cursor-text rounded-md px-1.5 font-display text-[26px] font-extrabold leading-tight tracking-[-0.02em] text-ink hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss short:line-clamp-1 short:text-[20px]"
+    >
+      {title || 'Untitled meeting'}
+      <Pencil className="ml-2 inline h-4 w-4 align-middle text-gray-400 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />
+    </h1>
+  );
 }
 
 export function SummaryPanel({
@@ -109,6 +192,7 @@ export function SummaryPanel({
   onPromptChange,
   moreItems = [],
   screensSlot,
+  onTitleChange,
 }: SummaryPanelProps) {
   const [summaryLang, setSummaryLang] = useState<string | null>(null);
   const [summaryLangStorage, setSummaryLangStorage] = useState<SummaryLanguageStorage>('metadata');
@@ -277,9 +361,7 @@ export function SummaryPanel({
       />
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="line-clamp-2 font-display text-[26px] font-extrabold leading-tight tracking-[-0.02em] text-ink short:line-clamp-1 short:text-[20px]" title={meetingTitle}>
-            {meetingTitle || 'Untitled meeting'}
-          </h1>
+          <MeetingTitle meetingId={meeting.id} title={meetingTitle} onRenamed={onTitleChange} />
           <div className="flex min-w-0 items-center gap-1.5 short:hidden">
             <MeetingMetaLine meetingId={meeting.id} createdAt={meeting.created_at} />
             {onPromptChange && (
