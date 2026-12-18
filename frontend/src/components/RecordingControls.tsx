@@ -9,6 +9,11 @@ import { listen } from '@tauri-apps/api/event';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import Analytics from '@/lib/analytics';
+import { useRouter } from 'next/navigation';
+import { relaunch } from '@tauri-apps/plugin-process';
+import { openReportProblem } from '@/components/ReportProblemDialog';
+import { isMac } from '@/lib/platform';
+import { startHelp, type StartFix, type StartHelp } from '@/lib/recordingStartHelp';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
 import type { TranscriptionErrorPayload } from '@/services/transcriptService';
 
@@ -62,7 +67,8 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
   const [transcriptionErrors, setTranscriptionErrors] = useState(0);
   const [isValidatingModel, setIsValidatingModel] = useState(false);
   const [speechDetected, setSpeechDetected] = useState(false);
-  const [deviceError, setDeviceError] = useState<{ title: string, message: string } | null>(null);
+  const [deviceError, setDeviceError] = useState<StartHelp | null>(null);
+  const router = useRouter();
 
   const currentTime = 0;
   const duration = 0;
@@ -98,6 +104,7 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
     setShowPlayback(false);
     setTranscript(''); // Clear any previous transcript
     setSpeechDetected(false); // Reset speech detection on new recording
+    setDeviceError(null);
 
     try {
       // Call the validation callback which will:
@@ -114,33 +121,53 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
         stack: error instanceof Error ? error.stack : undefined
       });
 
-      // Parse error message to provide user-friendly feedback
+      // Show the real reason with the fixes that can solve it, not a catch-all message.
       const errorMsg = error instanceof Error ? error.message : String(error);
-
-      // Check for device-related errors
-      if (errorMsg.includes('microphone') || errorMsg.includes('mic') || errorMsg.includes('input')) {
-        setDeviceError({
-          title: 'Microphone Not Available',
-          message: 'Unable to access your microphone. Please check that:\n• Your microphone is connected\n• The app has microphone permissions\n• No other app is using the microphone'
-        });
-      } else if (errorMsg.includes('system audio') || errorMsg.includes('speaker') || errorMsg.includes('output')) {
-        setDeviceError({
-          title: 'System Audio Not Available',
-          message: 'Unable to capture system audio. Please check that:\n• A virtual audio device (like BlackHole) is installed\n• The app has screen recording permissions (macOS)\n• System audio is properly configured'
-        });
-      } else if (errorMsg.includes('permission')) {
-        setDeviceError({
-          title: 'Permission Required',
-          message: 'Recording permissions are required. Please:\n• Grant microphone access in System Settings\n• Grant screen recording access for system audio (macOS)\n• Restart the app after granting permissions'
-        });
-      } else {
-        setDeviceError({
-          title: 'Recording Failed',
-          message: 'Unable to start recording. Please check your audio device settings and try again.'
-        });
-      }
+      setDeviceError(startHelp(errorMsg, isMac()));
     }
   }, [onRecordingStart, isStarting, isValidatingModel, selectedDevices, meetingName, isRecording]);
+
+  const FIX_LABELS: Record<StartFix, string> = {
+    license: 'Add license key',
+    micPrivacy: isMac() ? 'Open Microphone privacy' : 'Open microphone settings',
+    micChoice: 'Choose microphone',
+    systemAudioPrivacy: 'Open Screen & System Audio',
+    speechModel: 'Open Transcription',
+    restart: 'Restart Minuet',
+    retry: 'Try again',
+    report: 'Report a problem',
+  };
+
+  const runFix = (fix: StartFix) => {
+    const help = deviceError;
+    switch (fix) {
+      case 'license':
+        router.push('/settings?tab=general');
+        break;
+      case 'micChoice':
+        router.push('/settings?tab=recording');
+        break;
+      case 'speechModel':
+        router.push('/settings?tab=Transcriptionmodels');
+        break;
+      case 'micPrivacy':
+        void invoke('open_system_settings', { preferencePane: 'Privacy_Microphone' }).catch(() => undefined);
+        break;
+      case 'systemAudioPrivacy':
+        void invoke('open_system_settings', { preferencePane: 'Privacy_ScreenCapture' }).catch(() => undefined);
+        break;
+      case 'restart':
+        void relaunch();
+        break;
+      case 'retry':
+        setDeviceError(null);
+        void handleStartRecording();
+        break;
+      case 'report':
+        openReportProblem(`Recording wouldn't start. Minuet said: ${help?.reason ?? 'no reason given'}`);
+        break;
+    }
+  };
 
   const stopRecordingAction = useCallback(async () => {
     console.log('Executing stop recording...');
@@ -511,11 +538,22 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
               {deviceError.title}
             </AlertTitle>
             <AlertDescription className="text-red-700">
-              {deviceError.message.split('\n').map((line, i) => (
-                <div key={i} className={i > 0 ? 'ml-2' : ''}>
-                  {line}
-                </div>
-              ))}
+              <p>{deviceError.message}</p>
+              <p className="mt-2 break-words text-[12px] text-red-700/80">What Minuet got: {deviceError.reason}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {deviceError.fixes.map((fix, i) => (
+                  <button
+                    key={fix}
+                    type="button"
+                    onClick={() => runFix(fix)}
+                    className={i === 0
+                      ? 'rounded-full bg-red-700 px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-red-800'
+                      : 'rounded-full border border-red-300 bg-white px-3 py-1.5 text-[13px] font-semibold text-red-800 hover:bg-red-100'}
+                  >
+                    {FIX_LABELS[fix]}
+                  </button>
+                ))}
+              </div>
             </AlertDescription>
           </Alert>
         )}

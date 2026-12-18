@@ -89,6 +89,19 @@ impl Drop for StoppingGuard {
     }
 }
 
+/// A stop that failed half way could leave the flag set with no recording behind it, and every later start
+/// was then refused as "already in progress" until Minuet restarted. Clear it when nothing is actually running.
+fn clear_stale_recording_flag() {
+    if !IS_RECORDING.load(Ordering::SeqCst) || IS_RECORDING_STOPPING.load(Ordering::SeqCst) {
+        return;
+    }
+    let has_manager = RECORDING_MANAGER.lock().map(|m| m.is_some()).unwrap_or(true);
+    if !has_manager {
+        warn!("Recording flag was set with no recording running; clearing it so a new recording can start");
+        IS_RECORDING.store(false, Ordering::SeqCst);
+    }
+}
+
 /// Shared start-path finalize. Both start commands MUST call this so a new
 /// start path can't silently ship with a per-session flag left unreset (e.g.
 /// the mic-recovery budget already exhausted).
@@ -317,6 +330,8 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
 
     let engine_lifecycle_guard = super::common::acquire_engine_lifecycle_lock().await;
 
+    clear_stale_recording_flag();
+
     // Check if already recording
     let current_recording_state = IS_RECORDING.load(Ordering::SeqCst);
     info!("🔍 IS_RECORDING state check: {}", current_recording_state);
@@ -508,6 +523,8 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
     crate::license::require_plan(&app)?;
 
     let engine_lifecycle_guard = super::common::acquire_engine_lifecycle_lock().await;
+
+    clear_stale_recording_flag();
 
     // Check if already recording
     let current_recording_state = IS_RECORDING.load(Ordering::SeqCst);
@@ -735,6 +752,9 @@ pub async fn stop_recording<R: Runtime>(
         }
         Err(e) => {
             error!("❌ Failed to stop audio streams: {}", e);
+            // The manager is already gone, so nothing is recording any more; leave the flag set and every
+            // later start would be refused.
+            IS_RECORDING.store(false, Ordering::SeqCst);
             return Err(format!("Failed to stop audio streams: {}", e)); // _stopping_guard clears on return
         }
     }
