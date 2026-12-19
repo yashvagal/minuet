@@ -156,6 +156,145 @@ pub async fn generate(
     }
 }
 
+// ---------- Transcripts ----------
+
+const CF_STT_MODEL: &str = "@cf/openai/whisper-large-v3-turbo";
+const STT_TIMEOUT: Duration = Duration::from_secs(120);
+const USAGE_FILE: &str = "cloud-transcript-usage.json";
+/// Whisper large-v3-turbo costs 46.63 Neurons per audio minute (checked Dec 18, 2026). 150 minutes a day is about
+/// 7,000 of the 10,000 free daily Neurons, which leaves room for that day's notes and stays $0 on any plan.
+pub const DAILY_TRANSCRIPT_SECONDS: f64 = 150.0 * 60.0;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CloudSegment {
+    pub start: f64,
+    pub end: f64,
+    pub text: String,
+}
+
+/// Lines Whisper invents over silence or noise; dropped when the model also says it is probably not speech.
+fn likely_invented(text: &str, no_speech: f64, avg_logprob: f64, seconds: f64) -> bool {
+    if no_speech > 0.6 && avg_logprob < -0.5 {
+        return true;
+    }
+    let t = text.trim().trim_matches(|c: char| c.is_ascii_punctuation()).to_lowercase();
+    (no_speech > 0.3 || seconds < 0.5) && matches!(t.as_str(), "thank you" | "thanks for watching" | "thank you for watching" | "you" | "bye")
+}
+
+pub fn parse_segments(result: &Value) -> Vec<CloudSegment> {
+    let num = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64);
+    let list = result.get("segments").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut out: Vec<CloudSegment> = list
+        .iter()
+        .filter_map(|s| {
+            let text = s.get("text").and_then(Value::as_str)?.trim().to_string();
+            let start = num(s, "start")?;
+            let end = num(s, "end").unwrap_or(start);
+            let (no_speech, logprob) = (num(s, "no_speech_prob").unwrap_or(0.0), num(s, "avg_logprob").unwrap_or(0.0));
+            if text.is_empty() || likely_invented(&text, no_speech, logprob, end - start) {
+                return None;
+            }
+            Some(CloudSegment { start, end: end.max(start), text })
+        })
+        .collect();
+    if out.is_empty() && list.is_empty() {
+        let text = result.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string();
+        let duration = result.pointer("/transcription_info/duration").and_then(Value::as_f64).unwrap_or(0.0);
+        if !text.is_empty() && !likely_invented(&text, 0.5, 0.0, duration) {
+            out.push(CloudSegment { start: 0.0, end: duration, text });
+        }
+    }
+    out
+}
+
+/// 16 kHz mono 16-bit WAV in memory, the format the model reads without guessing.
+pub fn wav_bytes(samples: &[f32]) -> Vec<u8> {
+    let data_len = (samples.len() * 2) as u32;
+    let mut out = Vec::with_capacity(44 + data_len as usize);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data_len).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&16_000u32.to_le_bytes());
+    out.extend_from_slice(&32_000u32.to_le_bytes());
+    out.extend_from_slice(&2u16.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_len.to_le_bytes());
+    for s in samples {
+        out.extend_from_slice(&((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
+    }
+    out
+}
+
+/// Transcribes one piece of audio (16 kHz mono) on the user's Cloudflare account. Times are seconds into the piece.
+pub async fn transcribe(app_data_dir: &Path, samples: &[f32], language: Option<&str>, prompt: Option<&str>) -> Result<Vec<CloudSegment>, String> {
+    use base64::Engine as _;
+    let creds = read_creds(app_data_dir).ok_or("Connect your free Cloudflare account in Settings > Summary")?;
+    let translate = language == Some("auto-translate");
+    let mut body = json!({
+        "audio": base64::engine::general_purpose::STANDARD.encode(wav_bytes(samples)),
+        "task": if translate { "translate" } else { "transcribe" },
+    });
+    if let Some(lang) = language.filter(|l| !l.is_empty() && *l != "auto" && *l != "auto-translate") {
+        body["language"] = json!(lang);
+    }
+    if let Some(p) = prompt.map(str::trim).filter(|p| !p.is_empty()) {
+        body["initial_prompt"] = json!(p.chars().take(400).collect::<String>());
+    }
+    let r = http(STT_TIMEOUT)?
+        .post(format!("{API}/accounts/{}/ai/run/{CF_STT_MODEL}", creds.account_id))
+        .bearer_auth(&creds.token)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| if e.is_timeout() { "Cloudflare took too long to answer".to_string() } else { format!("Couldn't reach Cloudflare: {e}") })?;
+    let status = r.status().as_u16();
+    let body: Value = r.json().await.unwrap_or(Value::Null);
+    if status != 200 || body.get("success").and_then(Value::as_bool) == Some(false) {
+        return Err(cf_error(status, &body));
+    }
+    Ok(parse_segments(body.get("result").unwrap_or(&Value::Null)))
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct Usage {
+    day: String,
+    seconds: f64,
+}
+
+fn today() -> String {
+    chrono::Utc::now().format("%Y-%m-%d").to_string()
+}
+
+/// Counts audio against today's cloud transcript limit (UTC day, like Cloudflare's allowance), or says why not.
+pub fn reserve_transcript_seconds(app_data_dir: &Path, seconds: f64) -> Result<(), String> {
+    let path = app_data_dir.join(USAGE_FILE);
+    let mut usage = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Usage>(&t).ok())
+        .filter(|u| u.day == today())
+        .unwrap_or(Usage { day: today(), seconds: 0.0 });
+    check_daily_limit(usage.seconds, seconds)?;
+    usage.seconds += seconds;
+    let _ = std::fs::write(&path, serde_json::to_string(&usage).unwrap_or_default());
+    Ok(())
+}
+
+pub fn check_daily_limit(used: f64, wanted: f64) -> Result<(), String> {
+    if used + wanted <= DAILY_TRANSCRIPT_SECONDS {
+        return Ok(());
+    }
+    let left = ((DAILY_TRANSCRIPT_SECONDS - used).max(0.0) / 60.0).floor();
+    Err(format!(
+        "This recording needs {} minutes of cloud transcript and {} are left today (the free daily limit is 150). It resets at midnight UTC.",
+        (wanted / 60.0).ceil(),
+        left
+    ))
+}
+
 // ---------- Settings commands ----------
 
 #[derive(Serialize)]
@@ -260,5 +399,48 @@ mod tests {
         assert!(status_of(None).token_hint.is_none());
         let c = Creds { token: "abcdefghijklmnopqrstuvwxyz1234".into(), account_id: "0".repeat(32), account_name: Some("Yash".into()) };
         assert_eq!(status_of(Some(&c)).token_hint.as_deref(), Some("…1234"));
+    }
+
+    #[test]
+    fn reads_cloud_transcripts_and_drops_invented_lines() {
+        let result = json!({
+            "text": "Hello Priya. Thank you.",
+            "segments": [
+                { "start": 0.0, "end": 0.7, "text": " Hello Priya.", "no_speech_prob": 0.01, "avg_logprob": -0.2 },
+                { "start": 2.0, "end": 2.5, "text": " Thank you.", "no_speech_prob": 0.4, "avg_logprob": -0.3 },
+                { "start": 2.6, "end": 2.66, "text": " Thank you.", "no_speech_prob": 0.0, "avg_logprob": -0.3 },
+                { "start": 7.0, "end": 7.9, "text": " Thank you.", "no_speech_prob": 0.0, "avg_logprob": -0.2 },
+                { "start": 3.0, "end": 4.0, "text": " Static words", "no_speech_prob": 0.9, "avg_logprob": -1.2 },
+                { "start": 5.0, "end": 6.0, "text": "  ", "no_speech_prob": 0.0, "avg_logprob": 0.0 }
+            ]
+        });
+        assert_eq!(
+            parse_segments(&result),
+            vec![
+                CloudSegment { start: 0.0, end: 0.7, text: "Hello Priya.".into() },
+                CloudSegment { start: 7.0, end: 7.9, text: "Thank you.".into() },
+            ]
+        );
+        let plain = json!({ "text": "Next step, pricing by Friday.", "transcription_info": { "duration": 3.2 } });
+        assert_eq!(parse_segments(&plain), vec![CloudSegment { start: 0.0, end: 3.2, text: "Next step, pricing by Friday.".into() }]);
+        assert!(parse_segments(&json!({ "text": "Thank you." })).is_empty());
+    }
+
+    #[test]
+    fn wav_header_is_16k_mono() {
+        let wav = wav_bytes(&[0.0, 1.0, -1.0, 2.0]);
+        assert_eq!(wav.len(), 44 + 8);
+        assert_eq!(&wav[0..4], b"RIFF");
+        assert_eq!(u32::from_le_bytes(wav[24..28].try_into().unwrap()), 16_000);
+        assert_eq!(i16::from_le_bytes([wav[46], wav[47]]), 32767);
+        assert_eq!(i16::from_le_bytes([wav[50], wav[51]]), 32767, "loud samples are clipped, not wrapped");
+    }
+
+    #[test]
+    fn daily_cloud_transcript_limit() {
+        assert!(check_daily_limit(0.0, 60.0 * 60.0).is_ok());
+        assert!(check_daily_limit(100.0 * 60.0, 50.0 * 60.0).is_ok());
+        let err = check_daily_limit(120.0 * 60.0, 45.0 * 60.0).unwrap_err();
+        assert!(err.contains("45 minutes") && err.contains("30 are left"), "{err}");
     }
 }

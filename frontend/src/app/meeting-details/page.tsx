@@ -1,6 +1,6 @@
 "use client"
 import { useSidebar } from "@/components/Sidebar/SidebarProvider";
-import { useState, useEffect, useCallback, Suspense } from "react";
+import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { MeetingSummary, SummaryProcessResponse, Transcript } from "@/types";
 import PageContent from "./page-content";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -11,6 +11,7 @@ import { useConfig } from "@/contexts/ConfigContext";
 import { usePaginatedTranscripts } from "@/hooks/usePaginatedTranscripts";
 import { parseSummaryContent } from "@/lib/summary-content";
 import { clearAutoNotesPending, isAutoNotesPending, isAutoNotesRewrite } from "@/lib/autoNotes";
+import { cloudConnected, cloudTranscriptEnabled, improveTranscriptAfterMeeting, markCloudTranscriptTried } from "@/lib/cloudTranscript";
 
 interface MeetingDetailsResponse {
   id: string;
@@ -26,7 +27,7 @@ function MeetingDetailsContent() {
   const meetingId = searchParams.get('id');
   const source = searchParams.get('source'); // Check if navigated from recording
   const { setCurrentMeeting, refetchMeetings } = useSidebar();
-  const { isAutoSummary } = useConfig(); // Get auto-summary toggle state
+  const { isAutoSummary, selectedLanguage } = useConfig();
   const router = useRouter();
   const [meetingDetails, setMeetingDetails] = useState<MeetingDetailsResponse | null>(null);
   const [summaryResponse, setSummaryResponse] = useState<SummaryProcessResponse | null>(null);
@@ -37,6 +38,7 @@ function MeetingDetailsContent() {
   // Resume added to a meeting that already had notes: write them again with the new part.
   const [autoRewrite, setAutoRewrite] = useState<boolean>(false);
   const [hasCheckedAutoGen, setHasCheckedAutoGen] = useState<boolean>(false);
+  const autoGenRunningFor = useRef<string | null>(null);
 
   // Use pagination hook for efficient transcript loading
   const {
@@ -69,6 +71,9 @@ function MeetingDetailsContent() {
   // Set up auto-generation - respects DB as source of truth
   const setupAutoGeneration = useCallback(async () => {
     if (hasCheckedAutoGen) return; // Only check once
+    // The cloud transcript takes a minute or two; the page re-renders meanwhile and must not start notes early.
+    if (autoGenRunningFor.current === meetingId) return;
+    autoGenRunningFor.current = meetingId;
 
     // Notes start on their own for a meeting that was just recorded: opened straight from the recording, or
     // saved from one (tray, auto-stop, shortcut) and opened for the first time since.
@@ -76,8 +81,16 @@ function MeetingDetailsContent() {
       setHasCheckedAutoGen(true);
       return;
     }
-    setAutoRewrite(isAutoNotesRewrite(meetingId));
+    const rewrite = isAutoNotesRewrite(meetingId);
+    setAutoRewrite(rewrite);
     clearAutoNotesPending(meetingId);
+
+    // A just-recorded meeting is transcribed again on the user's Cloudflare account first, so the notes are
+    // written from the more accurate transcript. Resumed meetings keep theirs (their recording is in parts).
+    const folder = meetingDetails?.folder_path;
+    if (!rewrite && meetingId && folder && cloudTranscriptEnabled() && (await cloudConnected()) && markCloudTranscriptTried(meetingId)) {
+      if (await improveTranscriptAfterMeeting(meetingId, folder, selectedLanguage || null)) await refetch();
+    }
 
     if (!isAutoSummary) {
       console.log('Auto-summary is disabled in settings');
@@ -106,7 +119,7 @@ function MeetingDetailsContent() {
 
     setShouldAutoGenerate(true);
     setHasCheckedAutoGen(true);
-  }, [hasCheckedAutoGen, checkForGemmaModel, source, isAutoSummary, meetingId]);
+  }, [hasCheckedAutoGen, checkForGemmaModel, source, isAutoSummary, meetingId, meetingDetails?.folder_path, selectedLanguage, refetch]);
 
   // Sync meeting metadata from pagination hook to meeting details state
   useEffect(() => {

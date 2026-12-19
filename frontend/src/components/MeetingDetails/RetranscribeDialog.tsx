@@ -23,6 +23,9 @@ import { useConfig } from '@/contexts/ConfigContext';
 import { LANGUAGES } from '@/constants/languages';
 import { useTranscriptionModels, ModelOption } from '@/hooks/useTranscriptionModels';
 import Analytics from '@/lib/analytics';
+import { CLOUD_TRANSCRIPT_PROVIDER, cloudConnected } from '@/lib/cloudTranscript';
+
+const CLOUD_KEY = `${CLOUD_TRANSCRIPT_PROVIDER}:whisper-large-v3-turbo`;
 
 interface RetranscribeDialogProps {
   open: boolean;
@@ -63,6 +66,8 @@ export function RetranscribeDialog({
   const [progress, setProgress] = useState<RetranscriptionProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedLang, setSelectedLang] = useState(selectedLanguage || 'auto');
+  const [cloudReady, setCloudReady] = useState(false);
+  const [useCloud, setUseCloud] = useState(false);
 
   // Use centralized model fetching hook
   const {
@@ -92,7 +97,7 @@ export function RetranscribeDialog({
     const name = selectedModelKey.slice(colonIndex + 1);
     return availableModels.find(m => m.provider === provider && m.name === name);
   }, [selectedModelKey, availableModels]);
-  const isParakeetModel = selectedModelDetails?.provider === 'parakeet';
+  const isParakeetModel = !useCloud && selectedModelDetails?.provider === 'parakeet';
 
   useEffect(() => {
     if (isParakeetModel && selectedLang !== 'auto') {
@@ -115,6 +120,11 @@ export function RetranscribeDialog({
 
       // Fetch available models using centralized hook
       fetchModels();
+      setUseCloud(false);
+      void cloudConnected().then((connected) => {
+        setCloudReady(connected);
+        setUseCloud(connected);
+      });
     }
   }, [open, selectedLanguage, transcriptModelConfig, fetchModels]);
 
@@ -210,16 +220,16 @@ export function RetranscribeDialog({
       const languageToSend = isParakeetModel ? null : selectedLang === 'auto' ? null : selectedLang;
       await Analytics.track('enhance_transcript_started', {
         language: isParakeetModel ? 'auto' : (selectedLang === 'auto' ? 'auto' : selectedLang),
-        model_provider: selectedModelDetails?.provider || '',
-        model_name: selectedModelDetails?.name || ''
+        model_provider: useCloud ? CLOUD_TRANSCRIPT_PROVIDER : selectedModelDetails?.provider || '',
+        model_name: useCloud ? 'whisper-large-v3-turbo' : selectedModelDetails?.name || ''
       });
 
       await invoke('start_retranscription_command', {
         meetingId,
         meetingFolderPath,
         language: languageToSend,
-        model: selectedModelDetails?.name || null,
-        provider: selectedModelDetails?.provider || null,
+        model: useCloud ? null : selectedModelDetails?.name || null,
+        provider: useCloud ? CLOUD_TRANSCRIPT_PROVIDER : selectedModelDetails?.provider || null,
       });
     } catch (err: any) {
       setIsProcessing(false);
@@ -336,17 +346,27 @@ export function RetranscribeDialog({
             )
           )}
 
-          {!isProcessing && !error && availableModels.length > 0 && (
+          {!isProcessing && !error && (availableModels.length > 0 || cloudReady) && (
             <div className="space-y-3">
               <div className="flex items-center gap-2">
                 <Cpu className="h-4 w-4 text-muted-foreground" />
                 <span className="text-sm font-medium">Model</span>
               </div>
-              <Select value={selectedModelKey} onValueChange={setSelectedModelKey} disabled={loadingModels}>
+              <Select
+                value={useCloud ? CLOUD_KEY : selectedModelKey}
+                onValueChange={(value) => {
+                  setUseCloud(value === CLOUD_KEY);
+                  if (value !== CLOUD_KEY) setSelectedModelKey(value);
+                }}
+                disabled={loadingModels && !cloudReady}
+              >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder={loadingModels ? "Loading models..." : "Select model"} />
                 </SelectTrigger>
                 <SelectContent>
+                  {cloudReady && (
+                    <SelectItem value={CLOUD_KEY}>Most accurate: Whisper large on your Cloudflare account</SelectItem>
+                  )}
                   {availableModels.map((model) => (
                     <SelectItem key={`${model.provider}:${model.name}`} value={`${model.provider}:${model.name}`}>
                       {model.displayName} ({Math.round(model.size_mb)} MB)
@@ -355,7 +375,9 @@ export function RetranscribeDialog({
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">
-                Choose a transcription model
+                {useCloud
+                  ? 'Takes a minute or two for an hour. Who said what is kept. The audio goes to your Cloudflare account and is not kept there.'
+                  : 'Choose a transcription model'}
               </p>
             </div>
           )}

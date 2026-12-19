@@ -103,10 +103,14 @@ pub async fn start_retranscription<R: Runtime>(
     RETRANSCRIPTION_CANCELLED.store(false, Ordering::SeqCst);
 
     let use_parakeet = provider.as_deref() == Some("parakeet");
+    let use_cloud = provider.as_deref() == Some(crate::summary::minuet_cloud::PROVIDER);
     let result = run_retranscription(app.clone(), meeting_id.clone(), meeting_folder_path, language, model, provider).await;
 
-    // Unload the engine after the batch job (success, failure, or cancellation)
-    super::common::unload_engine_after_batch(use_parakeet).await;
+    // Unload the engine after the batch job (success, failure, or cancellation). The cloud loads none, and a
+    // recording may have started on this computer's engine meanwhile.
+    if !use_cloud {
+        super::common::unload_engine_after_batch(use_parakeet).await;
+    }
 
     // Guard will automatically clear flag on drop
     // No need for manual: RETRANSCRIPTION_IN_PROGRESS.store(false, Ordering::SeqCst);
@@ -183,6 +187,7 @@ async fn run_retranscription<R: Runtime>(
 
     // Determine which provider to use (default to whisper)
     let use_parakeet = provider.as_deref() == Some("parakeet");
+    let use_cloud = provider.as_deref() == Some(crate::summary::minuet_cloud::PROVIDER);
 
     info!(
         "Starting retranscription for meeting {} with language {:?}, model {:?}, provider {:?}",
@@ -239,8 +244,8 @@ async fn run_retranscription<R: Runtime>(
     let app_for_vad = app.clone();
     let meeting_id_for_vad = meeting_id.clone();
 
-    let speech_segments = tokio::task::spawn_blocking(move || {
-        get_speech_chunks_with_progress(
+    let (speech_segments, audio_samples) = tokio::task::spawn_blocking(move || {
+        let found = get_speech_chunks_with_progress(
             &audio_samples,
             VAD_REDEMPTION_TIME_MS,
             |vad_progress, segments_found| {
@@ -257,11 +262,12 @@ async fn run_retranscription<R: Runtime>(
                 // Return false to cancel if cancellation requested
                 !RETRANSCRIPTION_CANCELLED.load(Ordering::SeqCst)
             },
-        )
+        );
+        (found, audio_samples)
     })
     .await
-    .map_err(|e| anyhow!("VAD task panicked: {}", e))?
-    .map_err(|e| anyhow!("VAD processing failed: {}", e))?;
+    .map_err(|e| anyhow!("VAD task panicked: {}", e))?;
+    let speech_segments = speech_segments.map_err(|e| anyhow!("VAD processing failed: {}", e))?;
 
     let total_segments = speech_segments.len();
     info!("VAD detected {} speech segments (redemption_time={}ms)", total_segments, VAD_REDEMPTION_TIME_MS);
@@ -297,106 +303,112 @@ async fn run_retranscription<R: Runtime>(
         return Err(anyhow!("No speech detected in audio file"));
     }
 
-    emit_progress(&app, &meeting_id, "transcribing", 25, "Loading transcription engine...");
-
-    // Initialize the appropriate engine once (not per-segment)
-    let whisper_engine = if !use_parakeet {
-        Some(get_or_init_whisper(&app, model.as_deref()).await?)
-    } else {
-        None
-    };
-    let parakeet_engine = if use_parakeet {
-        Some(get_or_init_parakeet(&app, model.as_deref()).await?)
-    } else {
-        None
-    };
-
-    // Split very long segments at silence boundaries for better transcription quality.
-    // Hard cuts at arbitrary sample positions lose words at boundaries. Instead, scan
-    // for the lowest-energy window near the target split point and cut there.
-    const MAX_SEGMENT_SAMPLES: usize = 25 * 16000; // 25 seconds at 16kHz
-
-    let mut processable_segments: Vec<crate::audio::vad::SpeechSegment> = Vec::new();
-    for segment in &speech_segments {
-        if segment.samples.len() > MAX_SEGMENT_SAMPLES {
-            debug!(
-                "Splitting large segment ({:.0}ms, {} samples) at silence boundaries",
-                segment.end_timestamp_ms - segment.start_timestamp_ms,
-                segment.samples.len()
-            );
-
-            let sub_segments = split_segment_at_silence(segment, MAX_SEGMENT_SAMPLES);
-            debug!("Split into {} sub-segments", sub_segments.len());
-            processable_segments.extend(sub_segments);
-        } else {
-            processable_segments.push(segment.clone());
-        }
-    }
-
-    let processable_count = processable_segments.len();
-    info!("Processing {} segments (after splitting)", processable_count);
-
-    // Process each speech segment with progress updates
     let mut all_transcripts: Vec<(String, f64, f64)> = Vec::new(); // (text, start_ms, end_ms)
     let mut total_confidence = 0.0f32;
+    if use_cloud {
+        all_transcripts = transcribe_in_cloud(&app, &meeting_id, &speech_segments, audio_samples, language.as_deref()).await?;
+        total_confidence = all_transcripts.len() as f32;
+    } else {
+        drop(audio_samples);
+        emit_progress(&app, &meeting_id, "transcribing", 25, "Loading transcription engine...");
 
-    for (i, segment) in processable_segments.iter().enumerate() {
-        // Check for cancellation before each segment
-        if RETRANSCRIPTION_CANCELLED.load(Ordering::SeqCst) {
-            return Err(anyhow!("Retranscription cancelled"));
-        }
-
-        // Calculate progress (25% to 80% range for transcription)
-        let progress = 25 + ((i as f32 / processable_count as f32) * 55.0) as u32;
-        let segment_duration_sec = (segment.end_timestamp_ms - segment.start_timestamp_ms) / 1000.0;
-        emit_progress(
-            &app,
-            &meeting_id,
-            "transcribing",
-            progress,
-            &format!(
-                "Transcribing segment {} of {} ({:.1}s)...",
-                i + 1,
-                processable_count,
-                segment_duration_sec
-            ),
-        );
-
-        // Skip very short segments (< 100ms of audio = 1600 samples at 16kHz)
-        if segment.samples.len() < 1600 {
-            debug!("Skipping short segment {} with {} samples", i, segment.samples.len());
-            continue;
-        }
-
-        // Transcribe this segment
-        let (text, conf) = if use_parakeet {
-            let engine = parakeet_engine.as_ref().unwrap();
-            let text = engine
-                .transcribe_audio(segment.samples.clone())
-                .await
-                .map_err(|e| anyhow!("Parakeet transcription failed on segment {}: {}", i, e))?;
-            (text, 0.9f32)
+        // Initialize the appropriate engine once (not per-segment)
+        let whisper_engine = if !use_parakeet {
+            Some(get_or_init_whisper(&app, model.as_deref()).await?)
         } else {
-            let engine = whisper_engine.as_ref().unwrap();
-            let (text, conf, _) = engine
-                .transcribe_audio_with_confidence(segment.samples.clone(), language.clone())
-                .await
-                .map_err(|e| anyhow!("Whisper transcription failed on segment {}: {}", i, e))?;
-            (text, conf)
+            None
+        };
+        let parakeet_engine = if use_parakeet {
+            Some(get_or_init_parakeet(&app, model.as_deref()).await?)
+        } else {
+            None
         };
 
-        // Skip empty transcripts
-        let trimmed = text.trim();
-        if !trimmed.is_empty() {
-            debug!(
-                "Segment {}/{}: {:.1}s, conf={:.2}, text='{}'",
-                i + 1, processable_count, segment_duration_sec, conf,
-                if trimmed.len() > 80 { let mut end = 80; while !trimmed.is_char_boundary(end) { end -= 1; } &trimmed[..end] } else { trimmed }
+        // Split very long segments at silence boundaries for better transcription quality.
+        // Hard cuts at arbitrary sample positions lose words at boundaries. Instead, scan
+        // for the lowest-energy window near the target split point and cut there.
+        const MAX_SEGMENT_SAMPLES: usize = 25 * 16000; // 25 seconds at 16kHz
+
+        let mut processable_segments: Vec<crate::audio::vad::SpeechSegment> = Vec::new();
+        for segment in &speech_segments {
+            if segment.samples.len() > MAX_SEGMENT_SAMPLES {
+                debug!(
+                    "Splitting large segment ({:.0}ms, {} samples) at silence boundaries",
+                    segment.end_timestamp_ms - segment.start_timestamp_ms,
+                    segment.samples.len()
+                );
+
+                let sub_segments = split_segment_at_silence(segment, MAX_SEGMENT_SAMPLES);
+                debug!("Split into {} sub-segments", sub_segments.len());
+                processable_segments.extend(sub_segments);
+            } else {
+                processable_segments.push(segment.clone());
+            }
+        }
+
+        let processable_count = processable_segments.len();
+        info!("Processing {} segments (after splitting)", processable_count);
+
+        // Process each speech segment with progress updates
+
+        for (i, segment) in processable_segments.iter().enumerate() {
+            // Check for cancellation before each segment
+            if RETRANSCRIPTION_CANCELLED.load(Ordering::SeqCst) {
+                return Err(anyhow!("Retranscription cancelled"));
+            }
+
+            // Calculate progress (25% to 80% range for transcription)
+            let progress = 25 + ((i as f32 / processable_count as f32) * 55.0) as u32;
+            let segment_duration_sec = (segment.end_timestamp_ms - segment.start_timestamp_ms) / 1000.0;
+            emit_progress(
+                &app,
+                &meeting_id,
+                "transcribing",
+                progress,
+                &format!(
+                    "Transcribing segment {} of {} ({:.1}s)...",
+                    i + 1,
+                    processable_count,
+                    segment_duration_sec
+                ),
             );
-            all_transcripts.push((text, segment.start_timestamp_ms, segment.end_timestamp_ms));
-            total_confidence += conf;
-        } else {
-            debug!("Segment {}/{}: {:.1}s — empty transcription", i + 1, processable_count, segment_duration_sec);
+
+            // Skip very short segments (< 100ms of audio = 1600 samples at 16kHz)
+            if segment.samples.len() < 1600 {
+                debug!("Skipping short segment {} with {} samples", i, segment.samples.len());
+                continue;
+            }
+
+            // Transcribe this segment
+            let (text, conf) = if use_parakeet {
+                let engine = parakeet_engine.as_ref().unwrap();
+                let text = engine
+                    .transcribe_audio(segment.samples.clone())
+                    .await
+                    .map_err(|e| anyhow!("Parakeet transcription failed on segment {}: {}", i, e))?;
+                (text, 0.9f32)
+            } else {
+                let engine = whisper_engine.as_ref().unwrap();
+                let (text, conf, _) = engine
+                    .transcribe_audio_with_confidence(segment.samples.clone(), language.clone())
+                    .await
+                    .map_err(|e| anyhow!("Whisper transcription failed on segment {}: {}", i, e))?;
+                (text, conf)
+            };
+
+            // Skip empty transcripts
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                debug!(
+                    "Segment {}/{}: {:.1}s, conf={:.2}, text='{}'",
+                    i + 1, processable_count, segment_duration_sec, conf,
+                    if trimmed.len() > 80 { let mut end = 80; while !trimmed.is_char_boundary(end) { end -= 1; } &trimmed[..end] } else { trimmed }
+                );
+                all_transcripts.push((text, segment.start_timestamp_ms, segment.end_timestamp_ms));
+                total_confidence += conf;
+            } else {
+                debug!("Segment {}/{}: {:.1}s — empty transcription", i + 1, processable_count, segment_duration_sec);
+            }
         }
     }
 
@@ -408,8 +420,8 @@ async fn run_retranscription<R: Runtime>(
     };
 
     info!(
-        "Transcription complete: {} segments transcribed out of {}, avg confidence: {:.2}",
-        transcribed_count, processable_count, avg_confidence
+        "Transcription complete: {} segments transcribed, avg confidence: {:.2}",
+        transcribed_count, avg_confidence
     );
 
     // Check for cancellation
@@ -420,7 +432,7 @@ async fn run_retranscription<R: Runtime>(
     emit_progress(&app, &meeting_id, "saving", 80, "Saving transcripts...");
 
     // Create transcript segments with proper timestamps from VAD
-    let segments = create_transcript_segments(&all_transcripts);
+    let mut segments = create_transcript_segments(&all_transcripts);
 
     // Save to database
     let app_state = app
@@ -434,16 +446,38 @@ async fn run_retranscription<R: Runtime>(
         .await
         .map_err(|e| anyhow!("Failed to start transaction: {}", e))?;
 
-    sqlx::query("DELETE FROM transcripts WHERE meeting_id = ?")
+    // Lines from a resumed recording sit after this file's audio, so they stay. The new lines keep the voices
+    // (Me, Them, Speaker 2, names) of the old lines they overlap, since the saved file has both sides mixed.
+    let keep_from = duration_seconds + 0.5;
+    let old_lines: Vec<(Option<f64>, Option<f64>, Option<String>, String)> = sqlx::query_as(
+        "SELECT audio_start_time, audio_end_time, speaker, timestamp FROM transcripts
+         WHERE meeting_id = ? AND (audio_start_time IS NULL OR audio_start_time < ?) ORDER BY audio_start_time",
+    )
+    .bind(&meeting_id)
+    .bind(keep_from)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| anyhow!("Failed to read existing transcripts: {}", e))?;
+    let old_spans: Vec<OldLine> = old_lines
+        .into_iter()
+        .filter_map(|(start, end, speaker, timestamp)| {
+            let start = start?;
+            Some(OldLine { start, end: end.unwrap_or(start).max(start), speaker, timestamp })
+        })
+        .collect();
+    carry_over_voices(&mut segments, &old_spans);
+
+    sqlx::query("DELETE FROM transcripts WHERE meeting_id = ? AND (audio_start_time IS NULL OR audio_start_time < ?)")
         .bind(&meeting_id)
+        .bind(keep_from)
         .execute(&mut *tx)
         .await
         .map_err(|e| anyhow!("Failed to delete existing transcripts: {}", e))?;
 
     for segment in &segments {
         sqlx::query(
-            "INSERT INTO transcripts (id, meeting_id, transcript, timestamp, audio_start_time, audio_end_time, duration)
-             VALUES (?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO transcripts (id, meeting_id, transcript, timestamp, audio_start_time, audio_end_time, duration, speaker)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
         )
         .bind(&segment.id)
         .bind(&meeting_id)
@@ -452,6 +486,7 @@ async fn run_retranscription<R: Runtime>(
         .bind(segment.audio_start_time)
         .bind(segment.audio_end_time)
         .bind(segment.duration)
+        .bind(segment.speaker.as_deref())
         .execute(&mut *tx)
         .await
         .map_err(|e| anyhow!("Failed to insert transcript: {}", e))?;
@@ -497,6 +532,213 @@ async fn run_retranscription<R: Runtime>(
         duration_seconds,
         language,
     })
+}
+
+/// A line of the transcript being replaced: when it was said and by whom.
+struct OldLine {
+    start: f64,
+    end: f64,
+    speaker: Option<String>,
+    timestamp: String,
+}
+
+/// Gives each new line the voice and clock time of the old line it overlaps most (old lines sorted by start).
+fn carry_over_voices(segments: &mut [crate::api::TranscriptSegment], old: &[OldLine]) {
+    if old.is_empty() {
+        return;
+    }
+    let mut first = 0;
+    for seg in segments.iter_mut() {
+        let (Some(start), Some(end)) = (seg.audio_start_time, seg.audio_end_time) else { continue };
+        while first < old.len() && old[first].end < start - 30.0 {
+            first += 1;
+        }
+        // Overlap in seconds; negative is the gap to a line that doesn't overlap, so the nearest one wins then.
+        let best = old[first..]
+            .iter()
+            .take_while(|l| l.start <= end + 2.0)
+            .map(|l| (end.min(l.end) - start.max(l.start), l))
+            .filter(|(score, _)| *score > -2.0)
+            .max_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, line)) = best {
+            seg.speaker = line.speaker.clone();
+            seg.timestamp = line.timestamp.clone();
+        }
+    }
+}
+
+/// Groups speech into pieces of up to `max_ms` for the cloud, splitting where the pause is longest; returns
+/// (start_ms, end_ms) of each piece, padded a little so no word is cut at the edges.
+fn cloud_pieces(speech: &[(f64, f64)], max_ms: f64, gap_ms: f64, total_ms: f64) -> Vec<(f64, f64)> {
+    const PAD_MS: f64 = 200.0;
+    let mut pieces: Vec<(f64, f64)> = Vec::new();
+    for &(start, end) in speech {
+        match pieces.last_mut() {
+            Some(last) if start - last.1 <= gap_ms && end - last.0 <= max_ms => last.1 = end,
+            _ => pieces.push((start, end)),
+        }
+    }
+    pieces.into_iter().map(|(s, e)| ((s - PAD_MS).max(0.0), (e + PAD_MS).min(total_ms))).collect()
+}
+
+/// Whisper sometimes writes a line over a pause inside a piece ("Thank you."); lines that touch no detected speech
+/// (half a second of slack) are dropped. `speech` is sorted by start.
+fn overlaps_speech(speech: &[(f64, f64)], start_ms: f64, end_ms: f64) -> bool {
+    const SLACK_MS: f64 = 500.0;
+    let i = speech.partition_point(|&(_, e)| e + SLACK_MS < start_ms);
+    speech.get(i).map(|&(s, _)| s - SLACK_MS <= end_ms).unwrap_or(false)
+}
+
+/// Words that help Whisper spell this meeting's names: the title, the invite's people and the user's dictionary.
+async fn cloud_prompt<R: Runtime>(app: &AppHandle<R>, meeting_id: &str) -> Option<String> {
+    let mut parts = Vec::new();
+    if let Some(state) = app.try_state::<AppState>() {
+        let title: Option<(String,)> = sqlx::query_as("SELECT title FROM meetings WHERE id = ?")
+            .bind(meeting_id)
+            .fetch_optional(state.db_manager.pool())
+            .await
+            .ok()
+            .flatten();
+        if let Some((t,)) = title.filter(|(t,)| !crate::summary::service::is_placeholder_title(t)) {
+            parts.push(format!("Meeting: {}.", t.trim()));
+        }
+    }
+    let terms = crate::parakeet_engine::vocabulary::current_terms();
+    if !terms.is_empty() {
+        parts.push(format!("Names and terms: {}.", terms.into_iter().take(40).collect::<Vec<_>>().join(", ")));
+    }
+    (!parts.is_empty()).then(|| parts.join(" "))
+}
+
+/// The recording through Whisper large-v3-turbo on the user's own Cloudflare account, a few pieces at a time.
+async fn transcribe_in_cloud<R: Runtime>(
+    app: &AppHandle<R>,
+    meeting_id: &str,
+    speech: &[crate::audio::vad::SpeechSegment],
+    samples: Vec<f32>,
+    language: Option<&str>,
+) -> Result<Vec<(String, f64, f64)>> {
+    use futures_util::stream::{self, StreamExt, TryStreamExt};
+    use crate::summary::minuet_cloud;
+
+    const MAX_PIECE_MS: f64 = 60_000.0;
+    const MAX_GAP_MS: f64 = 8_000.0;
+    const AT_ONCE: usize = 3;
+
+    let dir = app.path().app_data_dir().map_err(|e| anyhow!("{}", e))?;
+    if !minuet_cloud::is_connected(&dir) {
+        return Err(anyhow!("Connect your free Cloudflare account in Settings > Summary to use the cloud transcript"));
+    }
+    let total_ms = samples.len() as f64 / 16.0;
+    let mut spans: Vec<(f64, f64)> = Vec::new();
+    for seg in speech {
+        if seg.end_timestamp_ms - seg.start_timestamp_ms > MAX_PIECE_MS - 1_000.0 {
+            for sub in split_segment_at_silence(seg, ((MAX_PIECE_MS - 1_000.0) / 1000.0 * 16_000.0) as usize) {
+                spans.push((sub.start_timestamp_ms, sub.end_timestamp_ms));
+            }
+        } else {
+            spans.push((seg.start_timestamp_ms, seg.end_timestamp_ms));
+        }
+    }
+    let pieces = cloud_pieces(&spans, MAX_PIECE_MS, MAX_GAP_MS, total_ms);
+    let seconds: f64 = pieces.iter().map(|(s, e)| (e - s) / 1000.0).sum();
+    minuet_cloud::reserve_transcript_seconds(&dir, seconds).map_err(|e| anyhow!(e))?;
+
+    let prompt = cloud_prompt(app, meeting_id).await;
+    let samples = Arc::new(samples);
+    let spans = &spans;
+    let count = pieces.len();
+    let done = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    emit_progress(app, meeting_id, "transcribing", 25, &format!("Sending {} minutes of speech to your Cloudflare account...", (seconds / 60.0).ceil()));
+
+    let results: Vec<Vec<(String, f64, f64)>> = stream::iter(pieces.into_iter())
+        .map(|(start_ms, end_ms)| {
+            let samples = samples.clone();
+            let dir = dir.clone();
+            let prompt = prompt.clone();
+            let done = done.clone();
+            async move {
+                if RETRANSCRIPTION_CANCELLED.load(Ordering::SeqCst) {
+                    return Err(anyhow!("Retranscription cancelled"));
+                }
+                let from = ((start_ms * 16.0) as usize).min(samples.len());
+                let to = ((end_ms * 16.0) as usize).clamp(from, samples.len());
+                let mut attempt = 0;
+                let found = loop {
+                    match minuet_cloud::transcribe(&dir, &samples[from..to], language, prompt.as_deref()).await {
+                        Ok(found) => break found,
+                        Err(e) if attempt < 2 && !e.contains("allowance") && !e.contains("key") => {
+                            attempt += 1;
+                            warn!("Cloud transcript piece at {:.0}s failed ({}), trying again", start_ms / 1000.0, e);
+                            tokio::time::sleep(std::time::Duration::from_secs(2 * attempt)).await;
+                        }
+                        Err(e) => return Err(anyhow!(e)),
+                    }
+                };
+                let n = done.fetch_add(1, Ordering::SeqCst) + 1;
+                emit_progress(
+                    app,
+                    meeting_id,
+                    "transcribing",
+                    25 + ((n as f32 / count.max(1) as f32) * 55.0) as u32,
+                    &format!("Transcribing in the cloud: piece {} of {}", n, count),
+                );
+                Ok(found
+                    .into_iter()
+                    .map(|s| (s.text, start_ms + s.start * 1000.0, (start_ms + s.end * 1000.0).min(end_ms)))
+                    .filter(|(_, s, e)| overlaps_speech(spans, *s, *e))
+                    .collect::<Vec<_>>())
+            }
+        })
+        .buffered(AT_ONCE)
+        .try_collect()
+        .await?;
+
+    let lines: Vec<(String, f64, f64)> = results.into_iter().flatten().collect();
+    if lines.is_empty() {
+        return Err(anyhow!("The cloud transcript came back empty, so the current transcript was kept"));
+    }
+    info!("Cloud transcript: {} lines from {} pieces ({:.0}s of audio)", lines.len(), count, seconds);
+    Ok(lines)
+}
+
+/// Number of recordings in a meeting folder; meetings continued with Record more can have more than one.
+fn audio_file_count(folder: &Path) -> usize {
+    std::fs::read_dir(folder)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|e| {
+                    e.path()
+                        .extension()
+                        .map(|x| AUDIO_EXTENSIONS.contains(&x.to_string_lossy().to_lowercase().as_str()))
+                        .unwrap_or(false)
+                })
+                .count()
+        })
+        .unwrap_or(0)
+}
+
+/// After a meeting is saved: transcribe it again on the user's Cloudflare account before the notes are written,
+/// and wait for it. Errors leave the meeting's transcript as it was.
+#[tauri::command]
+pub async fn cloud_transcript_after_meeting<R: Runtime>(
+    app: AppHandle<R>,
+    meeting_id: String,
+    meeting_folder_path: String,
+    language: Option<String>,
+) -> Result<RetranscriptionResult, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    if !crate::summary::minuet_cloud::is_connected(&dir) {
+        return Err("Cloudflare isn't connected".into());
+    }
+    if audio_file_count(Path::new(&meeting_folder_path)) != 1 {
+        return Err("This meeting has more than one recording, so its transcript was kept".into());
+    }
+    let language = language.filter(|l| !l.is_empty() && l != "auto");
+    start_retranscription(app, meeting_id, meeting_folder_path, language, None, Some(crate::summary::minuet_cloud::PROVIDER.to_string()))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Emit progress event
@@ -1050,5 +1292,47 @@ mod tests {
         assert_eq!(metadata["summary_language"], "fr");
         assert_eq!(metadata["custom_field"], "preserve me");
         assert!(metadata.get("detected_summary_language").is_none());
+    }
+
+    fn line(start: f64, end: f64, speaker: &str) -> OldLine {
+        OldLine { start, end, speaker: Some(speaker.to_string()), timestamp: format!("t{start}") }
+    }
+
+    fn seg(start: f64, end: f64) -> crate::api::TranscriptSegment {
+        crate::api::TranscriptSegment {
+            id: "x".into(),
+            text: "hi".into(),
+            timestamp: "now".into(),
+            audio_start_time: Some(start),
+            audio_end_time: Some(end),
+            duration: Some(end - start),
+            speaker: None,
+        }
+    }
+
+    #[test]
+    fn new_lines_keep_the_voices_they_overlap() {
+        let old = vec![line(0.0, 4.0, "mic"), line(4.5, 9.0, "system:1"), line(30.0, 34.0, "system:2")];
+        let mut new = vec![seg(0.2, 3.0), seg(3.5, 8.0), seg(9.5, 10.0), seg(20.0, 22.0)];
+        carry_over_voices(&mut new, &old);
+        assert_eq!(new[0].speaker.as_deref(), Some("mic"));
+        assert_eq!(new[1].speaker.as_deref(), Some("system:1"));
+        assert_eq!(new[2].speaker.as_deref(), Some("system:1"), "nearest line within two seconds");
+        assert_eq!(new[3].speaker, None, "nothing close by");
+        assert_eq!(new[0].timestamp, "t0");
+    }
+
+    #[test]
+    fn speech_is_grouped_into_minute_pieces() {
+        let speech = vec![(1_000.0, 5_000.0), (7_000.0, 20_000.0), (40_000.0, 50_000.0), (52_000.0, 95_000.0), (96_000.0, 110_000.0)];
+        let pieces = cloud_pieces(&speech, 60_000.0, 8_000.0, 120_000.0);
+        // A long pause starts a new piece, and so does a piece that would pass a minute.
+        assert_eq!(pieces, vec![(800.0, 20_200.0), (39_800.0, 95_200.0), (95_800.0, 110_200.0)]);
+        assert!(cloud_pieces(&[], 60_000.0, 8_000.0, 1_000.0).is_empty());
+        assert!(overlaps_speech(&speech, 4_000.0, 6_000.0));
+        assert!(overlaps_speech(&speech, 20_300.0, 21_000.0), "within half a second");
+        assert!(!overlaps_speech(&speech, 30_000.0, 31_000.0), "a pause");
+        assert!(!overlaps_speech(&speech, 115_000.0, 116_000.0));
+        assert_eq!(cloud_pieces(&[(0.0, 900.0)], 60_000.0, 8_000.0, 1_000.0), vec![(0.0, 1_000.0)]);
     }
 }

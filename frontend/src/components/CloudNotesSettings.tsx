@@ -6,7 +6,9 @@ import { toast } from 'sonner';
 import { CheckCircle2, ExternalLink, Loader2 } from 'lucide-react';
 
 import { Input } from '@/components/ui/input';
-import { SettingsCard, primaryButtonClass, secondaryButtonClass } from '@/components/settings/SettingsUI';
+import { SettingRow, SettingsCard, primaryButtonClass, secondaryButtonClass } from '@/components/settings/SettingsUI';
+import { Switch } from '@/components/ui/switch';
+import { cloudTranscriptEnabled, setCloudTranscriptEnabled } from '@/lib/cloudTranscript';
 import { openExternal } from '@/components/workspace/CalendarConnect';
 
 type Status = { connected: boolean; account_name: string | null; token_hint: string | null };
@@ -69,6 +71,7 @@ export function CloudNotesSettings() {
   const [accountId, setAccountId] = useState('');
   const [showAccount, setShowAccount] = useState(false);
   const [busy, setBusy] = useState<'connect' | 'switch' | 'disconnect' | null>(null);
+  const [betterTranscript, setBetterTranscript] = useState(true);
 
   const refresh = async () => {
     try {
@@ -81,6 +84,7 @@ export function CloudNotesSettings() {
 
   useEffect(() => {
     void refresh();
+    setBetterTranscript(cloudTranscriptEnabled());
   }, []);
 
   const connect = async () => {
@@ -156,6 +160,20 @@ export function CloudNotesSettings() {
               Disconnect
             </button>
           </div>
+          <SettingRow
+            title="Make each transcript more accurate after the meeting"
+            description="When a recording ends, your Cloudflare account listens to it again with a larger speech model (Whisper large-v3-turbo) and the notes are written from that. It catches names and numbers this computer misses and takes a minute or two. The audio is sent to your account and not kept there; up to 150 minutes a day, which stays inside the free allowance."
+            control={
+              <Switch
+                checked={betterTranscript}
+                onCheckedChange={(on) => {
+                  setBetterTranscript(on);
+                  setCloudTranscriptEnabled(on);
+                }}
+                aria-label="Make each transcript more accurate after the meeting"
+              />
+            }
+          />
           <p className="text-xs leading-5 text-gray-500">
             Ask, recipes and agents use this account too (you can change that in Settings &gt; Privacy). Dictation polish
             stays on this computer unless you allow it in Settings &gt; Dictation. If Cloudflare is ever unavailable or
@@ -224,8 +242,9 @@ export function CloudNotesSettings() {
           )}
         </form>
         <p className="text-xs leading-5 text-gray-500">
-          The token is stored encrypted on this computer and only used to write your notes. Meeting text goes to Cloudflare
-          while the notes are written; keep notes on this computer for anything confidential or patient-related.
+          The token is stored encrypted on this computer and only used for your notes and transcripts. Meeting text (and,
+          with the more accurate transcript on, the recording) goes to your Cloudflare account while it is worked on and
+          isn&apos;t kept there; keep notes on this computer for anything confidential or patient-related.
         </p>
       </div>
     </SettingsCard>
