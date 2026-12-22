@@ -65,7 +65,7 @@ export function PlanSettings() {
   if (status.plan === 'active') {
     const until = status.expires_at ? new Date(status.expires_at).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' }) : null;
     return (
-      <SettingsCard title="Your plan" description="Minuet, paid through Polar for StudiUp, LLC.">
+      <SettingsCard title="Your plan">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="flex items-center gap-2 text-sm text-ink">
             <CheckCircle2 className="h-4 w-4 text-moss" aria-hidden="true" />
