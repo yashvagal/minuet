@@ -4,21 +4,39 @@
 //! The page is a static file (public/dictation-overlay.html). Rust drives it with
 //! eval(), so the window needs no Tauri permissions.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Manager, PhysicalPosition, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+/// The pill's window closes after this long unused, so an idle Minuet doesn't hold a hidden webview.
+const CLOSE_AFTER_IDLE: Duration = Duration::from_secs(10 * 60);
+/// What the pill should show, for a window that is still opening.
+static WANTED: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
+/// Goes up each time the pill shows, so a pending close knows it was used again.
+static SHOWN: AtomicU64 = AtomicU64::new(0);
 
 pub const LABEL: &str = "dictation-overlay";
 const WIDTH: f64 = 240.0;
 const HEIGHT: f64 = 56.0;
 const BOTTOM_MARGIN: f64 = 96.0;
 
-/// Creates the hidden overlay window if it does not exist yet. Call this from setup
-/// or an async command, not from a synchronous handler on the main thread.
-pub fn ensure<R: Runtime>(app: &AppHandle<R>) {
+/// Creates the hidden overlay window if it does not exist yet. Call this from an async task, not from a
+/// synchronous handler on the main thread. Once its page loads it shows whatever the pill was asked to show.
+fn ensure<R: Runtime>(app: &AppHandle<R>) {
     if app.get_webview_window(LABEL).is_some() {
         return;
     }
     let built = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("dictation-overlay.html".into()))
+        .on_page_load(|window, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                let (state, message) = WANTED.lock().map(|w| w.clone()).unwrap_or_default();
+                if !state.is_empty() && state != "hidden" {
+                    let app = window.app_handle().clone();
+                    set(&app, &state, &message);
+                }
+            }
+        })
         .title("Minuet dictation")
         .inner_size(WIDTH, HEIGHT)
         .resizable(false)
@@ -60,7 +78,16 @@ fn place<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
 
 /// state: "listening" | "transcribing" | "error" | "hidden"
 pub fn set<R: Runtime>(app: &AppHandle<R>, state: &str, message: &str) {
-    let Some(window) = app.get_webview_window(LABEL) else { return };
+    if let Ok(mut wanted) = WANTED.lock() {
+        *wanted = (state.to_string(), message.to_string());
+    }
+    let Some(window) = app.get_webview_window(LABEL) else {
+        if state != "hidden" {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move { ensure(&app) });
+        }
+        return;
+    };
     let js = format!(
         "window.minuetDictation && window.minuetDictation.set({}, {});",
         serde_json::to_string(state).unwrap_or_else(|_| "\"hidden\"".into()),
@@ -69,7 +96,18 @@ pub fn set<R: Runtime>(app: &AppHandle<R>, state: &str, message: &str) {
     let _ = window.eval(js);
     if state == "hidden" {
         let _ = window.hide();
+        let shown = SHOWN.load(Ordering::SeqCst);
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(CLOSE_AFTER_IDLE).await;
+            if SHOWN.load(Ordering::SeqCst) == shown {
+                if let Some(window) = app.get_webview_window(LABEL) {
+                    let _ = window.destroy();
+                }
+            }
+        });
     } else {
+        SHOWN.fetch_add(1, Ordering::SeqCst);
         place(app, &window);
         let _ = window.show();
     }

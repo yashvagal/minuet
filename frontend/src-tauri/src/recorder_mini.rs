@@ -122,7 +122,25 @@ pub async fn recorder_mini_hide<R: Runtime>(app: AppHandle<R>) -> Result<(), Str
         let _ = window.eval("window.minuetMini && window.minuetMini.stop();");
         let _ = window.hide();
     }
+    close_when_not_recording(&app);
     Ok(())
+}
+
+/// Outside a recording the timer's window closes, so its webview gives its memory back; the next recording
+/// opens it again.
+fn close_when_not_recording<R: Runtime>(app: &AppHandle<R>) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        if crate::audio::recording_commands::is_recording_now() {
+            return;
+        }
+        if let Some(window) = app.get_webview_window(LABEL) {
+            if !window.is_visible().unwrap_or(false) {
+                let _ = window.destroy();
+            }
+        }
+    });
 }
 
 /// Where the cursor grabbed the timer, relative to its top-left corner, while a drag is going on.
@@ -200,6 +218,7 @@ pub async fn recorder_mini_action<R: Runtime>(app: AppHandle<R>, action: String)
             if let Some(window) = app.get_webview_window(LABEL) {
                 let _ = window.hide();
             }
+            close_when_not_recording(&app);
         }
         "open" => crate::tray::focus_main_window(&app),
         "snapshot" => snapshot(&app).await?,

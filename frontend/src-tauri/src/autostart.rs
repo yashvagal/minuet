@@ -29,6 +29,15 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) {
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.hide();
         }
+        // Once the page has loaded, a window that stayed in the tray keeps its memory low.
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+            let hidden = app.get_webview_window("main").map(|w| !w.is_visible().unwrap_or(true)).unwrap_or(false);
+            if hidden {
+                crate::webview_memory::set_low(&app, true);
+            }
+        });
     }
     // Development builds never register themselves to start at login. The Store copy's startup task is on
     // from its manifest (Windows switches it on after the first launch), so there's nothing to write.

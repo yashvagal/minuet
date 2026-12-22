@@ -59,6 +59,8 @@ pub mod import_meetings;
 pub mod report;
 pub mod rondo_tap;
 pub mod window_dock;
+mod webview_memory;
+mod memory_usage;
 pub mod meeting_speakers;
 pub mod meeting_end;
 pub mod recorder_shortcut;
@@ -654,8 +656,7 @@ pub fn run() {
             recorder_shortcut::init(_app.handle());
             audio::common::spawn_speech_model_idle_unloader();
 
-            // Meeting-coming-up card (hidden until a calendar meeting is near)
-            meeting_popup::ensure(_app.handle());
+            // Meeting-coming-up card: its window opens only while a card shows.
 
             // Start with Windows in the tray (on by default once); login launches stay hidden
             autostart::init(_app.handle());
@@ -672,7 +673,13 @@ pub fn run() {
                         log::error!("Failed to hide main window on close request: {}", e);
                     } else {
                         log::info!("Main window hidden to tray on close request");
+                        webview_memory::set_low(window.app_handle(), true);
                     }
+                }
+            }
+            if let tauri::WindowEvent::Focused(true) = event {
+                if window.label() == "main" {
+                    webview_memory::set_low(window.app_handle(), false);
                 }
             }
         })
@@ -1000,6 +1007,11 @@ pub fn run() {
             // Retranscription commands
             audio::retranscription::start_retranscription_command,
             audio::retranscription::cloud_transcript_after_meeting,
+            audio::retranscription::meeting_transcribed_in_cloud,
+            meeting_popup::meeting_popup_current,
+            memory_usage::memory_usage,
+            summary::minuet_cloud::cloud_transcript_setting,
+            summary::minuet_cloud::set_cloud_transcript_setting,
             audio::retranscription::cancel_retranscription_command,
             audio::retranscription::is_retranscription_in_progress_command,
             // Import audio commands

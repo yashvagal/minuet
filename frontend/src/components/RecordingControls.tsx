@@ -315,6 +315,11 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
           }
         });
 
+        // The live cloud transcript moved to this computer (offline, daily limit): say so once, keep recording.
+        const transcriptionNoticeUnsubscribe = await listen<{ title: string; message: string }>('transcription-notice', (event) => {
+          toast.info(event.payload.title, { description: event.payload.message, duration: 10000 });
+        });
+
         // Transcription error listener - handles structured error objects with actionable flag
         const transcriptionErrorUnsubscribe = await listen<TranscriptionErrorPayload>('transcription-error', (event) => {
           console.log('transcription-error event received:', event);
@@ -353,6 +358,7 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
         unsubscribes = [
           transcriptErrorUnsubscribe,
           transcriptionErrorUnsubscribe,
+          transcriptionNoticeUnsubscribe,
           speechDetectedUnsubscribe
         ];
         console.log('Recording event listeners set up successfully');

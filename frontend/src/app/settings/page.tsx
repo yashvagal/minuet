@@ -4,6 +4,7 @@ import { StartWithWindows } from '@/components/StartWithWindows';
 import { ImportMeetings } from '@/components/ImportMeetings';
 import { PlanSettings } from '@/components/PlanSettings';
 import { AppearanceSettings } from '@/components/AppearanceSettings';
+import { MemorySettings } from '@/components/MemorySettings';
 import { UpdateSettings } from '@/components/UpdateSettings';
 import { SpeakerNamesSettings } from '@/components/SpeakerNamesSettings';
 import { SlideCatcherSettings } from '@/components/SlideCatcherSettings';
@@ -168,6 +169,7 @@ export default function SettingsPage() {
                 <StartWithWindows />
                 <ImportMeetings />
                 <PreferenceSettings />
+                <MemorySettings />
               </SettingsPanel>
             </TabsContent>
             <TabsContent value="profile" className="mt-0">

@@ -231,6 +231,17 @@ pub fn wav_bytes(samples: &[f32]) -> Vec<u8> {
 
 /// Transcribes one piece of audio (16 kHz mono) on the user's Cloudflare account. Times are seconds into the piece.
 pub async fn transcribe(app_data_dir: &Path, samples: &[f32], language: Option<&str>, prompt: Option<&str>) -> Result<Vec<CloudSegment>, String> {
+    transcribe_within(app_data_dir, samples, language, prompt, STT_TIMEOUT).await
+}
+
+/// Same, with its own time limit (live meetings can't wait two minutes for one line).
+pub async fn transcribe_within(
+    app_data_dir: &Path,
+    samples: &[f32],
+    language: Option<&str>,
+    prompt: Option<&str>,
+    timeout: Duration,
+) -> Result<Vec<CloudSegment>, String> {
     use base64::Engine as _;
     let creds = read_creds(app_data_dir).ok_or("Connect your free Cloudflare account in Settings > Summary")?;
     let translate = language == Some("auto-translate");
@@ -244,7 +255,7 @@ pub async fn transcribe(app_data_dir: &Path, samples: &[f32], language: Option<&
     if let Some(p) = prompt.map(str::trim).filter(|p| !p.is_empty()) {
         body["initial_prompt"] = json!(p.chars().take(400).collect::<String>());
     }
-    let r = http(STT_TIMEOUT)?
+    let r = http(timeout)?
         .post(format!("{API}/accounts/{}/ai/run/{CF_STT_MODEL}", creds.account_id))
         .bearer_auth(&creds.token)
         .json(&body)
@@ -257,6 +268,39 @@ pub async fn transcribe(app_data_dir: &Path, samples: &[f32], language: Option<&
         return Err(cf_error(status, &body));
     }
     Ok(parse_segments(body.get("result").unwrap_or(&Value::Null)))
+}
+
+const TRANSCRIPT_SETTING_FILE: &str = "cloud-transcript.json";
+
+#[derive(Serialize, Deserialize)]
+struct TranscriptSetting {
+    enabled: bool,
+}
+
+/// Whether meetings are transcribed on the user's Cloudflare account (on unless turned off in Settings > Summary).
+pub fn transcript_setting(app_data_dir: &Path) -> bool {
+    std::fs::read_to_string(app_data_dir.join(TRANSCRIPT_SETTING_FILE))
+        .ok()
+        .and_then(|t| serde_json::from_str::<TranscriptSetting>(&t).ok())
+        .map(|s| s.enabled)
+        .unwrap_or(true)
+}
+
+/// Cloudflare is connected and the transcript setting is on.
+pub fn cloud_transcript_active(app_data_dir: &Path) -> bool {
+    transcript_setting(app_data_dir) && is_connected(app_data_dir)
+}
+
+#[tauri::command]
+pub async fn cloud_transcript_setting<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<bool, String> {
+    Ok(transcript_setting(&app_dir(&app)?))
+}
+
+#[tauri::command]
+pub async fn set_cloud_transcript_setting<R: tauri::Runtime>(app: tauri::AppHandle<R>, enabled: bool) -> Result<(), String> {
+    let dir = app_dir(&app)?;
+    std::fs::write(dir.join(TRANSCRIPT_SETTING_FILE), serde_json::to_string(&TranscriptSetting { enabled }).map_err(|e| e.to_string())?)
+        .map_err(|e| format!("Couldn't save the setting: {e}"))
 }
 
 #[derive(Serialize, Deserialize, Default)]

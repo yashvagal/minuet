@@ -306,7 +306,11 @@ async fn run_retranscription<R: Runtime>(
     let mut all_transcripts: Vec<(String, f64, f64)> = Vec::new(); // (text, start_ms, end_ms)
     let mut total_confidence = 0.0f32;
     if use_cloud {
-        all_transcripts = transcribe_in_cloud(&app, &meeting_id, &speech_segments, audio_samples, language.as_deref()).await?;
+        // Only the times are needed from here; the copies of the speech go now, so a long meeting holds its
+        // recording once rather than twice while the cloud works.
+        let spans = cloud_spans(&speech_segments);
+        drop(speech_segments);
+        all_transcripts = transcribe_in_cloud(&app, &meeting_id, spans, audio_samples, language.as_deref()).await?;
         total_confidence = all_transcripts.len() as f32;
     } else {
         drop(audio_samples);
@@ -610,26 +614,11 @@ async fn cloud_prompt<R: Runtime>(app: &AppHandle<R>, meeting_id: &str) -> Optio
     (!parts.is_empty()).then(|| parts.join(" "))
 }
 
-/// The recording through Whisper large-v3-turbo on the user's own Cloudflare account, a few pieces at a time.
-async fn transcribe_in_cloud<R: Runtime>(
-    app: &AppHandle<R>,
-    meeting_id: &str,
-    speech: &[crate::audio::vad::SpeechSegment],
-    samples: Vec<f32>,
-    language: Option<&str>,
-) -> Result<Vec<(String, f64, f64)>> {
-    use futures_util::stream::{self, StreamExt, TryStreamExt};
-    use crate::summary::minuet_cloud;
+const MAX_PIECE_MS: f64 = 60_000.0;
+const MAX_GAP_MS: f64 = 8_000.0;
 
-    const MAX_PIECE_MS: f64 = 60_000.0;
-    const MAX_GAP_MS: f64 = 8_000.0;
-    const AT_ONCE: usize = 3;
-
-    let dir = app.path().app_data_dir().map_err(|e| anyhow!("{}", e))?;
-    if !minuet_cloud::is_connected(&dir) {
-        return Err(anyhow!("Connect your free Cloudflare account in Settings > Summary to use the cloud transcript"));
-    }
-    let total_ms = samples.len() as f64 / 16.0;
+/// Start and end (ms) of each stretch of speech, with stretches near a minute split where the pause is longest.
+fn cloud_spans(speech: &[crate::audio::vad::SpeechSegment]) -> Vec<(f64, f64)> {
     let mut spans: Vec<(f64, f64)> = Vec::new();
     for seg in speech {
         if seg.end_timestamp_ms - seg.start_timestamp_ms > MAX_PIECE_MS - 1_000.0 {
@@ -640,6 +629,27 @@ async fn transcribe_in_cloud<R: Runtime>(
             spans.push((seg.start_timestamp_ms, seg.end_timestamp_ms));
         }
     }
+    spans
+}
+
+/// The recording through Whisper large-v3-turbo on the user's own Cloudflare account, a few pieces at a time.
+async fn transcribe_in_cloud<R: Runtime>(
+    app: &AppHandle<R>,
+    meeting_id: &str,
+    spans: Vec<(f64, f64)>,
+    samples: Vec<f32>,
+    language: Option<&str>,
+) -> Result<Vec<(String, f64, f64)>> {
+    use futures_util::stream::{self, StreamExt, TryStreamExt};
+    use crate::summary::minuet_cloud;
+
+    const AT_ONCE: usize = 3;
+
+    let dir = app.path().app_data_dir().map_err(|e| anyhow!("{}", e))?;
+    if !minuet_cloud::is_connected(&dir) {
+        return Err(anyhow!("Connect your free Cloudflare account in Settings > Summary to use the cloud transcript"));
+    }
+    let total_ms = samples.len() as f64 / 16.0;
     let pieces = cloud_pieces(&spans, MAX_PIECE_MS, MAX_GAP_MS, total_ms);
     let seconds: f64 = pieces.iter().map(|(s, e)| (e - s) / 1000.0).sum();
     minuet_cloud::reserve_transcript_seconds(&dir, seconds).map_err(|e| anyhow!(e))?;
@@ -732,6 +742,9 @@ pub async fn cloud_transcript_after_meeting<R: Runtime>(
     if !crate::summary::minuet_cloud::is_connected(&dir) {
         return Err("Cloudflare isn't connected".into());
     }
+    if crate::audio::transcription::cloud_provider::transcribed_in_cloud(Path::new(&meeting_folder_path)) {
+        return Err("Already transcribed on Cloudflare during the meeting".into());
+    }
     if audio_file_count(Path::new(&meeting_folder_path)) != 1 {
         return Err("This meeting has more than one recording, so its transcript was kept".into());
     }
@@ -739,6 +752,12 @@ pub async fn cloud_transcript_after_meeting<R: Runtime>(
     start_retranscription(app, meeting_id, meeting_folder_path, language, None, Some(crate::summary::minuet_cloud::PROVIDER.to_string()))
         .await
         .map_err(|e| e.to_string())
+}
+
+/// Whether the meeting's live transcript already came from the cloud model, so no second pass is needed.
+#[tauri::command]
+pub async fn meeting_transcribed_in_cloud(meeting_folder_path: String) -> bool {
+    crate::audio::transcription::cloud_provider::transcribed_in_cloud(Path::new(&meeting_folder_path))
 }
 
 /// Emit progress event

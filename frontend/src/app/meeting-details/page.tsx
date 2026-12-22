@@ -11,7 +11,7 @@ import { useConfig } from "@/contexts/ConfigContext";
 import { usePaginatedTranscripts } from "@/hooks/usePaginatedTranscripts";
 import { parseSummaryContent } from "@/lib/summary-content";
 import { clearAutoNotesPending, isAutoNotesPending, isAutoNotesRewrite } from "@/lib/autoNotes";
-import { cloudConnected, cloudTranscriptEnabled, improveTranscriptAfterMeeting, markCloudTranscriptTried } from "@/lib/cloudTranscript";
+import { cloudConnected, cloudTranscriptSetting, improveTranscriptAfterMeeting, markCloudTranscriptTried, transcribedLiveInCloud } from "@/lib/cloudTranscript";
 
 interface MeetingDetailsResponse {
   id: string;
@@ -88,7 +88,15 @@ function MeetingDetailsContent() {
     // A just-recorded meeting is transcribed again on the user's Cloudflare account first, so the notes are
     // written from the more accurate transcript. Resumed meetings keep theirs (their recording is in parts).
     const folder = meetingDetails?.folder_path;
-    if (!rewrite && meetingId && folder && cloudTranscriptEnabled() && (await cloudConnected()) && markCloudTranscriptTried(meetingId)) {
+    if (
+      !rewrite &&
+      meetingId &&
+      folder &&
+      (await cloudTranscriptSetting()) &&
+      (await cloudConnected()) &&
+      !(await transcribedLiveInCloud(folder)) &&
+      markCloudTranscriptTried(meetingId)
+    ) {
       if (await improveTranscriptAfterMeeting(meetingId, folder, selectedLanguage || null)) await refetch();
     }
 

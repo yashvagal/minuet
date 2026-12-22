@@ -189,4 +189,11 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') send(meeting && meeting.kind === 'ending' ? 'keep' : 'dismiss');
   });
+
+  // The window opens only when there's a card, so a new one asks for it.
+  try {
+    window.__TAURI_INTERNALS__.invoke('meeting_popup_current').then(function (m) {
+      if (m) window.minuetPopup.show(m);
+    }).catch(function () {});
+  } catch (e) {}
 })();

@@ -175,4 +175,9 @@
       $('noteBox').classList.remove('open');
     },
   };
+
+  // The window opens fresh for each recording, so a start() sent before the page loaded is caught up here.
+  invoke('get_recording_state').then(function (state) {
+    if (state && state.is_recording && !timer) window.minuetMini.start();
+  }).catch(function () {});
 })();

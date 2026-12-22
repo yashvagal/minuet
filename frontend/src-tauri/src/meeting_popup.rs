@@ -103,8 +103,9 @@ fn enqueue(list: &mut Vec<PopupMeeting>, card: PopupMeeting, front: bool) {
     }
 }
 
-/// Creates the hidden popup window once. Call from setup or an async command.
-pub fn ensure<R: Runtime>(app: &AppHandle<R>) {
+/// Creates the hidden popup window. It only exists while a card shows (each hidden webview costs memory), and
+/// a new one asks for its card with meeting_popup_current once its page has loaded.
+fn ensure<R: Runtime>(app: &AppHandle<R>) {
     if app.get_webview_window(LABEL).is_some() {
         return;
     }
@@ -145,18 +146,36 @@ fn place<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
     let _ = window.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
 }
 
+/// No card left: the window closes so its webview gives its memory back.
 fn hide_window<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(window) = app.get_webview_window(LABEL) {
-        let _ = window.eval("window.minuetPopup && window.minuetPopup.clear();");
-        let _ = window.hide();
-    }
+    let Some(window) = app.get_webview_window(LABEL) else { return };
+    let _ = window.eval("window.minuetPopup && window.minuetPopup.clear();");
+    let _ = window.hide();
+    // A moment later, so the button press that hid it gets its answer first; a card shown meanwhile keeps it.
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        if current().is_none() {
+            if let Some(window) = app.get_webview_window(LABEL) {
+                let _ = window.destroy();
+            }
+        }
+    });
 }
 
-/// Puts a card on screen (the window is created once and reused).
+/// The card a freshly opened popup window should show.
+#[tauri::command]
+pub async fn meeting_popup_current() -> Option<PopupMeeting> {
+    current().clone()
+}
+
+/// Puts a card on screen, opening the window if it isn't open.
 fn display<R: Runtime>(app: &AppHandle<R>, mut meeting: PopupMeeting) -> Result<(), String> {
+    meeting.waiting = queue().first().map(|m| m.title.chars().take(80).collect());
+    let fresh = app.get_webview_window(LABEL).is_none();
+    *current() = Some(meeting.clone());
     ensure(app);
     let window = app.get_webview_window(LABEL).ok_or("The meeting popup is not available.")?;
-    meeting.waiting = queue().first().map(|m| m.title.chars().take(80).collect());
     let mut height = HEIGHT;
     if meeting.open_line.is_some() {
         height += OPEN_LINE_HEIGHT;
@@ -165,11 +184,12 @@ fn display<R: Runtime>(app: &AppHandle<R>, mut meeting: PopupMeeting) -> Result<
         height += WAITING_LINE_HEIGHT;
     }
     let _ = window.set_size(LogicalSize::new(WIDTH, height));
-    let payload = serde_json::to_string(&meeting).map_err(|e| e.to_string())?;
-    *current() = Some(meeting);
-    window
-        .eval(format!("window.minuetPopup && window.minuetPopup.show({payload});"))
-        .map_err(|e| e.to_string())?;
+    if !fresh {
+        let payload = serde_json::to_string(&meeting).map_err(|e| e.to_string())?;
+        window
+            .eval(format!("window.minuetPopup && window.minuetPopup.show({payload});"))
+            .map_err(|e| e.to_string())?;
+    }
     place(app, &window);
     window.show().map_err(|e| e.to_string())?;
     let _ = window.set_always_on_top(true);

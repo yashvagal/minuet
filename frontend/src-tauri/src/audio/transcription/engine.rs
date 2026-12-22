@@ -145,6 +145,31 @@ pub async fn validate_transcription_model_ready<R: Runtime>(app: &AppHandle<R>) 
     }
 }
 
+/// Before a meeting starts: with the cloud transcript on there is nothing to load now (the on-device model is
+/// only loaded if the cloud stops answering); otherwise the configured on-device model must be ready.
+pub async fn validate_meeting_transcription_ready<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    if super::cloud_provider::meeting_uses_cloud(app) {
+        info!("☁️ Meeting will be transcribed on the user's Cloudflare account; no speech model loaded");
+        return Ok(());
+    }
+    validate_transcription_model_ready(app).await
+}
+
+/// The engine for a meeting recording: the cloud provider when it's on, else the on-device engine.
+pub async fn get_or_init_meeting_engine<R: Runtime>(app: &AppHandle<R>) -> Result<TranscriptionEngine, String> {
+    if super::cloud_provider::meeting_uses_cloud(app) {
+        let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+        let name = crate::audio::recording_commands::get_recording_meeting_name().await.ok().flatten();
+        let provider = super::cloud_provider::CloudLiveProvider::start(
+            app.clone(),
+            dir,
+            super::cloud_provider::base_prompt(name.as_deref()),
+        );
+        return Ok(TranscriptionEngine::Provider(provider));
+    }
+    get_or_init_transcription_engine(app).await
+}
+
 /// Get or initialize the appropriate transcription engine based on provider configuration
 pub async fn get_or_init_transcription_engine<R: Runtime>(
     app: &AppHandle<R>,

@@ -3,12 +3,13 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
+import { errorMessage } from '@/lib/errorMessage';
 import { CheckCircle2, ExternalLink, Loader2 } from 'lucide-react';
 
 import { Input } from '@/components/ui/input';
 import { SettingRow, SettingsCard, primaryButtonClass, secondaryButtonClass } from '@/components/settings/SettingsUI';
 import { Switch } from '@/components/ui/switch';
-import { cloudTranscriptEnabled, setCloudTranscriptEnabled } from '@/lib/cloudTranscript';
+import { cloudTranscriptEnabled, cloudTranscriptSetting, setCloudTranscriptEnabled } from '@/lib/cloudTranscript';
 import { openExternal } from '@/components/workspace/CalendarConnect';
 
 type Status = { connected: boolean; account_name: string | null; token_hint: string | null };
@@ -85,6 +86,7 @@ export function CloudNotesSettings() {
   useEffect(() => {
     void refresh();
     setBetterTranscript(cloudTranscriptEnabled());
+    void cloudTranscriptSetting().then(setBetterTranscript);
   }, []);
 
   const connect = async () => {
@@ -161,16 +163,19 @@ export function CloudNotesSettings() {
             </button>
           </div>
           <SettingRow
-            title="Make each transcript more accurate after the meeting"
-            description="When a recording ends, your Cloudflare account listens to it again with a larger speech model (Whisper large-v3-turbo) and the notes are written from that. It catches names and numbers this computer misses and takes a minute or two. The audio is sent to your account and not kept there; up to 150 minutes a day, which stays inside the free allowance."
+            title="Transcribe meetings on your Cloudflare account"
+            description="During a call, the speech goes to your Cloudflare account and a larger model (Whisper large-v3-turbo) writes the transcript. It catches names and numbers this computer misses, and Minuet uses much less memory because no speech model is loaded here. Lines show up every few seconds. The audio isn't kept there. Up to 150 minutes a day stays inside the free allowance; past that, or offline, Minuet switches to this computer's model for the rest of the meeting."
             control={
               <Switch
                 checked={betterTranscript}
                 onCheckedChange={(on) => {
                   setBetterTranscript(on);
-                  setCloudTranscriptEnabled(on);
+                  void setCloudTranscriptEnabled(on).catch((error) => {
+                    setBetterTranscript(!on);
+                    toast.error(errorMessage(error, "Couldn't save the setting."));
+                  });
                 }}
-                aria-label="Make each transcript more accurate after the meeting"
+                aria-label="Transcribe meetings on your Cloudflare account"
               />
             }
           />

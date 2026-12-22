@@ -146,9 +146,8 @@ fn set_error(message: Option<String>) {
 // Startup and settings
 // ---------------------------------------------------------------------------
 
-/// Called once from setup: creates the hidden overlay and registers the shortcut.
+/// Called once from setup: registers the shortcut. The pill's window opens the first time it's needed.
 pub fn init<R: Runtime>(app: &AppHandle<R>) {
-    overlay::ensure(app);
     let settings = settings::load(app);
     if let Err(e) = apply_settings(app, &settings) {
         log::warn!("Dictation shortcut not registered: {e}");
@@ -865,7 +864,6 @@ pub async fn dictation_set_settings<R: Runtime>(
     // Save even when registration fails, so the user's choice is kept; the status
     // carries the error for the UI.
     settings::save(&app, &settings)?;
-    overlay::ensure(&app);
     if let Err(e) = applied {
         set_error(Some(e));
     }
