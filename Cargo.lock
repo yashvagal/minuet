@@ -3919,7 +3919,7 @@ dependencies = [
 
 [[package]]
 name = "minuet"
-version = "0.3.16"
+version = "0.3.17"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -4006,6 +4006,7 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
+ "webview2-com",
  "whatlang",
  "which 6.0.3",
  "whisper-rs",
