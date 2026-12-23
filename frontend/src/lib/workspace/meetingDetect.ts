@@ -84,6 +84,15 @@ export function callApps(rawApps: string[], muted: string[], opts: { allowUnknow
   return Array.from(new Set(names));
 }
 
+/**
+ * Whether a call app holds the mic. Other apps that keep the mic open (another note taker such as Granola,
+ * NVIDIA Broadcast, Krisp, voice typing) don't count: they would make a finished call look like it's still on.
+ * Where the system lists no apps (older macOS), any other app using the mic counts.
+ */
+export function callAppHoldsMic(mic: { in_use: boolean; apps?: string[] }, muted: string[]): boolean {
+  return mic.apps?.length ? callApps(mic.apps, muted).length > 0 : mic.in_use;
+}
+
 export function detectedTitle(app: string | null): { title: string; meta: string } {
   if (!app) return { title: 'Meeting detected', meta: 'Another app is using your microphone.' };
   if (app === 'Slack') return { title: 'Huddle detected', meta: 'Slack is using your microphone.' };

@@ -12,7 +12,7 @@ export type EndState = {
   /** Wall-clock time of the last sound from you, and from the call (null: none heard yet). */
   lastMicSound: number | null;
   lastCallSound: number | null;
-  /** Another app (the call app or browser) holds the microphone right now. */
+  /** A call app (Zoom, Teams, a browser...) holds the microphone right now; other mic users don't count. */
   callAppActive: boolean;
   /** The call app was seen on the microphone during this recording (since the last "Keep recording"). */
   seenCallApp: boolean;

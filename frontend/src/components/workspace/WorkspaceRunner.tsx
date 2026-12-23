@@ -17,7 +17,7 @@ import { loadWorkspace, readWorkspace, updateWorkspace, writeWorkspace } from '@
 import type { CalendarEvent, DecisionConflict } from '@/lib/workspace/types';
 import type { Snapshot } from '@/lib/workspace/store';
 import { startNotesFor } from './UpcomingMeetings';
-import { callApps, detectedTitle, relatedEvent } from '@/lib/workspace/meetingDetect';
+import { callAppHoldsMic, callApps, detectedTitle, relatedEvent } from '@/lib/workspace/meetingDetect';
 import { endReason } from '@/lib/workspace/meetingEnd';
 import { useTranscripts } from '@/contexts/TranscriptContext';
 import { liveSectionsTick, resetLiveSections } from '@/lib/workspace/liveSections';
@@ -491,8 +491,8 @@ export function WorkspaceRunner() {
 
     const check = async () => {
       try {
-        const mic = await invoke<{ supported: boolean; in_use: boolean }>('meeting_mic_use');
-        callAppActive = mic.supported && mic.in_use;
+        const mic = await invoke<{ supported: boolean; in_use: boolean; apps: string[] }>('meeting_mic_use');
+        callAppActive = mic.supported && callAppHoldsMic(mic, readWorkspace('meetingDetect')?.mutedApps ?? []);
         if (callAppActive) {
           seenCallApp = true;
           releasedAt = null;
