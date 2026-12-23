@@ -153,6 +153,33 @@ pub fn parse_sharing(label: &str) -> Option<String> {
     None
 }
 
+/// Rondo's own labels on top of the common ones: its shared-screen tile is "Priya's screen" (or "Your screen"
+/// for the user's own share). Read only inside Rondo windows, where those labels can't mean anything else.
+pub fn parse_rondo_sharing(label: &str) -> Option<String> {
+    if let Some(who) = parse_sharing(label) {
+        return Some(who);
+    }
+    let label = label.trim();
+    if label.len() > 120 {
+        return None;
+    }
+    if label.eq_ignore_ascii_case("your screen") {
+        return Some("You".to_string());
+    }
+    for suffix in ["'s screen", "\u{2019}s screen"] {
+        if let Some(name) = label.strip_suffix(suffix) {
+            return clean_name(name);
+        }
+    }
+    None
+}
+
+/// Rondo call tabs and installed-app windows: their title ends with "· Rondo" (the browser adds its own name after).
+pub fn is_rondo_title(title: &str) -> bool {
+    let t = title.to_lowercase();
+    t.contains("\u{b7} rondo") || t.starts_with("rondo - ") || t == "rondo"
+}
+
 /// For each line from the other side of the call: the name that was talking while it was said, when one name
 /// covers at least 70% of the samples (and there are at least two). Then any voice (system:N) whose named lines
 /// mostly (60%+) agree on one name gives that name to its other lines too. Returns (line id, name).
@@ -219,6 +246,11 @@ pub fn meeting_speakers_start() {
     });
 }
 
+/// A Rondo captions session ended: stop watching (its speaker names come from Rondo itself).
+pub fn stop_watching() {
+    let _ = stop();
+}
+
 fn stop() -> Vec<Sample> {
     ACTIVE.store(false, Ordering::SeqCst);
     *SHARE.lock().unwrap_or_else(|p| p.into_inner()) = None;
@@ -265,7 +297,7 @@ pub async fn meeting_speakers_apply(state: tauri::State<'_, crate::state::AppSta
 
 #[cfg(target_os = "windows")]
 mod windows_impl {
-    use super::{parse_sharing, parse_speaking, Share};
+    use super::{is_rondo_title, parse_rondo_sharing, parse_sharing, parse_speaking, Share};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
     use windows::core::BOOL;
@@ -312,8 +344,10 @@ mod windows_impl {
         let list = &mut *(lparam.0 as *mut Vec<HWND>);
         if IsWindowVisible(hwnd).as_bool() {
             if let Some(exe) = exe_of(hwnd) {
+                let title = title_of(hwnd);
                 let wanted = CALL_APPS.contains(&exe.as_str())
-                    || (BROWSERS.contains(&exe.as_str()) && BROWSER_TITLES.iter().any(|t| title_of(hwnd).contains(t)));
+                    || (BROWSERS.contains(&exe.as_str())
+                        && (BROWSER_TITLES.iter().any(|t| title.contains(t)) || is_rondo_title(&title)));
                 if wanted {
                     list.push(hwnd);
                 }
@@ -333,6 +367,7 @@ mod windows_impl {
     /// Walks one window's accessibility tree (bounded): the first speaker label and the first screen-share label.
     fn scan(automation: &IUIAutomation, walker: &IUIAutomationTreeWalker, hwnd: HWND) -> (Option<String>, Option<String>) {
         let Ok(root) = (unsafe { automation.ElementFromHandle(hwnd) }) else { return (None, None) };
+        let rondo = is_rondo_title(&title_of(hwnd));
         let started = Instant::now();
         let mut stack: Vec<IUIAutomationElement> = vec![root];
         let mut seen = 0usize;
@@ -348,7 +383,7 @@ mod windows_impl {
                     speaker = parse_speaking(&name);
                 }
                 if sharer.is_none() {
-                    sharer = parse_sharing(&name);
+                    sharer = if rondo { parse_rondo_sharing(&name) } else { parse_sharing(&name) };
                 }
                 if speaker.is_some() && sharer.is_some() {
                     break;
@@ -367,7 +402,9 @@ mod windows_impl {
     fn app_label(hwnd: HWND) -> String {
         let exe = exe_of(hwnd).unwrap_or_default();
         let title = title_of(hwnd);
-        if exe.starts_with("zoom") {
+        if is_rondo_title(&title) {
+            "Rondo".into()
+        } else if exe.starts_with("zoom") {
             "Zoom".into()
         } else if exe.contains("teams") || title.contains("teams") {
             "Teams".into()
@@ -435,6 +472,23 @@ mod tests {
         assert_eq!(parse_sharing("Share"), None);
         assert_eq!(parse_sharing("Present now"), None);
         assert_eq!(parse_sharing("Start presenting"), None);
+    }
+
+    #[test]
+    fn reads_rondo_share_labels_and_titles() {
+        use super::{is_rondo_title, parse_rondo_sharing};
+        assert_eq!(parse_rondo_sharing("Priya Natarajan is presenting").as_deref(), Some("Priya Natarajan"));
+        assert_eq!(parse_rondo_sharing("You're presenting to everyone").as_deref(), Some("You"));
+        assert_eq!(parse_rondo_sharing("Stop presenting").as_deref(), Some("You"));
+        assert_eq!(parse_rondo_sharing("Alex Kim's screen").as_deref(), Some("Alex Kim"));
+        assert_eq!(parse_rondo_sharing("Your screen").as_deref(), Some("You"));
+        assert_eq!(parse_rondo_sharing("Present your screen"), None);
+        assert_eq!(parse_rondo_sharing("Share a file or picture"), None);
+        assert_eq!(parse_sharing("Alex Kim's screen"), None, "only inside Rondo");
+        assert!(is_rondo_title("pilot pricing \u{b7} rondo - google chrome"));
+        assert!(is_rondo_title("(2) team sync \u{b7} rondo - brave"));
+        assert!(is_rondo_title("rondo"));
+        assert!(!is_rondo_title("rondo alla turca - youtube - google chrome"));
     }
 
     #[test]

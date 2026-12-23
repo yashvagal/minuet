@@ -28,10 +28,24 @@ const CALENDAR_EVERY_MS = 5 * 60_000;
 const TICK_MS = 20_000;
 const AGENTS_EVERY_MS = 3 * 60_000;
 
+/** True from the moment Rondo captions start until their meeting is saved (or nothing was). */
+let rondoCallOpen = false;
+
+/** Moves the notepad text and screen snapshots onto one meeting. */
+async function moveLiveNotesTo(meetingId: string) {
+  const live = readWorkspace('liveNotes');
+  if (!live) return;
+  const shots = live.snapshots ?? [];
+  if (live.text.trim()) await updateWorkspace('myNotes', (notes) => ({ ...notes, [meetingId]: live.text }));
+  if (shots.length) await updateWorkspace('snapshots', (all) => ({ ...all, [meetingId]: [...(all[meetingId] ?? []), ...shots] }));
+  await writeWorkspace('liveNotes', null);
+}
+
 /** After a recording is saved, the notepad text and screen snapshots move onto that meeting. */
 async function claimLiveNotes(isRecording: boolean) {
   const live = readWorkspace('liveNotes');
-  if (!live || isRecording) return;
+  // A Rondo call's screens go to its own meeting once that is saved (see the rondo-tap-saved listener).
+  if (!live || isRecording || rondoCallOpen) return;
   const shots = live.snapshots ?? [];
   if (!live.text.trim() && !shots.length) {
     await writeWorkspace('liveNotes', null);
@@ -40,9 +54,7 @@ async function claimLiveNotes(isRecording: boolean) {
   const startedAt = new Date(live.startedAt).getTime();
   const meeting = (await listMeetings()).find((m) => new Date(m.started_at).getTime() >= startedAt - 2 * 60_000);
   if (!meeting) return;
-  if (live.text.trim()) await updateWorkspace('myNotes', (notes) => ({ ...notes, [meeting.id]: live.text }));
-  if (shots.length) await updateWorkspace('snapshots', (all) => ({ ...all, [meeting.id]: [...(all[meeting.id] ?? []), ...shots] }));
-  await writeWorkspace('liveNotes', null);
+  await moveLiveNotesTo(meeting.id);
 }
 
 /** Once a meeting has notes: a "notes ready" notification, then the user's webhooks (Settings > Connections). */
@@ -580,6 +592,17 @@ export function WorkspaceRunner() {
         return { ...base, snapshots: [...kept, payload.snapshot] };
       });
     });
+    // Rondo captions: screens caught during the call join the meeting the call is saved as.
+    const tapState = listen<{ state: string }>('rondo-tap-state', ({ payload }) => {
+      if (['connecting', 'live', 'reconnecting', 'saving'].includes(payload.state)) rondoCallOpen = true;
+      else if (payload.state === 'error') rondoCallOpen = false;
+      // "ended" with nothing said saves no meeting; the saved event below closes it otherwise.
+      else if (payload.state === 'ended') window.setTimeout(() => (rondoCallOpen = false), 5_000);
+    });
+    const tapSaved = listen<{ meetingId: string }>('rondo-tap-saved', async ({ payload }) => {
+      await moveLiveNotesTo(payload.meetingId);
+      rondoCallOpen = false;
+    });
     // The floating timer's "Check mic" opens Minuet on its recording settings.
     const page = listen<string>('open-page', ({ payload }) => {
       if (payload.startsWith('/')) router.push(payload);
@@ -598,6 +621,8 @@ export function WorkspaceRunner() {
     });
     return () => {
       void stop.then((unlisten) => unlisten());
+      void tapState.then((unlisten) => unlisten());
+      void tapSaved.then((unlisten) => unlisten());
       void note.then((unlisten) => unlisten());
       void page.then((unlisten) => unlisten());
     };

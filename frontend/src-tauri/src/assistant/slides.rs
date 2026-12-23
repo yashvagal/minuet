@@ -175,7 +175,8 @@ fn source(share: Option<&crate::meeting_speakers::Share>) -> Option<Option<isize
     }
 }
 
-/// Called when a recording starts: keeps the share status up to date and catches screens until it stops.
+/// Called when a recording or a Rondo captions session starts: keeps the share status up to date and catches
+/// screens until it stops.
 pub fn start<R: Runtime>(app: &AppHandle<R>) {
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app.clone();
@@ -186,7 +187,8 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) {
         publish(&app, ScreensStatus::default());
         tokio::time::sleep(Duration::from_secs(3)).await;
         loop {
-            if GENERATION.load(Ordering::SeqCst) != generation || !crate::audio::recording_commands::is_recording_now() {
+            let in_call = crate::audio::recording_commands::is_recording_now() || crate::rondo_tap::is_active();
+            if GENERATION.load(Ordering::SeqCst) != generation || !in_call {
                 publish(&app, ScreensStatus::default());
                 break;
             }

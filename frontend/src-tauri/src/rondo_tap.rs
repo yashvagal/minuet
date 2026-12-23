@@ -483,10 +483,17 @@ pub async fn rondo_tap_start<R: Runtime>(app: AppHandle<R>, my_name: Option<Stri
     let summary = TapSummary { title: link.title.clone(), room: link.room.clone() };
     let my_name = my_name.map(|n| n.trim().to_lowercase()).filter(|n| !n.is_empty());
 
+    // Screens shared in the call are caught the same way as in a recorded meeting (the Rondo window is watched).
+    crate::meeting_speakers::meeting_speakers_start();
+    crate::assistant::slides::start(&app);
+
     tauri::async_runtime::spawn(async move {
         run_session(app.clone(), link, engine, stop_rx).await;
         let saved = save_meeting(&app, my_name.as_deref()).await;
         ACTIVE.store(false, Ordering::SeqCst);
+        if !crate::audio::recording_commands::is_recording_now() {
+            crate::meeting_speakers::stop_watching();
+        }
         if let Ok(mut s) = STOP.lock() {
             *s = None;
         }
