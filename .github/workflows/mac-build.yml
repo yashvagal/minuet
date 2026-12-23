@@ -1,6 +1,6 @@
-# Mac build of Minuet for Apple Silicon (M1 and newer). Ad-hoc signed until StudiUp LLC's Apple Developer account
-# is set up, so macOS asks people to allow it once in System Settings > Privacy & Security. With the APPLE_* repo
-# secrets present (see docs/RELEASING.md) the same run signs with the Developer ID certificate and notarizes. Summaries use the Mac's built-in graphics
+# Mac build of Minuet for Apple Silicon (M1 and newer). With the APPLE_* repo secrets (see docs/RELEASING.md) it signs
+# with StudiUp LLC's Developer ID certificate and notarizes the app and the disk image; without them it falls back to
+# ad-hoc signing, and macOS asks people to allow it once in System Settings > Privacy & Security. Summaries use the Mac's built-in graphics
 # (Metal). Started by hand or by Claude; no schedule. macOS minutes cost more than Windows ones against the free
 # Actions allowance, and runs stop at the $0 limit instead of billing.
 name: mac-build
@@ -117,6 +117,30 @@ jobs:
             unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_ISSUER APPLE_API_KEY
           fi
           RUST_BACKTRACE=1 pnpm tauri build --bundles app,dmg "${extra[@]}"
+      # With the Developer ID certificate: notarize and staple the disk image too (Tauri notarizes the app inside it),
+      # then fail the run if the app or the image would not pass Gatekeeper on a fresh Mac.
+      - name: Notarize the disk image and check Gatekeeper
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          app=target/release/bundle/macos/Minuet.app
+          dmg=$(ls target/release/bundle/dmg/*.dmg | head -1)
+          codesign -dv --verbose=2 "$app" 2>&1 | grep -E "^(Authority|TeamIdentifier|Identifier|Runtime Version|flags)" || true
+          if [ -z "${APPLE_CERTIFICATE:-}" ] || [ -z "${APPLE_API_PRIVATE_KEY:-}" ]; then echo "Ad-hoc build: nothing to notarize"; exit 0; fi
+          key="$RUNNER_TEMP/asc/AuthKey_${APPLE_API_KEY}.p8"
+          [ -f "$key" ] || { mkdir -p "$RUNNER_TEMP/asc"; printf '%s' "$APPLE_API_PRIVATE_KEY" > "$key"; }
+          codesign --verify --deep --strict --verbose=2 "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=4 "$app"
+          xcrun notarytool submit "$dmg" --key "$key" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait --timeout 30m
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg"
+          rm -f "$key"
       - name: Zip the app as a fallback download
         run: |
           set -euo pipefail
