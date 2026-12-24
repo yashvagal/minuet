@@ -88,7 +88,7 @@ export async function fetchCallaEvents(connection: CallaConnection, pastDays: nu
     end: normalizeStart(event.end, event.allDay),
     allDay: event.allDay,
     location: event.location,
-    meetingUrl: event.meetingUrl,
+    meetingUrl: event.meetingUrl ?? findMeetingUrl(event.location, event.description),
     description: event.description,
     organizerEmail: event.organizerEmail,
     attendees: event.attendees.map((a) => ({

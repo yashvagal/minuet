@@ -306,7 +306,8 @@ export function parseIcs(text: string, windowStart: Date, windowEnd: Date): IcsE
   return events.sort((a, b) => a.start.getTime() - b.start.getTime());
 }
 
-const MEETING_LINK = /https:\/\/[^\s"<>]*(zoom\.us|teams\.microsoft\.com|teams\.live\.com|meet\.google\.com|webex\.com|whereby\.com|around\.co)[^\s"<>]*/i;
+// Rondo counts only for room links (/r/ guest, /h/ host), not its home page in an email signature.
+const MEETING_LINK = /https:\/\/[^\s"<>]*(zoom\.us|teams\.microsoft\.com|teams\.live\.com|meet\.google\.com|webex\.com|whereby\.com|around\.co|rondo\.studiko\.app\/[rh]\/)[^\s"<>]*/i;
 
 export function findMeetingUrl(...texts: (string | null | undefined)[]): string | null {
   for (const text of texts) {
