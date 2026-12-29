@@ -3,7 +3,7 @@
 //! a snapshot and its text, so the notes and Ask Minuet know what was shown.
 //!
 //! On Windows it knows a share is on from the call app's own labels (meeting_speakers) and captures just the call
-//! window when someone else shares, or the screen when the user shares. On Mac, where those labels need the signed
+//! window when someone else shares, or, when the user shares, the window they're presenting (the screen if none). On Mac, where those labels need the signed
 //! app, it watches the screen during the whole recording as before. On by default ("auto"); Settings can make it
 //! manual (Snapshot button only) or off. Pictures are encrypted like manual snapshots; text is read on this computer.
 
@@ -216,9 +216,17 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) {
                 previous = None;
                 continue;
             }
+            // When the user presents, catch the window they're showing rather than the whole screen, which also has
+            // the call's floating panel of faces on top. The whole screen is only the fallback.
+            let call_window = share.as_ref().filter(|s| s.who == "You").map(|s| s.window);
             let captured = tauri::async_runtime::spawn_blocking(move || match window {
                 Some(w) => super::snapshot::capture_window(w),
-                None => super::snapshot::capture_main_screen(),
+                None => call_window
+                    .and_then(super::snapshot::presented_window)
+                    .map(super::snapshot::capture_window)
+                    .and_then(Result::ok)
+                    .map(Ok)
+                    .unwrap_or_else(super::snapshot::capture_main_screen),
             })
             .await;
             let Ok(Ok((width, height, rgb))) = captured else {
@@ -305,6 +313,17 @@ mod tests {
             assert_eq!(source(None), Some(None));
             assert_eq!(source(Some(&theirs)), Some(None));
         }
+    }
+
+    #[test]
+    fn catches_the_presented_window_not_the_call_or_its_panel_of_faces() {
+        use crate::assistant::snapshot::is_presented_window;
+        assert!(is_presented_window(7, 42, false, 0.9, "Q4 plan - Google Slides - Google Chrome"));
+        assert!(!is_presented_window(42, 42, false, 1.0, "Meet - abc-defg-hij"));
+        assert!(!is_presented_window(7, 42, true, 0.9, "Minuet"));
+        assert!(!is_presented_window(7, 42, false, 0.08, "Meet - abc-defg-hij"));
+        assert!(!is_presented_window(7, 42, false, 0.5, "Picture in picture"));
+        assert!(!is_presented_window(0, 42, false, 1.0, ""));
     }
 
     #[test]
