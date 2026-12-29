@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { CalendarDays, FileText, Loader2, Mic, Sparkles, Users, Video } from 'lucide-react';
 import { toast } from 'sonner';
 import { dayLabel, formatTimeRange, prepareRecordingFor, useCalendar } from '@/lib/workspace/calendar';
+import { isHold } from '@/lib/workspace/calendar/holds';
 import { runBrief } from '@/lib/workspace/agents';
 import { useWorkspace } from '@/lib/workspace/store';
 import type { CalendarEvent } from '@/lib/workspace/types';
@@ -117,7 +118,7 @@ export function UpcomingMeetings({ days = 7, limit, title = 'Coming up' }: { day
   const router = useRouter();
   const { connected, upcoming, now, cache } = useCalendar();
   const horizon = now + days * 86_400_000;
-  const events = upcoming.filter((e) => new Date(e.start).getTime() < horizon).slice(0, limit);
+  const events = upcoming.filter((e) => !isHold(e) && new Date(e.start).getTime() < horizon).slice(0, limit);
 
   if (!connected) {
     return (
