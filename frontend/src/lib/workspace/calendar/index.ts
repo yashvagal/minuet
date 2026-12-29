@@ -5,6 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { CalendarEvent, MeetingLink } from '../types';
 import { readWorkspace, updateWorkspace, useWorkspace, writeWorkspace } from '../store';
 import { fetchCallaEvents, fetchIcalEvents } from './sources';
+import { isHold } from './holds';
 import { autoNameSpeakers } from '../speakerNames';
 import { learnNamesFromInvite, meetingBoostTerms } from '../names';
 import { listMeetings, titleTerms } from '../ai';
@@ -146,9 +147,9 @@ export async function claimPendingEvent(meetings: { id: string; title: string; s
   void autoNameSpeakers(match.id, link);
 }
 
-/** Calendar events with other people on them (not focus blocks or all-day reminders). */
+/** Calendar events with other people on them (not holds, focus blocks or all-day reminders). */
 function meetingEvents(): CalendarEvent[] {
-  return readWorkspace('calendarCache').events.filter((e) => !e.allDay && e.attendees.some((a) => !a.self));
+  return readWorkspace('calendarCache').events.filter((e) => !e.allDay && !isHold(e) && e.attendees.some((a) => !a.self));
 }
 
 /** The calendar event a recording that started at `startedAt` belongs to: it overlaps, closest start wins. */

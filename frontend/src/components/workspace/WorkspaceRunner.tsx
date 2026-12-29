@@ -13,6 +13,7 @@ import { listMeetings, loadMeeting } from '@/lib/workspace/ai';
 import { notifyWebhooks } from '@/lib/workspace/sharing';
 import { duePromiseReminder, openLineFor } from '@/lib/workspace/promises';
 import { autoLinkMeetings, claimPendingEvent, expectVoicesNow, hasCalendar, refreshCalendar } from '@/lib/workspace/calendar';
+import { wantsNotesPrompt } from '@/lib/workspace/calendar/holds';
 import { loadWorkspace, readWorkspace, updateWorkspace, writeWorkspace } from '@/lib/workspace/store';
 import type { CalendarEvent, DecisionConflict } from '@/lib/workspace/types';
 import type { Snapshot } from '@/lib/workspace/store';
@@ -238,7 +239,7 @@ export function WorkspaceRunner() {
       const dismissed = new Set(readWorkspace('dismissedReminders'));
       const due = readWorkspace('calendarCache')
         .events.filter((event: CalendarEvent) => {
-          if (event.allDay || dismissed.has(event.key)) return false;
+          if (!wantsNotesPrompt(event) || dismissed.has(event.key)) return false;
           const start = new Date(event.start).getTime();
           return start - lead <= now && now < start + 5 * 60_000;
         })
