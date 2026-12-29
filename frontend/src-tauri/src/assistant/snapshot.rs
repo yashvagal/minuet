@@ -150,6 +150,59 @@ pub(crate) fn capture_window(window: isize) -> Result<(u32, u32, Vec<u8>), Strin
     }
 }
 
+/// Whether the window in front is what the user is presenting. Not the call window itself, not Minuet, and not a
+/// small window such as the call's floating picture-in-picture panel of faces.
+pub(crate) fn is_presented_window(front: isize, call_window: isize, front_is_minuet: bool, share_of_monitor: f64, title: &str) -> bool {
+    let title = title.to_lowercase();
+    front != 0
+        && front != call_window
+        && !front_is_minuet
+        && share_of_monitor >= 0.35
+        && !title.contains("picture in picture")
+        && !title.contains("picture-in-picture")
+}
+
+/// While the user presents: the window in front, which is what they're showing, so a caught screen has the slide
+/// and not the call's floating panel of faces drawn on top of the screen. None when there's no such window.
+#[cfg(target_os = "windows")]
+pub(crate) fn presented_window(call_window: isize) -> Option<isize> {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
+    };
+    // SAFETY: plain reads of the foreground window's handle, process, title and size; buffers are sized here.
+    unsafe {
+        let front = GetForegroundWindow();
+        if front.is_null() || IsIconic(front) != 0 {
+            return None;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(front, &mut pid);
+        let mut title = [0u16; 256];
+        let len = GetWindowTextW(front, title.as_mut_ptr(), title.len() as i32).max(0) as usize;
+        let title = String::from_utf16_lossy(&title[..len]);
+        let mut rect: RECT = std::mem::zeroed();
+        if GetWindowRect(front, &mut rect) == 0 {
+            return None;
+        }
+        let mut monitor: MONITORINFO = std::mem::zeroed();
+        monitor.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        if GetMonitorInfoW(MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST), &mut monitor) == 0 {
+            return None;
+        }
+        let area = |r: &RECT| ((r.right - r.left).max(0) as f64) * ((r.bottom - r.top).max(0) as f64);
+        let share = area(&rect) / area(&monitor.rcMonitor).max(1.0);
+        let front = front as isize;
+        is_presented_window(front, call_window, pid == std::process::id(), share, &title).then_some(front)
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn presented_window(_call_window: isize) -> Option<isize> {
+    None
+}
+
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn capture_window(_window: isize) -> Result<(u32, u32, Vec<u8>), String> {
     capture_main_screen()
