@@ -99,7 +99,7 @@ export async function improveTranscriptAfterMeeting(meetingId: string, folderPat
     return true;
   } catch (error) {
     const message = errorMessage(error, 'The cloud transcript did not finish.');
-    if (/left today|allowance|didn't accept|Couldn't reach|took too long/i.test(message)) {
+    if (/left today|used up|allowance|didn't accept|Couldn't reach|took too long/i.test(message)) {
       toast.info('Kept the transcript from this computer', { id: toastId, description: message, duration: 8000 });
     } else {
       toast.dismiss(toastId);

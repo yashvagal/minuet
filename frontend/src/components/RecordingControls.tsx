@@ -287,14 +287,26 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
     };
   }, []);
 
+  // The page passes new callback functions on every render. Reading them through refs lets the listeners below be
+  // set up once: re-subscribing on each render leaked listeners (listen() is async, so cleanup ran before they
+  // were recorded), and over a long call thousands piled up, froze the window and repeated every notice.
+  const onRecordingStopRef = useRef(onRecordingStop);
+  const onTranscriptionErrorRef = useRef(onTranscriptionError);
+  onRecordingStopRef.current = onRecordingStop;
+  onTranscriptionErrorRef.current = onTranscriptionError;
+
   useEffect(() => {
-    console.log('Setting up recording event listeners');
-    let unsubscribes: (() => void)[] = [];
+    let cancelled = false;
+    const unsubscribes: (() => void)[] = [];
+    const keep = (unsubscribe: () => void) => {
+      if (cancelled) unsubscribe();
+      else unsubscribes.push(unsubscribe);
+    };
 
     const setupListeners = async () => {
       try {
         // Transcript error listener - handles both regular and actionable errors
-        const transcriptErrorUnsubscribe = await listen('transcript-error', (event) => {
+        keep(await listen('transcript-error', (event) => {
           console.log('transcript-error event received:', event);
           console.error('Transcription error received:', event.payload);
           const errorMessage = event.payload as string;
@@ -309,19 +321,17 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
           });
           setIsProcessing(false);
           console.log('Calling onRecordingStop(false) due to transcript error');
-          onRecordingStop(false);
-          if (onTranscriptionError) {
-            onTranscriptionError(errorMessage);
-          }
-        });
+          onRecordingStopRef.current(false);
+          onTranscriptionErrorRef.current?.(errorMessage);
+        }));
 
         // The live cloud transcript moved to this computer (offline, daily limit): say so once, keep recording.
-        const transcriptionNoticeUnsubscribe = await listen<{ title: string; message: string }>('transcription-notice', (event) => {
-          toast.info(event.payload.title, { description: event.payload.message, duration: 10000 });
-        });
+        keep(await listen<{ title: string; message: string }>('transcription-notice', (event) => {
+          toast.info(event.payload.title, { id: 'transcription-notice', description: event.payload.message, duration: 10000 });
+        }));
 
         // Transcription error listener - handles structured error objects with actionable flag
-        const transcriptionErrorUnsubscribe = await listen<TranscriptionErrorPayload>('transcription-error', (event) => {
+        keep(await listen<TranscriptionErrorPayload>('transcription-error', (event) => {
           console.log('transcription-error event received:', event);
           console.error('Transcription error received:', event.payload);
 
@@ -339,29 +349,20 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
 
           if (event.payload.phase === 'active') {
             console.log('Calling onRecordingStop(false) due to active transcription error');
-            onRecordingStop(false);
+            onRecordingStopRef.current(false);
           }
 
           // For actionable errors (like model loading failures), the main page will handle showing the model selector
           // For regular errors, they are handled by useModalState global listener which shows a toast
-        });
+        }));
 
         // Pause/Resume events are now handled by RecordingStateContext
         // No need for duplicate listeners here
 
         // Speech detected listener - for UX feedback when VAD detects speech
-        const speechDetectedUnsubscribe = await listen('speech-detected', (event) => {
-          console.log('speech-detected event received:', event);
+        keep(await listen('speech-detected', () => {
           setSpeechDetected(true);
-        });
-
-        unsubscribes = [
-          transcriptErrorUnsubscribe,
-          transcriptionErrorUnsubscribe,
-          transcriptionNoticeUnsubscribe,
-          speechDetectedUnsubscribe
-        ];
-        console.log('Recording event listeners set up successfully');
+        }));
       } catch (error) {
         console.error('Failed to set up recording event listeners:', error);
       }
@@ -370,14 +371,10 @@ export const RecordingControls: React.FC<RecordingControlsProps> = ({
     setupListeners();
 
     return () => {
-      console.log('Cleaning up recording event listeners');
-      unsubscribes.forEach(unsubscribe => {
-        if (unsubscribe && typeof unsubscribe === 'function') {
-          unsubscribe();
-        }
-      });
+      cancelled = true;
+      unsubscribes.forEach(unsubscribe => unsubscribe());
     };
-  }, [onRecordingStop, onTranscriptionError]);
+  }, []);
 
   return (
     <TooltipProvider>

@@ -149,7 +149,7 @@ impl<R: Runtime> CloudLiveStats for CloudLiveProvider<R> {
 /// Whether a failure is worth one more try (a blip) or means the cloud is out for this meeting.
 fn lasting_failure(error: &str) -> bool {
     let e = error.to_lowercase();
-    ["left today", "allowance", "key", "connect your", "didn't accept", "permission"].iter().any(|w| e.contains(w))
+    ["left today", "used up", "allowance", "key", "connect your", "didn't accept", "permission"].iter().any(|w| e.contains(w))
 }
 
 fn tail_chars(text: &str, max: usize) -> String {
@@ -276,6 +276,8 @@ mod tests {
     #[test]
     fn lasting_failures_move_the_meeting_to_the_device() {
         assert!(lasting_failure("This recording needs 3 minutes of cloud transcript and 0 are left today"));
+        assert!(lasting_failure(&crate::summary::minuet_cloud::check_daily_limit(150.0 * 60.0, 30.0).unwrap_err()));
+        assert!(lasting_failure(&crate::summary::minuet_cloud::check_daily_limit(149.0 * 60.0, 120.0).unwrap_err()));
         assert!(lasting_failure("You've used today's free Cloudflare allowance"));
         assert!(!lasting_failure("Couldn't reach Cloudflare: connection reset"));
         assert!(!lasting_failure("Cloudflare took too long to answer"));

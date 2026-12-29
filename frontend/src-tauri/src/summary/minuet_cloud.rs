@@ -332,10 +332,16 @@ pub fn check_daily_limit(used: f64, wanted: f64) -> Result<(), String> {
         return Ok(());
     }
     let left = ((DAILY_TRANSCRIPT_SECONDS - used).max(0.0) / 60.0).floor();
+    if left < 1.0 {
+        return Err("Today's 150 free minutes of cloud transcript are used up, so the rest is transcribed on this computer. They come back at midnight UTC.".to_string());
+    }
+    let needed = (wanted / 60.0).ceil();
     Err(format!(
-        "This recording needs {} minutes of cloud transcript and {} are left today (the free daily limit is 150). It resets at midnight UTC.",
-        (wanted / 60.0).ceil(),
-        left
+        "This recording needs {} {} of cloud transcript and only {} {} left today (the free daily limit is 150). It resets at midnight UTC.",
+        needed,
+        if needed == 1.0 { "minute" } else { "minutes" },
+        left,
+        if left == 1.0 { "is" } else { "are" }
     ))
 }
 
@@ -486,5 +492,11 @@ mod tests {
         assert!(check_daily_limit(100.0 * 60.0, 50.0 * 60.0).is_ok());
         let err = check_daily_limit(120.0 * 60.0, 45.0 * 60.0).unwrap_err();
         assert!(err.contains("45 minutes") && err.contains("30 are left"), "{err}");
+        let one = check_daily_limit(148.5 * 60.0, 120.0).unwrap_err();
+        assert!(one.contains("needs 2 minutes of") && one.contains("only 1 is left"), "{one}");
+        let single = check_daily_limit(140.0 * 60.0, 11.0 * 60.0 - 30.0).unwrap_err();
+        assert!(single.contains("needs 11 minutes") && single.contains("only 10 are left"), "{single}");
+        let none = check_daily_limit(150.0 * 60.0, 30.0).unwrap_err();
+        assert!(none.contains("used up") && !none.contains("0 are left"), "{none}");
     }
 }
